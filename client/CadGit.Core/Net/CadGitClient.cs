@@ -81,6 +81,17 @@ public class CadGitClient : IDisposable
         return DtoReader.Read<RefsResponse>(body, "GET /git/refs");
     }
 
+    /// <summary>
+    /// Kiểm trước (P7-05): trong các layer (khóa layer) đưa vào, những layer có chủ mà
+    /// người gọi không thuộc chủ đó. Chỉ để cảnh báo, server không bao giờ chặn vì việc này.
+    /// </summary>
+    public virtual async System.Threading.Tasks.Task<IReadOnlyList<ForeignLayerInfo>> CheckLayerOwnersAsync(string owner, string repo, IReadOnlyList<string> layers, CancellationToken ct = default)
+    {
+        var payload = new JObject { ["layers"] = new JArray(layers) };
+        var body = await PostAsync("repos/" + Encode(owner) + "/" + Encode(repo) + "/layer-owners/check", payload, ct, null, "has", false).ConfigureAwait(false);
+        return DtoReader.Read<LayerOwnerCheckResponse>(body, "POST /layer-owners/check").Layers;
+    }
+
     /// <summary>Danh sách repo tôi thấy được (kèm quyền, `GET /repos`).</summary>
     public virtual async System.Threading.Tasks.Task<IReadOnlyList<RepoListItem>> ListMyReposAsync(CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
     {
@@ -93,6 +104,13 @@ public class CadGitClient : IDisposable
     {
         var body = await GetAsync("repos/" + Encode(owner) + "/" + Encode(repo) + "/objects/" + Encode(oid) + "/history", ct, progress, "has").ConfigureAwait(false);
         return DtoReader.ReadList<ObjectHistoryEntry>(body, "GET /objects/{oid}/history");
+    }
+
+    /// <summary>Cờ "cần xem lại" đang mở của kho bản vẽ (`GET .../impact-flags`, P7-07, cho CG_PULL).</summary>
+    public virtual async System.Threading.Tasks.Task<ImpactFlagList> GetImpactFlagsAsync(string owner, string repo, CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
+    {
+        var body = await GetAsync("repos/" + Encode(owner) + "/" + Encode(repo) + "/impact-flags?state=open&limit=5000", ct, progress, "has").ConfigureAwait(false);
+        return DtoReader.Read<ImpactFlagList>(body, "GET /impact-flags");
     }
 
     // ---------------------------------------------------------------- git

@@ -50,6 +50,14 @@ export interface PullBody {
   ahead?: number;
   behind?: number;
   changes?: readonly unknown[];
+  conflicts?: readonly PullConflict[];
+}
+
+/** Một object (hoặc thuộc tính layer) xung đột, dạng trả về của API (P7-02a). */
+export interface PullConflict {
+  readonly oid: string | null;
+  readonly layer: string | null;
+  readonly kind: string;
 }
 
 /** Các trường động tính thêm khi đọc PR. */
@@ -58,6 +66,7 @@ export interface PullExtra {
   ahead?: number;
   behind?: number;
   changes?: readonly unknown[];
+  conflicts?: readonly PullConflict[];
 }
 
 /** Đổi một dòng thành thân phản hồi API. */
@@ -81,6 +90,7 @@ export function toPullBody(row: PullRow, extra: PullExtra = {}): PullBody {
   if (extra.ahead !== undefined) body.ahead = extra.ahead;
   if (extra.behind !== undefined) body.behind = extra.behind;
   if (extra.changes !== undefined) body.changes = extra.changes;
+  if (extra.conflicts !== undefined) body.conflicts = extra.conflicts;
   return body;
 }
 

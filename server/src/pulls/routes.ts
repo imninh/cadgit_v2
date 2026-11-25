@@ -19,8 +19,10 @@ import { permissionRank } from '../permissions/levels.js';
 import { repoAccess, type RepoRequest } from '../permissions/middleware.js';
 import { writeEvent } from '../git/events.js';
 import { compareRefs } from '../read/compare.js';
+import { listRules } from '../protection/repository.js';
+import { ruleFor } from '../protection/rules.js';
 
-import { executeMerge, planMerge, resolveBranch } from './merge.js';
+import { executeMerge, planMerge, resolveBranch, type MergePlan } from './merge.js';
 import {
   findPull,
   insertPull,
@@ -30,6 +32,7 @@ import {
   markMerged,
   toPullBody,
   updatePull,
+  type PullConflict,
   type PullExtra,
   type PullRow,
 } from './repository.js';
@@ -79,29 +82,58 @@ async function pullExtra(
   row: PullRow,
   detailed: boolean,
 ): Promise<PullExtra> {
+  if (row.state === 'merged') return { mergeable: null };
+  // Danh sách không tính mergeable cho PR đã đóng (P7-02, review P7-01 mục 2).
+  if (row.state === 'closed' && !detailed) return { mergeable: null };
+
+  // Thả kết nối trước khi compareRefs lấy kết nối khác (review P7-01 mục 3).
+  const extra = await mergeInfo(pool, repoId, row, detailed);
+  if (extra === undefined) return { mergeable: null };
+  if (detailed) {
+    const comparison = await compareRefs(pool, repoId, defaultBranch, row.base_ref, row.head_ref);
+    extra.changes = comparison.changes;
+  }
+  return extra;
+}
+
+/** Tối đa 50 xung đột, theo thứ tự của `planMerge` (P7-02a, dùng chung với lỗi 409). */
+function toPullConflicts(conflicts: MergePlan['conflicts']): PullConflict[] {
+  return conflicts.slice(0, 50).map((conflict) => ({
+    oid: conflict.oid,
+    layer: conflict.layer,
+    kind: conflict.kind,
+  }));
+}
+
+/**
+ * Tính mergeable, ahead, behind; `undefined` khi nhánh đã bị xóa. Chỉ chi tiết PR
+ * (`detailed`) mới có `conflicts`, và chỉ khi có xung đột.
+ */
+async function mergeInfo(
+  pool: Pool,
+  repoId: number,
+  row: PullRow,
+  detailed: boolean,
+): Promise<PullExtra | undefined> {
   const client = await pool.connect();
   try {
-    if (row.state === 'merged') return { mergeable: null };
     let base;
     let head;
     try {
       base = await resolveBranch(client, repoId, row.base_ref);
       head = await resolveBranch(client, repoId, row.head_ref);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) return { mergeable: null };
+      if (error instanceof ApiError && error.status === 404) return undefined;
       throw error;
     }
     const plan = await planMerge(client, repoId, base, head);
-    const extra: PullExtra = {
+    const info: PullExtra = {
       mergeable: plan.conflicts.length === 0,
       ahead: plan.ahead,
       behind: plan.behind,
     };
-    if (detailed) {
-      const comparison = await compareRefs(pool, repoId, defaultBranch, row.base_ref, row.head_ref);
-      extra.changes = comparison.changes;
-    }
-    return extra;
+    if (detailed && plan.conflicts.length > 0) info.conflicts = toPullConflicts(plan.conflicts);
+    return info;
   } finally {
     client.release();
   }
@@ -260,16 +292,23 @@ export function pullsRoutes(pool: Pool, options: RouteOptions): Router {
           });
         }
 
+        // P7-03: quy tắc của nhánh đích có yêu cầu lượt duyệt thì không merge.
+        // Chưa có tính năng duyệt (review) nên mọi giá trị > 0 đều không đạt được.
+        const rule = ruleFor(await listRules(client, repo.id), row.base_ref);
+        if (rule !== undefined && rule.requiredApprovals > 0) {
+          throw new ApiError(403, 'protected_branch', `Nhánh cần ${rule.requiredApprovals} lượt duyệt trước khi merge; tính năng duyệt chưa có nên chưa merge được.`, {
+            pattern: rule.pattern,
+            requiredApprovals: rule.requiredApprovals,
+            reason: 'approvals_required',
+          });
+        }
+
         const baseHead = await resolveBranch(client, repo.id, row.base_ref);
         const headHead = await resolveBranch(client, repo.id, row.head_ref);
         const plan = await planMerge(client, repo.id, baseHead, headHead);
         if (plan.conflicts.length > 0) {
           throw new ApiError(409, 'merge_conflict', 'Pull request có xung đột, hãy pull về giải trong AutoCAD.', {
-            conflicts: plan.conflicts.slice(0, 50).map((conflict) => ({
-              oid: conflict.oid,
-              layer: conflict.layer,
-              kind: conflict.kind,
-            })),
+            conflicts: toPullConflicts(plan.conflicts),
             count: plan.conflicts.length,
           });
         }

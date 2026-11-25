@@ -4,6 +4,7 @@ import {Link as RouterLink} from 'react-router-dom';
 
 import type {Repo} from '../api/client';
 import {Avatar} from './Avatar';
+import {WatchButton} from './WatchButton';
 
 /**
  * Danh tính repo (DESIGN_SYSTEM.md §4.1, kiểu GitHub): avatar chủ sở hữu,
@@ -41,6 +42,8 @@ export function RepoHeader({repo}: {repo: Repo}) {
             'Public'
           )}
         </Label>
+        <Box sx={{flexGrow: 1}} />
+        <WatchButton owner={ownerLogin} repo={repo.name} />
       </Box>
       {repo.description !== null && repo.description !== undefined && repo.description !== '' ? (
         <Box sx={{color: 'fg.muted', mt: 1}}>{repo.description}</Box>

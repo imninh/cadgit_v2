@@ -76,3 +76,13 @@ cùng một tòa nhà giữ `oid` qua ba năm.
   tình huống xung đột (hai nhánh cùng sửa nhà OSM way 36732335, mỗi bên
   đưa vào một phiên bản thật của năm khác) và cách giải (`--take-theirs`
   lấy bản 2025); nhánh `phuong-an-b`. Xem `docs/manual/demo-data.md`.
+
+## Kho chung `mo-than-a/du-an` (P7-07)
+
+`scripts/seed-shared-repo.ps1` dựng kho chung từ **cùng các snapshot OSM** ở
+trên (`data/osm/`, ODbL, ghi công như phần "Ghi công"): layer `HIEN_TRANG_NHA`,
+`HIEN_TRANG_DUONG` lấy từ snapshot 2020 (team tham-do), `THIET_KE_NHA`,
+`THIET_KE_DUONG` lấy từ snapshot 2025 (team thiet-ke). Hình học là OSM thật;
+việc gán nhãn "hiện trạng" và "thiết kế" là **dữ liệu demo**, không phải hồ sơ
+thiết kế thật. oid của layer thiết kế dùng thêm muối `thiet-ke` để không trùng
+oid của layer hiện trạng.

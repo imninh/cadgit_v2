@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import type { Pool } from 'pg';
-import { buildTree, canonicalize, hashObject, mergeSnapshots } from '@cadgit/core';
+import { buildTree, canonicalize, hashObject, mergeSnapshots, parseCommitBody } from '@cadgit/core';
 
 import { resetRateLimit } from '../src/auth/rateLimit.js';
 import { findUserByLogin } from '../src/accounts/repository.js';
@@ -257,6 +257,14 @@ describe('pull request (P7-01)', () => {
     expect(detail.body.message).toBe('Merge pull request #1 from feature');
     expect(detail.body.author.id).toBe(authorId);
 
+    // review P7-01 mục 1: thân commit merge đi qua cùng bộ kiểm của core-ts.
+    const stored = await pool.query<{ body: string }>(
+      'SELECT body FROM objects WHERE repo_id = $1 AND hash = $2',
+      [repoId, hash],
+    );
+    const parsedMerge = parseCommitBody(String(stored.rows[0]?.body));
+    expect(parsedMerge.parents).toEqual([cMain, c1]);
+
     const rows = await pool.query<{ hash: string; tree: string }>(
       'SELECT hash, tree FROM commits WHERE repo_id = $1 AND hash = ANY($2::text[])',
       [repoId, [c0, cMain, c1]],
@@ -359,4 +367,70 @@ describe('pull request (P7-01)', () => {
     const main = refs.body.refs.find((r: { name: string }) => r.name === 'refs/heads/main');
     expect(main.commit).not.toBe(c0);
   }, 120000);
+
+  it('PR da dong: danh sach tra mergeable = null, chi tiet van tinh mergeable (P7-02)', async () => {
+    const c0 = await createPullCommit({ parents: [], message: 'goc', objects: [[OID_1, blobAt(1)]] });
+    await setRef('refs/heads/main', c0, null);
+    const c1 = await createPullCommit({ parents: [c0], message: 'them', objects: [[OID_2, blobAt(1)]] });
+    await setRef('refs/heads/feature', c1, null);
+    expect((await openPr({ head: 'feature', base: 'main' })).status).toBe(201);
+    expect((await request(app).patch('/api/v1/repos/chu/repo/pulls/1').set('Cookie', cookie).send({ state: 'closed' })).status).toBe(200);
+
+    const list = await request(app).get('/api/v1/repos/chu/repo/pulls?state=closed').set('Cookie', cookie);
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0].mergeable).toBeNull();
+
+    const detail = await request(app).get('/api/v1/repos/chu/repo/pulls/1').set('Cookie', cookie);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ state: 'closed', mergeable: true, ahead: 1, behind: 0 });
+  });
+
+  it('P7-02a: chi tiet PR xung dot co conflicts toi da 50 (cung thu tu voi 409); danh sach va PR sach khong co truong nay', async () => {
+    const many = Array.from({ length: 55 }, (_, i) => manyOid(i + 1));
+    const c0 = await createPullCommit({
+      parents: [], message: 'goc', objects: many.map((oid) => [oid, blobAt(1)] as const),
+    });
+    await setRef('refs/heads/main', c0, null);
+    const cMain = await createPullCommit({
+      parents: [c0], message: 'sua tren main', objects: many.map((oid) => [oid, blobAt(2)] as const),
+    });
+    await setRef('refs/heads/main', cMain, c0);
+    const cHead = await createPullCommit({
+      parents: [c0], message: 'sua tren nhanh', objects: many.map((oid) => [oid, blobAt(3)] as const),
+    });
+    await setRef('refs/heads/feature', cHead, null);
+    expect((await openPr({ head: 'feature', base: 'main' })).status).toBe(201);
+
+    const detail = await request(app).get('/api/v1/repos/chu/repo/pulls/1').set('Cookie', cookie);
+    expect(detail.body.mergeable).toBe(false);
+    expect(detail.body.conflicts).toHaveLength(50);
+    expect(detail.body.conflicts[0]).toEqual({ oid: many[0], layer: null, kind: 'edit-edit' });
+
+    const merged = await mergePr(1);
+    expect(merged.status).toBe(409);
+    expect(merged.body.error.details.conflicts).toEqual(detail.body.conflicts);
+    expect(merged.body.error.details.count).toBe(55);
+
+    const list = await request(app).get('/api/v1/repos/chu/repo/pulls').set('Cookie', cookie);
+    expect(list.body[0].mergeable).toBe(false);
+    expect(list.body[0]).not.toHaveProperty('conflicts');
+
+    // Cây commit tạo bằng createPullCommit là ảnh chụp đầy đủ, nên phải giữ nguyên 55 object của c0.
+    const cClean = await createPullCommit({
+      parents: [c0],
+      message: 'them moi',
+      objects: [...many.map((oid) => [oid, blobAt(1)] as const), [manyOid(100), blobAt(1)] as const],
+    });
+    await setRef('refs/heads/nhanh-sach', cClean, null);
+    expect((await openPr({ head: 'nhanh-sach', base: 'main' })).status).toBe(201);
+    const clean = await request(app).get('/api/v1/repos/chu/repo/pulls/2').set('Cookie', cookie);
+    expect(clean.body.mergeable).toBe(true);
+    expect(clean.body).not.toHaveProperty('conflicts');
+  });
 });
+
+/** Oid UUID chữ thường cho test nhiều object (P7-02a). */
+function manyOid(index: number): string {
+  return `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`;
+}

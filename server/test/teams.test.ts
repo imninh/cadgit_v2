@@ -3,6 +3,8 @@ import request from 'supertest';
 import type { Pool } from 'pg';
 
 import { resetRateLimit } from '../src/auth/rateLimit.js';
+import { findOrg } from '../src/orgs/repository.js';
+import { createRepo } from '../src/repos/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
@@ -142,6 +144,37 @@ describe('team (P3-03)', () => {
       .send({ name: 'Tên Mới' });
     expect(patched.status).toBe(200);
     expect(patched.body).toMatchObject({ slug: 'team-f', name: 'Tên Mới' });
+  });
+
+  it('repoCount dem so repo team duoc cap quyen (danh sach va chi tiet) (P3-03a)', async () => {
+    const { owner } = await setupOrg();
+    const orgRow = await findOrg(pool, 'tcty');
+    if (orgRow === undefined) throw new Error('thieu to chuc');
+    await request(app).post('/api/v1/orgs/tcty/teams').set('Cookie', owner).send({ name: 'Team G' });
+    for (const name of ['repo-g1', 'repo-g2']) {
+      const repo = await createRepo(pool, {
+        ownerId: orgRow.id,
+        ownerKind: 'org',
+        name,
+        visibility: 'private',
+        units: 'm',
+        orgId: orgRow.id,
+      });
+      if (repo === undefined) throw new Error('khong tao duoc repo');
+      const granted = await request(app)
+        .put(`/api/v1/orgs/tcty/teams/team-g/repos/tcty/${name}`)
+        .set('Cookie', owner)
+        .send({ permission: 'read' });
+      expect(granted.status).toBe(200);
+    }
+
+    const list = await request(app).get('/api/v1/orgs/tcty/teams').set('Cookie', owner);
+    expect(list.status).toBe(200);
+    expect(list.body.find((t: { slug: string }) => t.slug === 'team-g')).toMatchObject({ repoCount: 2 });
+
+    const detail = await request(app).get('/api/v1/orgs/tcty/teams/team-g').set('Cookie', owner);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ repoCount: 2 });
   });
 
   it('team khong ton tai: 404; nguoi ngoai to chuc: 404', async () => {

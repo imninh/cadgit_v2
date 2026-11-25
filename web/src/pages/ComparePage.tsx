@@ -17,6 +17,8 @@ import {aheadBehindText} from '../lib/aheadBehind';
 import {layoutGraph} from '../lib/layoutGraph';
 import {splitUrlRange} from '../lib/parseRange';
 import {shortBranchName} from '../lib/modelProjection';
+import {hasPermissionAtLeast} from '../lib/permissions';
+import {OpenPullForm} from '../components/OpenPullForm';
 
 /**
  * Trang Compare (`base...head`, ba chấm = từ tổ tiên chung): hai ô chọn
@@ -120,6 +122,16 @@ export function ComparePage() {
               {' · '}
               {aheadBehindText(shortBranchName(head), shortBranchName(base), summary.ahead, summary.behind)}
             </Text>
+            {commits.length > 0 && head !== base && hasPermissionAtLeast(data.myPermission, 'write') ? (
+              <OpenPullForm
+                key={queryRange}
+                owner={data.owner.login}
+                repo={data.name}
+                base={base}
+                head={head}
+                defaultTitle={commits.length === 1 && commits[0] !== undefined ? firstLine(commits[0].message) : shortBranchName(head)}
+              />
+            ) : null}
             {commits.length > 0 ? (
               <Box sx={{mb: 3}}>
                 <Heading as="h3" sx={{fontSize: 1, mb: 1}}>
@@ -177,6 +189,10 @@ export function ComparePage() {
       </Box>
     </Box>
   );
+}
+
+function firstLine(message: string): string {
+  return message.split('\n')[0] ?? '';
 }
 
 function diffKindsOf(diff: DiffGeoJSON) {

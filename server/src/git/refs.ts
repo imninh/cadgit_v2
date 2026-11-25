@@ -10,6 +10,11 @@
 import type { Pool, PoolClient } from 'pg';
 
 import { ApiError } from '../http/errors.js';
+import { listRules } from '../protection/repository.js';
+import { ruleFor } from '../protection/rules.js';
+
+import { recordImpactSafely } from '../impact/service.js';
+import { notifyLayerChangesSafely } from '../notifications/layerFanout.js';
 
 import { isAncestor } from './ancestry.js';
 import { pushEventData, writeEvent, type EventType } from './events.js';
@@ -52,6 +57,13 @@ export interface RefUpdate {
   readonly new: string | null;
   readonly userId: number | null;
   readonly asSiteAdmin: boolean;
+  /**
+   * `true` chỉ khi lời gọi đến từ đường merge pull request trên server (P7-01).
+   * Mặc định (`false`) là đường push: nhánh có quy tắc `requirePullRequest` bị
+   * chặn cập nhật và xóa (P7-03). Đây là tham số của lời gọi nội bộ, không đọc
+   * từ request.
+   */
+  readonly viaPullMerge?: boolean;
 }
 
 /** Kết quả cập nhật ref. */
@@ -94,6 +106,18 @@ export async function updateRef(
   );
   const row = current.rows[0];
   const currentHash = row?.commit_hash ?? null;
+
+  // Nhánh được bảo vệ (P7-03): chỉ đường merge PR được cập nhật hoặc xóa.
+  // Tạo nhánh mới (old = null) không ghi đè gì nên không bị chặn.
+  if (update.old !== null && update.viaPullMerge !== true) {
+    const rule = ruleFor(await listRules(client, repoId), update.ref.slice('refs/heads/'.length));
+    if (rule?.requirePullRequest === true) {
+      throw new ApiError(403, 'protected_branch', 'Nhánh được bảo vệ: chỉ merge pull request mới cập nhật được.', {
+        ref: update.ref,
+        pattern: rule.pattern,
+      });
+    }
+  }
 
   if (update.old === null) {
     // TAO nhanh.
@@ -172,6 +196,10 @@ export async function updateRef(
     update.new,
   ]);
   await writeRefLog(client, repoId, update, update.old, update.new);
+  // P7-07: chỉ nhánh mặc định mới sinh cờ ảnh hưởng theo không gian.
+  if (update.ref === `refs/heads/${defaultBranch}`) {
+    await recordImpactSafely(client, repoId, update.old, update.new);
+  }
   const extra = await pushEventData(client, repoId, update.old, update.new);
   await writeEvent(client, {
     repoId,
@@ -185,6 +213,10 @@ export async function updateRef(
       ...(update.asSiteAdmin ? { asSiteAdmin: true } : {}),
     },
   });
+  // P7-06: thông báo theo layer, một lần cho cả khoảng (cũ, mới]; chỉ nhánh mặc định.
+  if (update.ref === `refs/heads/${defaultBranch}`) {
+    await notifyLayerChangesSafely(client, repoId, update.userId, update.old, update.new);
+  }
   return { ref: update.ref, commit: update.new, event: 'push' };
 }
 

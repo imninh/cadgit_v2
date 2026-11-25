@@ -2,10 +2,13 @@
  * Ghi sự kiện (`events`).
  *
  * Ở task này chỉ ghi `push` / `branch_create` / `branch_delete`; ghi đủ và API đọc
- * làm ở P3-10.
+ * làm ở P3-10. Sự kiện `push` (nhánh mặc định), `pull_open`, `pull_merge` còn sinh
+ * thông báo (P7-04).
  */
 
 import type { Pool, PoolClient } from 'pg';
+
+import { notifyForEvent } from '../notifications/fanout.js';
 
 /** Loại sự kiện. */
 export type EventType =
@@ -93,4 +96,14 @@ export async function writeEvent(
       input.data === undefined ? null : JSON.stringify(input.data),
     ],
   );
+  // Thông báo trong ứng dụng (P7-04), cùng transaction với sự kiện.
+  if (input.repoId !== undefined && input.repoId !== null) {
+    await notifyForEvent(client, {
+      repoId: input.repoId,
+      type: input.type,
+      actorId: input.actorId,
+      ref: input.ref ?? null,
+      data: input.data,
+    });
+  }
 }

@@ -12,6 +12,7 @@ import { diffTrees } from '@cadgit/core';
 
 import { ApiError } from '../http/errors.js';
 import { loadTreeObjects, loaderOf } from '../git/treeObjects.js';
+import { foreignLayersByCommit } from '../layers/owners.js';
 
 import { resolveRef } from './resolveRef.js';
 import {
@@ -125,9 +126,14 @@ export async function listCommits(
   const rows = sortForListing(result.rows);
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
+  const flags = await foreignLayersByCommit(pool, repoId, page.map((row) => row.hash));
   const items = page.map((row) => {
     const summary = toSummary(row);
-    return { ...summary, changeCount: row.change_count ?? 0 };
+    return {
+      ...summary,
+      changeCount: row.change_count ?? 0,
+      foreignLayers: flags.get(row.hash) ?? [],
+    };
   });
   const last = page[page.length - 1];
 
@@ -209,6 +215,7 @@ export async function getCommitDetail(
   return {
     ...toSummary(row),
     changeCount: row.change_count ?? 0,
+    foreignLayers: (await foreignLayersByCommit(pool, repoId, [hash])).get(hash) ?? [],
     tree: row.tree,
     changes,
     layerChanges: diff.layerChanges as unknown[],

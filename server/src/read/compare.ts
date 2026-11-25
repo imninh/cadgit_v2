@@ -12,6 +12,7 @@ import type { Pool } from 'pg';
 import { diffTrees, mergeBase, type Change, type CommitGraph, type LayerChange } from '@cadgit/core';
 
 import { loadTreeObjects, loaderOf } from '../git/treeObjects.js';
+import { foreignLayersByCommit } from '../layers/owners.js';
 
 import { resolveRef } from './resolveRef.js';
 import {
@@ -82,9 +83,14 @@ export async function compareRefs(
       [...headAncestors].filter((hash) => !baseAncestors.has(hash)),
     ],
   );
+  const flags = await foreignLayersByCommit(pool, repoId, commitRows.rows.map((row) => row.hash));
   const commits = sortForListing(commitRows.rows).map((row) => {
     const summary = toSummary(row);
-    return { ...summary, changeCount: row.change_count ?? 0 };
+    return {
+      ...summary,
+      changeCount: row.change_count ?? 0,
+      foreignLayers: flags.get(row.hash) ?? [],
+    };
   });
 
   // 4. Diff tu merge base toi head.

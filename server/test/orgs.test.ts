@@ -3,6 +3,9 @@ import request from 'supertest';
 import type { Pool } from 'pg';
 
 import { resetRateLimit } from '../src/auth/rateLimit.js';
+import { findOrg } from '../src/orgs/repository.js';
+import { findUserByLogin } from '../src/accounts/repository.js';
+import { createRepo } from '../src/repos/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
@@ -174,6 +177,89 @@ describe('to chuc (P3-03)', () => {
     expect(list.body).toHaveLength(1);
     expect(list.body[0].login).toBe('cty9');
     expect(list.body[0].myRole).toBe('owner');
+  });
+
+  it('P3-03a: nguoi ngoai co Read tren mot repo private cua to chuc: thay to chuc, khong thay thanh vien va team', async () => {
+    await createTestUser(pool, { login: 'owner20', password: 'mat-khau-123456' });
+    await createTestUser(pool, { login: 'collab20', password: 'mat-khau-123456' });
+    const ownerCookie = await loginAs('owner20');
+    const collabCookie = await loginAs('collab20');
+    await request(app).post('/api/v1/orgs').set('Cookie', ownerCookie).send({ login: 'cty20' });
+    await request(app).post('/api/v1/orgs/cty20/teams').set('Cookie', ownerCookie).send({ name: 'Team H' });
+    const org = await findOrg(pool, 'cty20');
+    if (org === undefined) throw new Error('thieu to chuc');
+    const repo = await createRepo(pool, {
+      ownerId: org.id,
+      ownerKind: 'org',
+      name: 'repo20',
+      visibility: 'private',
+      units: 'm',
+      orgId: org.id,
+    });
+    if (repo === undefined) throw new Error('khong tao duoc repo');
+    const collab = await findUserByLogin(pool, 'collab20');
+    if (collab === undefined) throw new Error('thieu user');
+    await pool.query(
+      'INSERT INTO repo_collaborators (repo_id, user_id, permission, outside_collaborator) VALUES ($1, $2, $3, true)',
+      [repo.id, collab.id, 'read'],
+    );
+
+    const seen = await request(app).get('/api/v1/orgs/cty20').set('Cookie', collabCookie);
+    expect(seen.status).toBe(200);
+    expect(seen.body.myRole).toBeNull();
+
+    for (const path of [
+      '/api/v1/orgs/cty20/members',
+      '/api/v1/orgs/cty20/teams',
+      '/api/v1/orgs/cty20/teams/team-h',
+      '/api/v1/orgs/cty20/teams/team-h/members',
+    ]) {
+      const response = await request(app).get(path).set('Cookie', collabCookie);
+      expect(response.status, path).toBe(404);
+      expect(response.body.error.code, path).toBe('not_found');
+    }
+
+    const anonymous = await request(app).get('/api/v1/orgs/cty20/members');
+    expect(anonymous.status).toBe(401);
+  });
+
+  it('P3-03a: thanh vien thuong va site admin van xem duoc thanh vien va team', async () => {
+    await createTestUser(pool, { login: 'owner21', password: 'mat-khau-123456' });
+    await createTestUser(pool, { login: 'member21', password: 'mat-khau-123456' });
+    await createTestUser(pool, { login: 'admin21', password: 'mat-khau-123456', isSiteAdmin: true });
+    const ownerCookie = await loginAs('owner21');
+    const memberCookie = await loginAs('member21');
+    const adminCookie = await loginAs('admin21');
+    await request(app).post('/api/v1/orgs').set('Cookie', ownerCookie).send({ login: 'cty21' });
+    await request(app)
+      .put('/api/v1/orgs/cty21/members/member21')
+      .set('Cookie', ownerCookie)
+      .send({ role: 'member' });
+    await request(app).post('/api/v1/orgs/cty21/teams').set('Cookie', ownerCookie).send({ name: 'Team I' });
+
+    for (const cookie of [memberCookie, adminCookie]) {
+      for (const path of [
+        '/api/v1/orgs/cty21/members',
+        '/api/v1/orgs/cty21/teams',
+        '/api/v1/orgs/cty21/teams/team-i',
+        '/api/v1/orgs/cty21/teams/team-i/members',
+      ]) {
+        const response = await request(app).get(path).set('Cookie', cookie);
+        expect(response.status, path).toBe(200);
+      }
+    }
+  });
+
+  it('P3-03a: PATCH /orgs/:org tra myRole dung vai cua nguoi goi', async () => {
+    await createTestUser(pool, { login: 'owner22', password: 'mat-khau-123456' });
+    const cookie = await loginAs('owner22');
+    await request(app).post('/api/v1/orgs').set('Cookie', cookie).send({ login: 'cty22' });
+    const patched = await request(app)
+      .patch('/api/v1/orgs/cty22')
+      .set('Cookie', cookie)
+      .send({ description: 'Mo ta moi' });
+    expect(patched.status).toBe(200);
+    expect(patched.body.myRole).toBe('owner');
   });
 
   it('danh sach thanh vien co hinh dang OrgMember', async () => {

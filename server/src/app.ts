@@ -19,7 +19,13 @@ import { readRoutes } from './read/routes.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { requestId } from './http/requestId.js';
 import { orgRoutes } from './orgs/routes.js';
+import { commentsRoutes } from './comments/routes.js';
+import { notificationsRoutes } from './notifications/routes.js';
+import { impactRoutes } from './impact/routes.js';
+import { layerOwnerRoutes } from './layers/routes.js';
+import { layerSubscriptionRoutes } from './layers/subscriptions.js';
 import { pullsRoutes } from './pulls/routes.js';
+import { protectionRoutes } from './protection/routes.js';
 import { repoRoutes } from './repos/routes.js';
 
 /** Giới hạn thân JSON (route upload sẽ nâng riêng sau). */
@@ -117,6 +123,12 @@ export function createApp(
   app.use('/api/v1', orgRoutes(pool, routeOptions));
   app.use('/api/v1', repoRoutes(pool, routeOptions));
   app.use('/api/v1', pullsRoutes(pool, routeOptions));
+  app.use('/api/v1', commentsRoutes(pool, routeOptions));
+  app.use('/api/v1', notificationsRoutes(pool, routeOptions));
+  app.use('/api/v1', protectionRoutes(pool, routeOptions));
+  app.use('/api/v1', impactRoutes(pool, routeOptions));
+  app.use('/api/v1', layerOwnerRoutes(pool, routeOptions));
+  app.use('/api/v1', layerSubscriptionRoutes(pool, routeOptions));
 
   // Phục vụ web build (P6-01): file tĩnh + `index.html` cho mọi GET không
   // thuộc `/api`. Cố ý dùng middleware (không phải route) để contract test

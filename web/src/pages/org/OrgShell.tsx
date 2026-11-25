@@ -7,11 +7,22 @@ import {useOrg} from '../../api/queries';
 import {useAuth} from '../../auth/AuthContext';
 import {Avatar} from '../../components/Avatar';
 import {ErrorState, LoadingState, NoAccessState} from '../../components/states';
+import {NotFoundPage} from '../NotFoundPage';
+
+/**
+ * Thành viên và team của tổ chức chỉ dành cho thành viên tổ chức hoặc site
+ * admin (server trả 404 cho người khác, xem P3-03a). Dùng chung cho web để
+ * không gọi các API đó khi biết chắc sẽ bị 404.
+ */
+export function canSeeOrgMembers(org: {myRole?: string | null} | undefined, me: {isSiteAdmin?: boolean} | null | undefined): boolean {
+  return (org?.myRole ?? null) !== null || me?.isSiteAdmin === true;
+}
 
 /**
  * Khung trang tổ chức: danh tính + tab Repositories/People/Teams/Settings
  * (Settings chỉ Owner thấy; site admin không phải Owner vẫn dùng được nhưng
- * có nhãn "Site admin" rõ ràng).
+ * có nhãn "Site admin" rõ ràng). Người ngoài chỉ thấy Repositories (giống
+ * GitHub); vào thẳng URL People/Teams thì hiện trang không tìm thấy.
  */
 export function OrgShell({tab, children}: {tab: 'repos' | 'people' | 'teams' | 'settings'; children: React.ReactNode}) {
   const params = useParams();
@@ -40,6 +51,9 @@ export function OrgShell({tab, children}: {tab: 'repos' | 'people' | 'teams' | '
   const myRole = org.myRole ?? null;
   const isOwner = myRole === 'owner';
   const isSiteAdmin = me?.isSiteAdmin === true;
+  const canSeeMembers = canSeeOrgMembers(org, me);
+
+  if (!canSeeMembers && (tab === 'people' || tab === 'teams')) return <NotFoundPage />;
 
   return (
     <Box>
@@ -63,12 +77,16 @@ export function OrgShell({tab, children}: {tab: 'repos' | 'people' | 'teams' | '
         <UnderlineNav.Item as={Link} to={`/orgs/${org.login}`} aria-current={tab === 'repos' ? 'page' : undefined}>
           <RepoIcon aria-hidden="true" /> Kho bản vẽ
         </UnderlineNav.Item>
-        <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/people`} aria-current={tab === 'people' ? 'page' : undefined}>
-          <PersonIcon aria-hidden="true" /> People
-        </UnderlineNav.Item>
-        <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/teams`} aria-current={tab === 'teams' ? 'page' : undefined}>
-          <PeopleIcon aria-hidden="true" /> Teams
-        </UnderlineNav.Item>
+        {canSeeMembers ? (
+          <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/people`} aria-current={tab === 'people' ? 'page' : undefined}>
+            <PersonIcon aria-hidden="true" /> People
+          </UnderlineNav.Item>
+        ) : null}
+        {canSeeMembers ? (
+          <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/teams`} aria-current={tab === 'teams' ? 'page' : undefined}>
+            <PeopleIcon aria-hidden="true" /> Teams
+          </UnderlineNav.Item>
+        ) : null}
         {isOwner || isSiteAdmin ? (
           <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/settings`} aria-current={tab === 'settings' ? 'page' : undefined}>
             <GearIcon aria-hidden="true" /> Settings

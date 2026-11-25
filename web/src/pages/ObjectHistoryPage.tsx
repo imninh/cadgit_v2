@@ -5,6 +5,7 @@ import {Link as RouterLink, useParams} from 'react-router-dom';
 import {ApiError, type DisplayFeature, type ObjectHistoryEntry} from '../api/client';
 import {useCommitDiff, useObjectHistory, useRepo} from '../api/queries';
 import {HistoryTable} from '../components/HistoryTable';
+import {ObjectComments} from '../components/ObjectComments';
 import {ObjectMiniMap} from '../components/ObjectMiniMap';
 import {RepoHeader} from '../components/RepoHeader';
 import {RepoTabsBar} from '../components/RepoTabsBar';
@@ -176,6 +177,8 @@ export function ObjectHistoryPage() {
             </>
           }
         />
+        {/* Object mới chỉ có trên nhánh của pull request vẫn có thể đã được bình luận. */}
+        <ObjectComments owner={data.owner.login} repo={data.name} oid={oid} />
       </RepoShell>
     );
   }
@@ -278,6 +281,7 @@ export function ObjectHistoryPage() {
           )}
         </Box>
       </Box>
+      <ObjectComments owner={data.owner.login} repo={data.name} oid={oid} />
     </RepoShell>
   );
 }

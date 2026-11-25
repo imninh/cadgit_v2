@@ -10,6 +10,7 @@ import {
   buildTree,
   canonicalize,
   hashObject,
+  parseCommitBody,
   isAncestor as coreIsAncestor,
   mergeBase as coreMergeBase,
   mergeSnapshots,
@@ -234,11 +235,13 @@ export async function executeMerge(
   input: ExecuteMergeInput,
 ): Promise<{ mergeCommit: string; fastForward: boolean }> {
   const ref = `refs/heads/${input.base}`;
+  // viaPullMerge: đường merge PR được phép đi qua quy tắc bảo vệ nhánh (P7-03).
   const cas = {
     ref,
     old: input.baseHead.commit,
     userId: input.userId,
     asSiteAdmin: input.asSiteAdmin,
+    viaPullMerge: true,
   };
 
   if (input.plan.fastForward) {
@@ -282,6 +285,9 @@ export async function executeMerge(
     v: 1,
   });
   const mergeCommit = hashObject('commit', commitBody);
+  // Cùng đường kiểm tra như commit từ client (review P7-01 mục 1): thân không hợp lệ thì ném lỗi, không ghi.
+  const parsed = parseCommitBody(commitBody);
+  if (parsed.parents.length !== 2) throw new Error('commit merge phai co dung 2 cha');
   await storeObject(client, input.repoId, {
     hash: mergeCommit,
     kind: 'commit',
@@ -313,7 +319,14 @@ export async function executeMerge(
   );
 
   await assertTreeInvariants(client, input.repoId, input.baseHead.tree, built.root);
-  await writeChanges(client, input.repoId, mergeCommit, input.plan.baseSnapshot, input.plan.mergedSnapshot);
+  await writeChanges(
+    client,
+    input.repoId,
+    mergeCommit,
+    input.plan.baseSnapshot,
+    input.plan.mergedSnapshot,
+    input.userId,
+  );
 
   await updateRef(client, input.repoId, input.defaultBranch, { ...cas, new: mergeCommit });
 

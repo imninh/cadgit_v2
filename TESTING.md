@@ -324,6 +324,56 @@ thấy team và mức quyền.
 
 ---
 
+## 8b. Pull request, bảo vệ nhánh, bình luận, thông báo (web)
+
+Dùng nhánh `thu-nghiem` của mục 6 (hoặc tạo một nhánh mới và push vài thay đổi).
+
+**R01. Mở pull request.** Đăng nhập `tham-do`, kho `mo-than-a/hien-trang` → Compare `main` với `thu-nghiem`
+→ **Tạo pull request**, nhập tiêu đề và mô tả. Mong đợi: tab **Pull requests** có PR mới, trạng thái "Đang mở".
+**R02. Trang PR.** Ba tab Conversation, Commits, Changes. Changes có bản đồ tô màu thay đổi (kể cả PR chỉ đổi một điểm). Chụp.
+**R03. PR xung đột.** Tạo hai nhánh cùng sửa **một** object rồi mở PR từ nhánh này vào nhánh kia.
+Mong đợi: khối merge báo **Có xung đột**, nút merge bị khóa, có **danh sách object xung đột** ngay khi mở trang.
+**R04. Merge PR sạch.** Ở PR không xung đột bấm **Merge** và xác nhận. Mong đợi: PR "Đã merge", trang Commits của `main`
+có commit mới; trong AutoCAD `CG_PULL` ở bản vẽ `main` nhận thay đổi.
+**R05. Người chỉ có quyền Read.** Đăng nhập `thiet-ke` mở PR: thấy PR nhưng nút merge bị khóa, có lý do "Cần quyền Write".
+**R06. Bảo vệ nhánh.** Admin của kho → Settings → **Branch protection rules** → thêm quy tắc `main`, bật "chỉ merge
+pull request". Trong AutoCAD sửa trên `main` rồi `CG_PUSH`. Mong đợi: push bị từ chối với thông báo nhánh được bảo vệ;
+merge PR vào `main` vẫn được. Xóa quy tắc sau khi thử.
+**R07. Bình luận.** Viết bình luận trong PR (thử cả chuỗi `<script>alert(1)</script>`: phải hiện như chữ thường), sửa, xóa
+bình luận của mình. Mong đợi: không sửa hay xóa được bình luận của người khác.
+**R08. Thông báo.** Bấm **Theo dõi** (Watch) ở kho; người khác push hoặc mở PR. Mong đợi: chuông ở góc trên có số,
+trang `/notifications` liệt kê, bấm vào tới đúng trang; đánh dấu đã đọc được.
+
+---
+
+## 8c. Nhiều đội trên một kho chung theo layer (`mo-than-a/du-an`)
+
+Một kho chung, mỗi đội một nhóm layer: đội thăm dò `HIEN_TRANG_*`, đội thiết kế `THIET_KE_*`.
+
+**M01. Dựng kho chung.** Sau K01, PowerShell ở thư mục kho:
+`powershell -ExecutionPolicy Bypass -File scripts\seed-shared-repo.ps1 -WithSurveyUpdate` (cần Python như README).
+Mong đợi: kết thúc bằng `xong: http://127.0.0.1:3400/mo-than-a/du-an` và một số "Can xem lai" lớn hơn 0.
+Script từ chối chạy nếu kho đã có; muốn làm lại thì `seed-demo.ps1 -Reset` trước.
+**M02. Cảnh báo ảnh hưởng theo không gian.** Web, kho `du-an`, tab **Bản vẽ**: bật lớp **Cần xem lại**.
+Mong đợi: các object thiết kế nằm gần chỗ hiện trạng vừa đổi được tô màu cảnh báo kèm biểu tượng; danh sách cờ có link
+tới object nguồn và commit gây ra. Settings → **Ảnh hưởng theo không gian** thấy quy tắc `HIEN_TRANG_*` → `THIET_KE_*`. Chụp.
+**M03. Đã xem.** Người có Write bấm **Đã xem** ở một cờ: cờ chuyển sang đã xem. Hoặc trong AutoCAD (`thiet-ke`) sửa
+một object được đánh dấu rồi push: cờ của object đó tự đóng.
+**M04. CG_PULL báo cần xem lại.** AutoCAD, đăng nhập `thiet-ke`, `CG_CLONE` kho `mo-than-a/du-an`, `CG_ADD` các layer
+`THIET_KE_*`. Sau khi `tham-do` push một thay đổi `HIEN_TRANG_*` gần đó, `CG_PULL`.
+Mong đợi: trước khi áp có bảng tóm tắt theo layer (ví dụ `HIEN_TRANG_NHA: sửa 3 (tham-do)`), sau đó một dòng
+"Có N object cần xem lại thuộc layer đang theo dõi" kèm địa chỉ web. `CG_FETCH` cũng in bảng tóm tắt.
+**M05. Chủ sở hữu layer.** Admin của kho → Settings → **Chủ sở hữu layer**: gán `HIEN_TRANG_*` cho `tham-do`,
+`THIET_KE_*` cho `thiet-ke`. AutoCAD đăng nhập `thiet-ke`, sửa một object `HIEN_TRANG_*`, `CG_COMMIT`.
+Mong đợi: hộp cảnh báo "Bạn đang sửa layer của đội khác: …" hỏi tiếp hay dừng; chọn tiếp thì commit và `CG_PUSH`
+**vẫn được** (chỉ cảnh báo, không chặn). Trên web commit đó có nhãn vàng "Sửa layer của đội khác". Sửa layer của mình thì không có hộp.
+**M06. Theo dõi layer.** Web, đăng nhập `thiet-ke`, tab Bản vẽ: bấm **Theo dõi** ở dòng layer `HIEN_TRANG_NHA`
+(hoặc thêm mẫu `HIEN_TRANG_*`). `tham-do` push nhiều commit đổi layer đó trong một lần.
+Mong đợi: `thiet-ke` nhận **đúng một** thông báo ghi số object thêm, sửa, xóa theo layer, có link tới trang so sánh;
+người push không nhận thông báo của chính mình.
+
+---
+
 ## 9. CLI `cadgit` (không cần AutoCAD)
 
 Mở PowerShell **mới**.

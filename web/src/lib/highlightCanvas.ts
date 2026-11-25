@@ -17,6 +17,12 @@ export interface HighlightSpec {
   width: number;
   dash?: number[];
   closed?: boolean;
+  /**
+   * Thêm biểu tượng cảnh báo (tam giác có dấu !) ở giữa hình, để trạng thái
+   * không chỉ phân biệt bằng màu. `markerInk` là màu dấu `!` (màu nền theme).
+   */
+  marker?: boolean;
+  markerInk?: string;
 }
 
 /**
@@ -32,6 +38,9 @@ export function paintHighlights(
   specs: readonly HighlightSpec[],
 ): void {
   if (canvas === null) return;
+  // Chưa vẽ khung đầu tiên thì `getPixelFromCoordinate` trả null; sự kiện
+  // `postrender` sẽ vẽ lại lớp phủ ngay sau khung đó.
+  if (!map.isRendered()) return;
   const size = map.getSize();
   if (size === undefined) return;
   const width = size[0] ?? 0;
@@ -70,6 +79,39 @@ function drawSpec(ctx: CanvasRenderingContext2D, map: OlMap, spec: HighlightSpec
       ctx.fill('evenodd');
     }
   }
+  ctx.restore();
+  if (spec.marker === true) drawWarningMarker(ctx, map, spec);
+}
+
+/** Tam giác cảnh báo cỡ 16 px đặt ở tâm khung của hình. */
+function drawWarningMarker(ctx: CanvasRenderingContext2D, map: OlMap, spec: HighlightSpec): void {
+  const extent = spec.feature.getGeometry()?.getExtent();
+  if (extent === undefined) return;
+  const [minX, minY, maxX, maxY] = extent;
+  if (minX === undefined || minY === undefined || maxX === undefined || maxY === undefined) return;
+  const pixel = map.getPixelFromCoordinate([(minX + maxX) / 2, (minY + maxY) / 2]);
+  if (pixel === null) return;
+  const [cx, cy] = pixel;
+  if (cx === undefined || cy === undefined) return;
+  const half = 8;
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.fillStyle = spec.stroke;
+  ctx.strokeStyle = spec.markerInk ?? '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - half);
+  ctx.lineTo(cx + half, cy + half - 1);
+  ctx.lineTo(cx - half, cy + half - 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = spec.markerInk ?? '#ffffff';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', cx, cy + 2);
   ctx.restore();
 }
 

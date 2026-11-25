@@ -64,3 +64,30 @@ export function mergeExtents(
 export function toOlExtent(extent: DrawingExtent): [number, number, number, number] {
   return [extent.minX, extent.minY, extent.maxX, extent.maxY];
 }
+
+/** Zoom tối đa khi co khung vào bản vẽ (cùng giá trị với nhánh đổi nền). */
+export const FIT_MAX_ZOOM = 20;
+
+/** Kích thước tối thiểu (đơn vị bản vẽ) của khung khi co: khung một điểm có kích thước 0. */
+export const MIN_FIT_SPAN = 1;
+
+export interface FitTarget {
+  extent: [number, number, number, number];
+  maxZoom: number;
+}
+
+/**
+ * Khung để `fit` vào bản vẽ. Khung có kích thước 0 (một object điểm) được nới
+ * tới `MIN_FIT_SPAN` quanh tâm, và luôn kèm `maxZoom`; nếu không, OpenLayers tính
+ * độ phóng bằng 0 và bản đồ phóng vô hạn, không thấy gì (P7-02a).
+ */
+export function fitTargetOf(extent: DrawingExtent): FitTarget {
+  const centerX = (extent.minX + extent.maxX) / 2;
+  const centerY = (extent.minY + extent.maxY) / 2;
+  const halfX = Math.max((extent.maxX - extent.minX) / 2, MIN_FIT_SPAN / 2);
+  const halfY = Math.max((extent.maxY - extent.minY) / 2, MIN_FIT_SPAN / 2);
+  return {
+    extent: [centerX - halfX, centerY - halfY, centerX + halfX, centerY + halfY],
+    maxZoom: FIT_MAX_ZOOM,
+  };
+}

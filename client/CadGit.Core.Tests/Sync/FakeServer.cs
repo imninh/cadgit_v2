@@ -104,6 +104,23 @@ internal sealed class FakeCadGitClient : CadGitClient
         return System.Threading.Tasks.Task.FromResult(new UpdateRefResponse { Ref = @ref, Commit = newHash });
     }
 
+    /// <summary>P7-05: các layer server coi là "của đội khác"; `CheckFails` giả lập server cũ/mất mạng.</summary>
+    public readonly HashSet<string> ForeignOwned = new HashSet<string>();
+    public readonly List<IReadOnlyList<string>> CheckCalls = new List<IReadOnlyList<string>>();
+    public Exception? CheckFails;
+
+    public override System.Threading.Tasks.Task<IReadOnlyList<ForeignLayerInfo>> CheckLayerOwnersAsync(string owner, string repo, IReadOnlyList<string> layers, CancellationToken ct = default)
+    {
+        CheckCalls.Add(new List<string>(layers));
+        if (CheckFails != null) throw CheckFails;
+        var found = new List<ForeignLayerInfo>();
+        foreach (var layer in layers)
+        {
+            if (ForeignOwned.Contains(layer)) found.Add(new ForeignLayerInfo { Layer = layer, Owners = "binh" });
+        }
+        return System.Threading.Tasks.Task.FromResult<IReadOnlyList<ForeignLayerInfo>>(found);
+    }
+
     public override System.Threading.Tasks.Task<FetchResult> FetchAsync(string owner, string repo, IReadOnlyList<string> want, IReadOnlyList<string> have, CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
     {
         var haveSet = new HashSet<string>(have);

@@ -369,7 +369,7 @@ async function ingestCommit(
   // commit co cha thi kiem tang dan so voi cay cua cha thu nhat (protocol §3 6c).
   await assertTreeInvariants(client, repoId, parentRoot, commit.tree);
 
-  await writeChanges(client, repoId, object.hash, parentSnapshot, nextSnapshot);
+  await writeChanges(client, repoId, object.hash, parentSnapshot, nextSnapshot, commit.author.id);
 }
 
 /** Cây gốc của một commit. */

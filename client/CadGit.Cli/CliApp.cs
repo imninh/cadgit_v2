@@ -85,6 +85,12 @@ public static class CliApp
             err.WriteLine("hãy pull trước: " + ex.Message);
             return 3;
         }
+        catch (OperationCanceledException ex)
+        {
+            // P7-05: người dùng trả lời "không" khi được hỏi về layer của đội khác.
+            err.WriteLine(ex.Message);
+            return 1;
+        }
         catch (CoreException ex) when (ex.Code == CoreErrorCode.DirtyConflict)
         {
             err.WriteLine(ex.Message);
@@ -109,12 +115,25 @@ public static class CliApp
 
     // ---------------------------------------------------------------- co so
 
-    private sealed class ConsoleUi : ISyncUi
+    private sealed class ConsoleUi : ISyncUi, IForeignLayerPrompt
     {
         private readonly TextWriter _err;
         public ConsoleUi(TextWriter err) { _err = err; }
         public IProgress<SyncProgress> Progress { get; } = new Progress<SyncProgress>(_ => { });
         public void Warn(string message) { _err.WriteLine("cảnh báo: " + message); }
+
+        /// <summary>
+        /// P7-05 (D48): cảnh báo sửa layer của đội khác. Có người gõ được thì hỏi tiếp hay dừng;
+        /// chạy trong script (stdin bị chuyển hướng) thì chỉ in cảnh báo và đi tiếp, không bao giờ chặn.
+        /// </summary>
+        public System.Threading.Tasks.Task<bool> ConfirmForeignLayersAsync(IReadOnlyList<ForeignLayerInfo> layers, System.Threading.CancellationToken ct)
+        {
+            _err.WriteLine("cảnh báo: " + ForeignLayers.Message(layers));
+            if (Console.IsInputRedirected) return System.Threading.Tasks.Task.FromResult(true);
+            _err.Write("Vẫn tiếp tục? [y/N] ");
+            var answer = (Console.In.ReadLine() ?? string.Empty).Trim().ToLowerInvariant();
+            return System.Threading.Tasks.Task.FromResult(answer == "y" || answer == "yes" || answer == "c" || answer == "có");
+        }
     }
 
     private sealed class Context
@@ -637,6 +656,7 @@ public static class CliApp
             return 1;
         }
         var ctx = OpenContext(wtSpec, repoDir, err, false);
+        WarnForeignLayersBeforeCommit(ctx, selected);
         using (var client = new CadGitClient("http://localhost", "khong-dung"))
         {
             var service = new SyncService(client, new ConsoleUi(err));
@@ -644,6 +664,41 @@ public static class CliApp
             if (json) Out.WriteLine(new JObject { ["commit"] = hash }.ToString(Formatting.None));
             else Out.WriteLine("Đã commit " + hash.Substring(0, 8));
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// P7-05 (D48): trước commit, nếu kho có remote và đã đăng nhập thì hỏi server layer nào bị sửa
+    /// thuộc đội khác; có thì cảnh báo và hỏi tiếp hay dừng. Commit vẫn cục bộ: không đăng nhập,
+    /// không có remote hay mất mạng thì bỏ qua âm thầm. `selected` null = mọi mục commit được.
+    /// </summary>
+    private static void WarnForeignLayersBeforeCommit(Context ctx, List<string>? selected)
+    {
+        if (ctx.Repo.Config.Remote == null) return;
+        var config = CliConfig.Load();
+        var server = Environment.GetEnvironmentVariable("CADGIT_SERVER") ?? config.Server;
+        var token = Environment.GetEnvironmentVariable("CADGIT_TOKEN") ?? config.Token;
+        if (string.IsNullOrEmpty(server) || string.IsNullOrEmpty(token)) return;
+
+        var wanted = selected == null ? null : new HashSet<string>(selected);
+        var touched = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var item in StatusService.Compute(ctx.Repo, ctx.Wt).Items)
+        {
+            if (wanted != null ? !wanted.Contains(item.Id)
+                : (item.Kind == StatusKind.Unsupported || item.Kind == StatusKind.Conflicted)) continue;
+            if (item.Layer != null) touched.Add(item.Layer);
+            if (item.OldLayer != null) touched.Add(item.OldLayer);
+        }
+        if (touched.Count == 0) return;
+
+        using (var client = new CadGitClient(server, token))
+        {
+            var service = new SyncService(client, ctx.Ui);
+            var foreign = service.CheckForeignLayersAsync(ctx.Repo, touched).GetAwaiter().GetResult();
+            if (foreign.Count == 0) return;
+            var prompt = (IForeignLayerPrompt)ctx.Ui;
+            if (!prompt.ConfirmForeignLayersAsync(foreign, default(System.Threading.CancellationToken)).GetAwaiter().GetResult())
+                throw new OperationCanceledException("Đã dừng commit theo yêu cầu (sửa layer của đội khác).");
         }
     }
 
@@ -777,8 +832,16 @@ public static class CliApp
             var service = new SyncService(client, new ConsoleUi(err));
             service.FetchAsync(ctx.Repo, OwnerOf(ctx.Repo), ctx.Repo.Config.Remote!.Repo).GetAwaiter().GetResult();
             Out.WriteLine("Đã fetch");
+            PrintLayerSummary(ctx.Repo, Out);
             return 0;
         }
+    }
+
+    private static void PrintLayerSummary(LocalRepo repo, TextWriter Out)
+    {
+        var summary = LayerSummary.ForCurrentBranch(repo);
+        if (summary == null) return;
+        foreach (var line in summary.FormatLines()) Out.WriteLine(line);
     }
 
     private static string OwnerOf(LocalRepo repo)
@@ -800,6 +863,12 @@ public static class CliApp
         using (client)
         {
             var service = new SyncService(client, new ConsoleUi(err));
+            if (!json)
+            {
+                // Tóm tắt theo layer in TRƯỚC khi áp (fetch rồi mới tính; PullAsync fetch lại gần như không tốn).
+                service.FetchAsync(ctx.Repo, OwnerOf(ctx.Repo), ctx.Repo.Config.Remote!.Repo).GetAwaiter().GetResult();
+                PrintLayerSummary(ctx.Repo, Out);
+            }
             var result = service.PullAsync(ctx.Repo, ctx.Wt, AuthorOf()).GetAwaiter().GetResult();
             if (json) Out.WriteLine(new JObject { ["outcome"] = result.Outcome.ToString(), ["head"] = result.Head }.ToString(Formatting.None));
             else Out.WriteLine("pull: " + result.Outcome + " (" + result.Head.Substring(0, 8) + ")");

@@ -10,7 +10,7 @@ import {ErrorState, LoadingState} from '../../components/states';
 import {RoleSelect, UserPicker} from '../../components/UserPicker';
 import type {OrgRole} from '../../lib/permissions';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
-import {OrgShell} from './OrgShell';
+import {OrgShell, canSeeOrgMembers} from './OrgShell';
 
 /**
  * Tab People: bảng thành viên (avatar chữ cái, tên, vai trò). Owner thêm
@@ -22,7 +22,7 @@ export function OrgPeoplePage() {
   const orgLogin = params.org ?? params.owner ?? '';
   const {me} = useAuth();
   const orgQuery = useOrg(orgLogin);
-  const membersQuery = useOrgMembers(orgLogin, orgQuery.isSuccess);
+  const membersQuery = useOrgMembers(orgLogin, orgQuery.isSuccess && canSeeOrgMembers(orgQuery.data, me));
   const addMutation = useAddOrgMember();
   const removeMutation = useRemoveOrgMember();
 

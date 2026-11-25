@@ -89,7 +89,8 @@ function requireUser(req: AuthenticatedRequest): { accountId: number; isSiteAdmi
 /**
  * Nạp tổ chức và kiểm tra quyền.
  *
- * `min = 'read'`: thành viên hoặc site admin.
+ * `min = 'read'`: thành viên, hoặc người đọc được ít nhất một repo của tổ chức.
+ * `min = 'member'`: chỉ thành viên hoặc site admin (P3-03a: danh sách thành viên và team).
  * `min = 'owner'`: phải là Owner (site admin được coi như Owner).
  *
  * Người ngoài luôn nhận `404` — không tiết lộ tổ chức có tồn tại hay không.
@@ -97,7 +98,7 @@ function requireUser(req: AuthenticatedRequest): { accountId: number; isSiteAdmi
 async function loadOrg(
   pool: Pool,
   req: AuthenticatedRequest,
-  min: 'read' | 'owner',
+  min: 'read' | 'member' | 'owner',
 ): Promise<OrgContext> {
   const user = req.user === undefined ? undefined : { accountId: req.user.accountId, isSiteAdmin: req.user.isSiteAdmin };
   const org = await findOrg(pool, String(req.params.org ?? ''));
@@ -129,7 +130,7 @@ async function loadOrg(
     if (!visible) {
       throw new ApiError(404, 'not_found', 'Không tìm thấy tổ chức.');
     }
-    if (min === 'owner') {
+    if (min !== 'read') {
       throw new ApiError(404, 'not_found', 'Không tìm thấy tổ chức.');
     }
     return { org, role, isOwner: false };
@@ -176,7 +177,7 @@ function toTeamBody(team: TeamRow): Record<string, unknown> {
     name: team.name,
     ...(team.description !== null ? { description: team.description } : {}),
     memberCount: team.memberCount,
-    repoCount: 0,
+    repoCount: team.repoCount,
   };
 }
 
@@ -235,14 +236,14 @@ export function orgRoutes(pool: Pool, options: RouteOptions): Router {
   );
 
   router.patch('/orgs/:org', authenticate(pool), async (req: AuthenticatedRequest, res: Response) => {
-    const { org } = await loadOrg(pool, req, 'owner');
+    const { org, role } = await loadOrg(pool, req, 'owner');
     const body = parseOrThrow(patchOrgSchema, req.body);
     await updateOrg(pool, org.id, {
       defaultRepoPermission: body.defaultRepoPermission as BasePermission | undefined,
       description: body.description,
     });
     const updated = await findOrg(pool, org.login);
-    res.json(toOrgBody(updated ?? org, null));
+    res.json(toOrgBody(updated ?? org, role));
   });
 
   router.delete('/orgs/:org', authenticate(pool), async (req: AuthenticatedRequest, res: Response) => {
@@ -258,7 +259,7 @@ export function orgRoutes(pool: Pool, options: RouteOptions): Router {
   });
 
   router.get('/orgs/:org/members', authenticate(pool), async (req: AuthenticatedRequest, res: Response) => {
-    const { org } = await loadOrg(pool, req, 'read');
+    const { org } = await loadOrg(pool, req, 'member');
     const members = await listOrgMembers(pool, org.id);
     const accounts = await Promise.all(
       members.map(async (member) => {
@@ -320,7 +321,7 @@ export function orgRoutes(pool: Pool, options: RouteOptions): Router {
 
   // ---------------------------------------------------------------- team
   router.get('/orgs/:org/teams', authenticate(pool), async (req: AuthenticatedRequest, res: Response) => {
-    const { org } = await loadOrg(pool, req, 'read');
+    const { org } = await loadOrg(pool, req, 'member');
     const teams = await listTeams(pool, org.id);
     res.json(teams.map(toTeamBody));
   });
@@ -350,7 +351,7 @@ export function orgRoutes(pool: Pool, options: RouteOptions): Router {
     '/orgs/:org/teams/:slug',
     authenticate(pool),
     async (req: AuthenticatedRequest, res: Response) => {
-      const { org } = await loadOrg(pool, req, 'read');
+      const { org } = await loadOrg(pool, req, 'member');
       const team = await findTeam(pool, org.id, String(req.params.slug ?? ''));
       if (team === undefined) {
         throw new ApiError(404, 'not_found', 'Không tìm thấy team.');
@@ -395,7 +396,7 @@ export function orgRoutes(pool: Pool, options: RouteOptions): Router {
     '/orgs/:org/teams/:slug/members',
     authenticate(pool),
     async (req: AuthenticatedRequest, res: Response) => {
-      const { org } = await loadOrg(pool, req, 'read');
+      const { org } = await loadOrg(pool, req, 'member');
       const team = await findTeam(pool, org.id, String(req.params.slug ?? ''));
       if (team === undefined) {
         throw new ApiError(404, 'not_found', 'Không tìm thấy team.');

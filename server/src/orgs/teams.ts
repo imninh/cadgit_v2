@@ -12,6 +12,7 @@ export interface TeamRow {
   readonly name: string;
   readonly description: string | null;
   readonly memberCount: number;
+  readonly repoCount: number;
 }
 
 /**
@@ -31,7 +32,8 @@ export function slugify(name: string): string {
 
 const TEAM_SELECT = `
   SELECT t.id, t.org_id, t.slug::text AS slug, t.name, t.description,
-         (SELECT count(*)::int FROM team_members tm WHERE tm.team_id = t.id) AS member_count
+         (SELECT count(*)::int FROM team_members tm WHERE tm.team_id = t.id) AS member_count,
+         (SELECT count(*)::int FROM team_repo_permissions p WHERE p.team_id = t.id) AS repo_count
   FROM teams t
 `;
 
@@ -42,6 +44,7 @@ function toTeam(row: {
   name: string;
   description: string | null;
   member_count: number;
+  repo_count: number;
 }): TeamRow {
   return {
     id: Number(row.id),
@@ -50,6 +53,7 @@ function toTeam(row: {
     name: row.name,
     description: row.description,
     memberCount: row.member_count,
+    repoCount: row.repo_count,
   };
 }
 

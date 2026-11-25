@@ -1030,6 +1030,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/layer-owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /** Danh sách quy tắc chủ sở hữu layer (Read). Chỉ để cảnh báo, không chặn (D48) */
+        get: operations["getReposOwnerRepoLayerOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/layer-owners/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kiểm trước: trong các layer đưa vào, những layer có chủ mà người gọi không thuộc chủ đó (Read). Không bao giờ chặn */
+        post: operations["postReposOwnerRepoLayerOwnersCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/layer-owners/{pattern}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        /** Một quy tắc chủ sở hữu layer (Read) */
+        get: operations["getReposOwnerRepoLayerOwnersPattern"];
+        /** Đặt chủ của một mẫu layer (Admin). Thay toàn bộ chủ cũ của mẫu. Đổi quy tắc không sửa cờ của commit đã nạp */
+        put: operations["putReposOwnerRepoLayerOwnersPattern"];
+        post?: never;
+        /** Bỏ quy tắc chủ sở hữu của một mẫu (Admin) */
+        delete: operations["deleteReposOwnerRepoLayerOwnersPattern"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/layer-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /** Các mẫu layer tôi đang theo dõi trong kho này (Read, cần đăng nhập) */
+        get: operations["getReposOwnerRepoLayerSubscriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/layer-subscriptions/{pattern}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey. Cùng quy ước với layer-owners */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        /** Tôi có đang theo dõi mẫu layer này không (Read). 404 nếu chưa */
+        get: operations["getReposOwnerRepoLayerSubscriptionsPattern"];
+        /** Theo dõi một mẫu layer (Read). Idempotent. Khi nhánh mặc định đổi, mỗi người theo dõi nhận một thông báo `layer_watch` cho cả lần đổi; tối đa 200 mẫu mỗi người mỗi kho */
+        put: operations["putReposOwnerRepoLayerSubscriptionsPattern"];
+        post?: never;
+        /** Bỏ theo dõi một mẫu layer (Read). Idempotent: mẫu chưa theo dõi cũng trả 204 */
+        delete: operations["deleteReposOwnerRepoLayerSubscriptionsPattern"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls": {
         parameters: {
             query?: never;
@@ -1094,6 +1202,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                number: components["parameters"]["PullNumber"];
+            };
+            cookie?: never;
+        };
+        /** Dự báo ảnh hưởng theo không gian nếu merge PR này (tính khi gọi, không lưu cờ; cần Read) */
+        get: operations["getReposOwnerRepoPullsNumberImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/impact-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /** Quy tắc ảnh hưởng theo không gian (cần Read) */
+        get: operations["getReposOwnerRepoImpactRules"];
+        put?: never;
+        /** Thêm quy tắc (cần Admin) */
+        post: operations["postReposOwnerRepoImpactRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/impact-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                id: components["parameters"]["ImpactId"];
+            };
+            cookie?: never;
+        };
+        /** Một quy tắc (cần Read) */
+        get: operations["getReposOwnerRepoImpactRulesId"];
+        /** Sửa quy tắc (cần Admin) */
+        put: operations["putReposOwnerRepoImpactRulesId"];
+        post?: never;
+        /** Xóa quy tắc (cần Admin); cờ đã ghi được giữ lại */
+        delete: operations["deleteReposOwnerRepoImpactRulesId"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/impact-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /** Danh sách object cần xem lại (cần Read) */
+        get: operations["getReposOwnerRepoImpactFlags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/impact-flags/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                id: components["parameters"]["ImpactId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đánh dấu đã xem (cần Write); ghi người bấm và commit đầu nhánh mặc định. Gọi lại trên cờ đã xem trả cờ nguyên trạng */
+        post: operations["postReposOwnerRepoImpactFlagsIdResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls/{number}/comments": {
         parameters: {
             query?: never;
@@ -1105,11 +1319,148 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Bình luận */
+        /** Bình luận của pull request, cũ nhất trước (cần Read) */
         get: operations["getReposOwnerRepoPullsNumberComments"];
         put?: never;
-        /** Thêm bình luận (cần Read) */
+        /** Thêm bình luận (cần Read và email đã xác thực). Nội dung là văn bản thuần */
         post: operations["postReposOwnerRepoPullsNumberComments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                number: components["parameters"]["PullNumber"];
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Xóa bình luận của chính mình */
+        delete: operations["deleteReposOwnerRepoPullsNumberCommentsCommentId"];
+        options?: never;
+        head?: never;
+        /** Sửa bình luận của chính mình */
+        patch: operations["patchReposOwnerRepoPullsNumberCommentsCommentId"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/objects/{oid}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        /** Bình luận gắn object này ở mọi pull request của kho (cũ nhất trước, tối đa 200; cần Read) */
+        get: operations["getReposOwnerRepoObjectsOidComments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /** Tôi có đang theo dõi kho này không (mặc định theo dõi nếu có quyền Write trở lên) */
+        get: operations["getReposOwnerRepoSubscription"];
+        /** Theo dõi kho (cần Read) */
+        put: operations["putReposOwnerRepoSubscription"];
+        post?: never;
+        /** Bỏ theo dõi kho (kể cả khi đang theo dõi mặc định nhờ quyền Write) */
+        delete: operations["deleteReposOwnerRepoSubscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thông báo của tôi, mới nhất trước; chỉ gồm kho tôi hiện còn quyền Read */
+        get: operations["getNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Số thông báo chưa đọc (cho chấm số trên header) */
+        get: operations["getNotificationsUnreadCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đánh dấu đã đọc (`ids` hoặc `all`); chỉ tác động thông báo của chính mình */
+        post: operations["postNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/branch-protection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /** Danh sách quy tắc bảo vệ nhánh (Read) */
+        get: operations["getReposOwnerRepoBranchProtection"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1127,9 +1478,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Quy tắc bảo vệ nhánh (Admin) */
+        /** Quy tắc bảo vệ nhánh (Read). Mẫu nhánh mã hóa URL, ví dụ release%2F* */
         get: operations["getReposOwnerRepoBranchProtectionPattern"];
-        /** Đặt quy tắc bảo vệ nhánh (Admin) */
+        /** Đặt quy tắc bảo vệ nhánh (Admin). Mẫu nhánh mã hóa URL, ví dụ release%2F* */
         put: operations["putReposOwnerRepoBranchProtectionPattern"];
         post?: never;
         /** Bỏ quy tắc (Admin) */
@@ -1152,6 +1503,67 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+        };
+        ImpactRuleInput: {
+            /** @description Mẫu layer nguồn; `*` khớp mọi chuỗi, không phân biệt hoa thường, ví dụ HIEN_TRANG_* */
+            sourcePattern: string;
+            /** @description Mẫu layer phụ thuộc, ví dụ THIET_KE_* */
+            targetPattern: string;
+            /** @description Khoảng cách theo đơn vị bản vẽ (units của kho bản vẽ), không phải mét trên bản đồ nền */
+            distance: number;
+        };
+        ImpactRule: components["schemas"]["ImpactRuleInput"] & {
+            id: number;
+            /** @description Đơn vị bản vẽ của kho (mm, cm, m, km, in, ft) */
+            units: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ImpactFlag: {
+            id: number;
+            ruleId?: number | null;
+            /** @description Object phụ thuộc cần xem lại */
+            targetOid: string;
+            targetLayer?: string | null;
+            /** @description Object nguồn đã đổi */
+            sourceOid: string;
+            sourceLayer?: string | null;
+            sourceCommit: components["schemas"]["Hash"];
+            /** @description Khoảng cách nhỏ nhất giữa hình cũ/mới của nguồn và đích (đơn vị bản vẽ) */
+            distance: number;
+            /** @enum {string} */
+            state: "open" | "resolved";
+            /** Format: date-time */
+            createdAt: string;
+            resolvedCommit?: components["schemas"]["NullableHash"];
+            /** Format: date-time */
+            resolvedAt?: string | null;
+            /** @description null khi cờ tự đóng vì object đích bị sửa trong commit sau */
+            resolvedBy?: {
+                id?: number;
+                login?: string | null;
+            } | null;
+        };
+        ImpactFlagList: {
+            total: number;
+            flags: components["schemas"]["ImpactFlag"][];
+        };
+        ImpactForecast: {
+            /** @description false khi PR không mở hoặc không vào nhánh mặc định */
+            applicable: boolean;
+            /** @description Số object phụ thuộc sẽ cần xem lại nếu merge */
+            count: number;
+            truncated: boolean;
+            items: {
+                ruleId: number;
+                sourceOid: string;
+                sourceLayer: string;
+                targetOid: string;
+                targetLayer: string;
+                distance: number;
+            }[];
         };
         Hash: string;
         NullableHash: string | null;
@@ -1243,12 +1655,28 @@ export interface components {
             visibility: "private" | "public";
             defaultBranch: string;
             units: components["schemas"]["Units"];
+            georef?: components["schemas"]["Georef"];
             /** Format: date-time */
             createdAt?: string;
             myPermission?: components["schemas"]["Permission"];
             /** @description Chưa có commit nào */
             empty?: boolean;
         };
+        /** @description Vị trí địa lý của bản vẽ: thế giới = gốc + tỉ lệ × xoay(góc) × tọa độ bản vẽ, EPSG phẳng, xuất WGS 84; null = không có */
+        Georef: {
+            /**
+             * @description Mã EPSG phẳng dùng mét (ví dụ UTM 48N = 32648, VN-2000 / UTM 48N = 3405)
+             * @example 32648
+             */
+            epsg: number;
+            /** @example 580000 */
+            originX: number;
+            /** @example 2320000 */
+            originY: number;
+            rotationDeg: number;
+            /** @description Phải > 0; server từ chối 0 */
+            scale: number;
+        } | null;
         WireObject: {
             hash: components["schemas"]["Hash"];
             /** @enum {string} */
@@ -1276,6 +1704,25 @@ export interface components {
             pushedBy?: components["schemas"]["UserRef"];
             generation?: number;
             changeCount?: number;
+            /** @description P7-05: layerKey các layer commit này sửa ngoài quyền sở hữu (rỗng nếu không có). Chỉ cảnh báo, không chặn push hay merge. Phản ánh quy tắc lúc nạp commit; đổi quy tắc sau đó không sửa cờ */
+            foreignLayers?: string[];
+        };
+        LayerOwnerRule: {
+            /** @description layerKey hoặc tiền tố kết thúc bằng `*` */
+            pattern: string;
+            owners: {
+                /** @enum {string} */
+                kind: "user" | "team";
+                id: number;
+                /** @description login (user) hoặc slug (team) */
+                name: string;
+            }[];
+        };
+        LayerSubscription: {
+            /** @description layerKey hoặc tiền tố kết thúc bằng `*` */
+            pattern: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         Change: {
             oid: string;
@@ -1422,18 +1869,79 @@ export interface components {
             createdAt?: string;
             mergeable?: boolean | null;
             mergeCommit?: components["schemas"]["NullableHash"];
+            /** @description Số commit có ở head mà base chưa có */
+            ahead?: number;
+            /** @description Số commit có ở base mà head chưa có */
+            behind?: number;
+            /** @description Danh sách thay đổi giữa merge-base và head (chỉ có trong chi tiết PR) */
+            changes?: components["schemas"]["Change"][];
+            /** @description Object xung đột giữa hai nhánh, theo thứ tự planMerge, tối đa 50. Chỉ có trong chi tiết PR khi mergeable = false; các trường hợp khác không có trường này */
+            conflicts?: components["schemas"]["PullConflict"][];
+        };
+        PullConflict: {
+            /** @description Null với xung đột layer-props */
+            oid: string | null;
+            /** @description KEY của layer khi xung đột layer; null với xung đột object */
+            layer: string | null;
+            /** @enum {string} */
+            kind: "add-add" | "delete-edit" | "edit-delete" | "edit-edit" | "layer-layer" | "layer-props";
         };
         PullComment: {
             id: number;
+            /** @description Văn bản thuần; không render HTML */
             body: string;
             oid?: string | null;
             author: components["schemas"]["UserRef"];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description Có khi đã sửa
+             */
+            updatedAt?: string | null;
+            pullNumber?: number;
+            /** @description Chỉ có ở danh sách bình luận theo object */
+            pullTitle?: string;
+        };
+        Subscription: {
+            subscribed: boolean;
+            /**
+             * @description explicit = tôi đã chọn; default = theo dõi mặc định nhờ quyền Write; none = không theo dõi
+             * @enum {string}
+             */
+            source: "explicit" | "default" | "none";
+        };
+        Notification: {
+            id: number;
+            /** @description push (nhánh mặc định) | pull_open | pull_merge | pull_comment | layer_watch | layer_foreign | impact_review (P7-06); loại khác có thể thêm sau */
+            kind: string;
+            repo: {
+                owner: string;
+                name: string;
+            };
+            /** @description Người gây ra sự kiện; null khi không còn */
+            actor: {
+                id: number;
+                name: string;
+                login?: string | null;
+            } | null;
+            /** @description Dữ liệu theo `kind`: push {branch, commitCount, headMessage}; pull_* {number, title, head, base}; pull_comment {number, title, commentId, oid, excerpt}; layer_watch {from, to, commitCount, layers: [{layer, added, modified, removed}], totals: {added, modified, removed}}; layer_foreign {from, to, layers: [{layer, editors}], editors}; impact_review {from, to, count, layers: [{layer, count}]}. `from`/`to` là hash commit đầu và cuối của lần đổi nhánh mặc định, dùng làm khoảng compare. Mỗi lần nhánh mặc định đổi, mỗi loại tối đa một thông báo cho mỗi người nhận, không báo cho người gây ra thay đổi */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            read: boolean;
         };
         BranchProtection: {
             requirePullRequest: boolean;
             /** @default 0 */
+            requiredApprovals: number;
+        };
+        BranchProtectionRule: {
+            /** @description Tên nhánh đầy đủ hoặc mẫu kết thúc bằng * (ví dụ release/*) */
+            pattern: string;
+            requirePullRequest: boolean;
             requiredApprovals: number;
         };
     };
@@ -1467,6 +1975,15 @@ export interface components {
         };
         /** @description Xung đột trạng thái (non_fast_forward, ref_exists, default_branch, conflict…) */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Repo chưa khai báo georeference nên không trả được crs=EPSG:4326 (mã lỗi georef_missing) */
+        GeorefMissing: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1509,7 +2026,10 @@ export interface components {
         Login: string;
         Slug: string;
         HashPath: components["schemas"]["Hash"];
+        ImpactId: number;
         PullNumber: number;
+        /** @description model = tọa độ bản vẽ (mặc định); EPSG:4326 = WGS 84 (kinh độ, vĩ độ), cần repo có georef */
+        Crs: "model" | "EPSG:4326";
     };
     requestBodies: never;
     headers: never;
@@ -2905,6 +3425,7 @@ export interface operations {
                     /** @enum {string} */
                     visibility?: "private" | "public";
                     defaultBranch?: string;
+                    georef?: components["schemas"]["Georef"];
                 };
             };
         };
@@ -2921,6 +3442,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
         };
     };
     getReposOwnerRepoPermission: {
@@ -3303,7 +3825,10 @@ export interface operations {
     };
     getReposOwnerRepoCommitsHashDiff: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description model = tọa độ bản vẽ (mặc định); EPSG:4326 = WGS 84 (kinh độ, vĩ độ), cần repo có georef */
+                crs?: components["parameters"]["Crs"];
+            };
             header?: never;
             path: {
                 owner: components["parameters"]["Owner"];
@@ -3324,6 +3849,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            409: components["responses"]["GeorefMissing"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -3331,6 +3857,8 @@ export interface operations {
         parameters: {
             query?: {
                 format?: "summary" | "geojson";
+                /** @description model = tọa độ bản vẽ (mặc định); EPSG:4326 = WGS 84 (kinh độ, vĩ độ), cần repo có georef */
+                crs?: components["parameters"]["Crs"];
             };
             header?: never;
             path: {
@@ -3353,6 +3881,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            409: components["responses"]["GeorefMissing"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -3417,8 +3946,10 @@ export interface operations {
                 ref?: string;
                 /** @description Các KEY cách nhau bằng dấu phẩy */
                 layers?: string;
-                /** @description minX,minY,maxX,maxY (đơn vị bản vẽ) */
+                /** @description minX,minY,maxX,maxY (đơn vị bản vẽ; khi crs=EPSG:4326 là kinh độ, vĩ độ) */
                 bbox?: string;
+                /** @description model = tọa độ bản vẽ (mặc định); EPSG:4326 = WGS 84 (kinh độ, vĩ độ), cần repo có georef */
+                crs?: components["parameters"]["Crs"];
             };
             header?: never;
             path: {
@@ -3439,6 +3970,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            409: components["responses"]["GeorefMissing"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -3496,6 +4028,269 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
+        };
+    };
+    getReposOwnerRepoLayerOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayerOwnerRule"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postReposOwnerRepoLayerOwnersCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Tên layer (không phân biệt hoa thường) */
+                    layers: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        layers: {
+                            /** @description layerKey (chữ hoa) */
+                            layer: string;
+                            /** @description Chủ, ví dụ "an, team:thiet-ke" */
+                            owners: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getReposOwnerRepoLayerOwnersPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayerOwnerRule"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putReposOwnerRepoLayerOwnersPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    owners: ({
+                        /** @enum {string} */
+                        kind: "user";
+                        login: string;
+                    } | {
+                        /** @enum {string} */
+                        kind: "team";
+                        /** @description Team của tổ chức sở hữu kho bản vẽ */
+                        slug: string;
+                    })[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayerOwnerRule"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteReposOwnerRepoLayerOwnersPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getReposOwnerRepoLayerSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayerSubscription"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getReposOwnerRepoLayerSubscriptionsPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey. Cùng quy ước với layer-owners */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayerSubscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    putReposOwnerRepoLayerSubscriptionsPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey. Cùng quy ước với layer-owners */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayerSubscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteReposOwnerRepoLayerSubscriptionsPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                /** @description Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey. Cùng quy ước với layer-owners */
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã bỏ */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
         };
     };
     getReposOwnerRepoPulls: {
@@ -3638,6 +4433,221 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getReposOwnerRepoPullsNumberImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                number: components["parameters"]["PullNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactForecast"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getReposOwnerRepoImpactRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactRule"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postReposOwnerRepoImpactRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpactRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Đã thêm */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactRule"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getReposOwnerRepoImpactRulesId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                id: components["parameters"]["ImpactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactRule"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putReposOwnerRepoImpactRulesId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                id: components["parameters"]["ImpactId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpactRuleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactRule"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteReposOwnerRepoImpactRulesId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                id: components["parameters"]["ImpactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getReposOwnerRepoImpactFlags: {
+        parameters: {
+            query?: {
+                /** @description Nhánh hoặc commit dùng để xét object còn tồn tại; mặc định nhánh mặc định */
+                ref?: string;
+                state?: "open" | "resolved" | "all";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactFlagList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postReposOwnerRepoImpactFlagsIdResolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                id: components["parameters"]["ImpactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactFlag"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getReposOwnerRepoPullsNumberComments: {
         parameters: {
             query?: never;
@@ -3660,6 +4670,7 @@ export interface operations {
                     "application/json": components["schemas"]["PullComment"][];
                 };
             };
+            404: components["responses"]["NotFound"];
         };
     };
     postReposOwnerRepoPullsNumberComments: {
@@ -3677,7 +4688,7 @@ export interface operations {
             content: {
                 "application/json": {
                     body: string;
-                    /** @description Gắn vào một object */
+                    /** @description Gắn vào một object (UUID chữ thường) */
                     oid?: string | null;
                 };
             };
@@ -3692,6 +4703,276 @@ export interface operations {
                     "application/json": components["schemas"]["PullComment"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    deleteReposOwnerRepoPullsNumberCommentsCommentId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                number: components["parameters"]["PullNumber"];
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchReposOwnerRepoPullsNumberCommentsCommentId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                number: components["parameters"]["PullNumber"];
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullComment"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getReposOwnerRepoObjectsOidComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullComment"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getReposOwnerRepoSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putReposOwnerRepoSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteReposOwnerRepoSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getNotifications: {
+        parameters: {
+            query?: {
+                unread?: boolean;
+                limit?: number;
+                /** @description Chỉ lấy thông báo có id nhỏ hơn */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unreadCount: number;
+                        items: components["schemas"]["Notification"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getNotificationsUnreadCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unreadCount: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    postNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids?: number[];
+                    all?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        unreadCount: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getReposOwnerRepoBranchProtection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchProtectionRule"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getReposOwnerRepoBranchProtectionPattern: {

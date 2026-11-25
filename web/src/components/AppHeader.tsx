@@ -19,6 +19,7 @@ import {useAuth} from '../auth/AuthContext';
 import {useResendEmail} from '../api/queries';
 import {modeLabel, nextMode, useColorMode} from '../theme/ColorMode';
 import {Avatar} from './Avatar';
+import {NotificationBell} from './NotificationBell';
 
 /** Logo riêng của cadgit (SVG tự vẽ: nút branch trên đường bản vẽ, không dùng logo GitHub). */
 export function CadgitLogo() {
@@ -378,6 +379,9 @@ export function AppHeader() {
           <Header.Item full sx={{display: ['none', 'none', 'block']}} />
           <Header.Item sx={{mr: 0, display: ['flex', 'flex', 'none']}}>
             <NarrowSearch />
+          </Header.Item>
+          <Header.Item sx={{mr: 0}}>
+            <NotificationBell />
           </Header.Item>
           <Header.Item sx={{mr: 0}}>
             <ActionMenu>

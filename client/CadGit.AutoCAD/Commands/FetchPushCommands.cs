@@ -29,9 +29,13 @@ namespace CadGit.AutoCAD.Commands
                 string? repoDir = RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);
-                RunTask(doc, repo, "cadgit - Fetch",
-                    (service, ct) => FetchCore(service, repo, RemoteOwner(repo), RemoteName(repo), ct),
-                    "Đã fetch xong.");
+                RunAsync<string>(doc, repo, "cadgit - Fetch",
+                    async (service, ct) =>
+                    {
+                        await FetchCore(service, repo, RemoteOwner(repo), RemoteName(repo), ct).ConfigureAwait(false);
+                        return SummaryText(repo);
+                    },
+                    summary => summary.Length == 0 ? "Đã fetch xong." : "Đã fetch xong.\n" + summary);
             }
             catch (System.Exception ex)
             {
@@ -81,6 +85,24 @@ namespace CadGit.AutoCAD.Commands
             return repoDir;
         }
 
+        /// <summary>
+        /// P5-12: tóm tắt theo layer của những gì remote mang tới, dạng nhiều dòng; rỗng khi không có commit mới.
+        /// Chỉ đọc file `.cadgit` (an toàn trên luồng nền). Lỗi ở đây không được làm hỏng fetch/pull.
+        /// </summary>
+        internal static string SummaryText(LocalRepo repo)
+        {
+            try
+            {
+                var summary = LayerSummary.ForCurrentBranch(repo);
+                return summary == null ? string.Empty : summary.Format();
+            }
+            catch (System.Exception ex)
+            {
+                CadGitLog.Info("tóm tắt layer: bỏ qua: " + ex.GetType().Name + ": " + ex.Message);
+                return string.Empty;
+            }
+        }
+
         internal static string RemoteOwner(LocalRepo repo) =>
             repo.Config.Remote != null ? repo.Config.Remote.Owner : string.Empty;
 
@@ -108,7 +130,7 @@ namespace CadGit.AutoCAD.Commands
         {
             var settings = PluginSettings.Load();
             string token = CredentialStore.LoadToken() ?? string.Empty;
-            var ui = new CollectingSyncUi();
+            var ui = new CollectingSyncUi(doc);
             AsyncRunner.RunWithToken<T>(
                 doc, title, settings.ServerUrl, token,
                 (client, ct, progress) =>
@@ -152,8 +174,26 @@ namespace CadGit.AutoCAD.Commands
             return ex.Message;
         }
 
-        private sealed class CollectingSyncUi : ISyncUi
+        private sealed class CollectingSyncUi : ISyncUi, IForeignLayerPrompt
         {
+            private readonly Document _doc;
+
+            public CollectingSyncUi(Document doc)
+            {
+                _doc = doc;
+            }
+
+            /// <summary>
+            /// P7-05 (D48): hỏi tiếp hay dừng trên luồng chính, trước khi gửi gì lên server
+            /// (không giữ transaction). Chỉ cảnh báo: chọn tiếp thì push bình thường.
+            /// </summary>
+            public System.Threading.Tasks.Task<bool> ConfirmForeignLayersAsync(
+                System.Collections.Generic.IReadOnlyList<ForeignLayerInfo> layers, System.Threading.CancellationToken ct)
+            {
+                string warning = ForeignLayers.Message(layers);
+                return AsyncRunner.AskOnUiThread(_doc, () => ForeignLayerDialog.Confirm(warning, "Vẫn push?"));
+            }
+
             public System.Collections.Generic.List<string> Warnings { get; } = new System.Collections.Generic.List<string>();
             public System.IProgress<CadGit.Core.Net.SyncProgress> Progress { get; } = new System.Progress<CadGit.Core.Net.SyncProgress>(_ => { });
             public void Warn(string message) => Warnings.Add(message);

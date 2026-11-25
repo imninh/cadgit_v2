@@ -453,4 +453,121 @@ public class SyncServiceTests : IDisposable
         a.Wt = JsonWorkingTree.Open(a.Path);
         await Assert.ThrowsAsync<CoreException>(() => service.SwitchAsync(a.Repo, a.Wt, "phu"));
     }
+
+    // ---------------------------------------------------------------- P7-05: layer của đội khác
+
+    private sealed class PromptUi : ISyncUi, IForeignLayerPrompt
+    {
+        public IProgress<CadGit.Core.Net.SyncProgress> Progress { get; } = new Progress<CadGit.Core.Net.SyncProgress>(_ => { });
+        public bool Answer = true;
+        public readonly List<IReadOnlyList<CadGit.Core.Net.ForeignLayerInfo>> Asked = new List<IReadOnlyList<CadGit.Core.Net.ForeignLayerInfo>>();
+        public void Warn(string message) { }
+        public Task<bool> ConfirmForeignLayersAsync(IReadOnlyList<CadGit.Core.Net.ForeignLayerInfo> layers, System.Threading.CancellationToken ct)
+        {
+            Asked.Add(layers);
+            return Task.FromResult(Answer);
+        }
+    }
+
+    private async Task<(Side Side, FakeCadGitClient Fake)> OneCommitReady(string name)
+    {
+        var fake = new FakeCadGitClient();
+        var a = SetupSide(name);
+        WriteWt(a.Path, new JArray(LineEntity("101", "A", Oid1, 5.0)), null);
+        a.Wt = JsonWorkingTree.Open(a.Path);
+        await CommitAll(Service(fake), a, "goc");
+        return (a, fake);
+    }
+
+    [Fact]
+    public async Task ForeignLayer_Push_HoiRoiTiepTuc_PushBinhThuong()
+    {
+        var (a, fake) = await OneCommitReady("a");
+        fake.ForeignOwned.Add("A");
+        var ui = new PromptUi { Answer = true };
+        var pushed = await new CadGit.Core.Sync.SyncService(fake, ui).PushAsync(a.Repo);
+        Assert.True(pushed.Pushed);
+        Assert.Single(ui.Asked);
+        Assert.Equal("A", ui.Asked[0][0].Layer);
+        Assert.Equal(new List<string> { "A" }, new List<string>(fake.CheckCalls[0]));
+        Assert.Equal(a.Repo.Refs.ReadHead().Hash, fake.Refs["refs/heads/main"]);
+    }
+
+    [Fact]
+    public async Task ForeignLayer_Push_NguoiDungChonDung_KhongGuiGi()
+    {
+        var (a, fake) = await OneCommitReady("a");
+        fake.ForeignOwned.Add("A");
+        var ui = new PromptUi { Answer = false };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => new CadGit.Core.Sync.SyncService(fake, ui).PushAsync(a.Repo));
+        Assert.Empty(fake.Refs);
+        Assert.Empty(fake.Objects);
+        // Chọn tiếp ở lần sau thì push được: dừng không để lại trạng thái dở.
+        ui.Answer = true;
+        Assert.True((await new CadGit.Core.Sync.SyncService(fake, ui).PushAsync(a.Repo)).Pushed);
+    }
+
+    [Fact]
+    public async Task ForeignLayer_LayerCuaMinh_KhongHoi()
+    {
+        var (a, fake) = await OneCommitReady("a");
+        var ui = new PromptUi();
+        Assert.True((await new CadGit.Core.Sync.SyncService(fake, ui).PushAsync(a.Repo)).Pushed);
+        Assert.Empty(ui.Asked);
+        Assert.Single(fake.CheckCalls);
+    }
+
+    [Fact]
+    public async Task ForeignLayer_KiemTraLoi_KhongBaoGioChanPush()
+    {
+        var (a, fake) = await OneCommitReady("a");
+        fake.CheckFails = new CadGit.Core.Net.CadGitApiException(404, "not_found", "server cu chua co endpoint");
+        var ui = new PromptUi { Answer = false };
+        Assert.True((await new CadGit.Core.Sync.SyncService(fake, ui).PushAsync(a.Repo)).Pushed);
+        Assert.Empty(ui.Asked);
+    }
+
+    [Fact]
+    public async Task ForeignLayer_UiKhongCoHopThoai_KhongKiemTraGi()
+    {
+        var (a, fake) = await OneCommitReady("a");
+        fake.ForeignOwned.Add("A");
+        Assert.True((await Service(fake).PushAsync(a.Repo)).Pushed);
+        Assert.Empty(fake.CheckCalls);
+    }
+
+    [Fact]
+    public async Task ForeignLayer_CheckForeignLayersAsync_BoQuaLoiNhungKhongNuotHuy()
+    {
+        var (a, fake) = await OneCommitReady("a");
+        fake.CheckFails = new CadGit.Core.Net.CadGitApiException(0, "network_error", "mat mang");
+        var service = Service(fake);
+        Assert.Empty(await service.CheckForeignLayersAsync(a.Repo, new List<string> { "A" }));
+        Assert.Empty(await service.CheckForeignLayersAsync(a.Repo, new List<string>()));
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => service.CheckForeignLayersAsync(a.Repo, new List<string> { "A" }, cts.Token));
+    }
+
+    [Fact]
+    public void ForeignLayer_TouchedLayers_TinhCaLayerCuVaMoi()
+    {
+        var hash = new string('a', 64);
+        var diff = new CadGit.Core.DiffResult(
+            new List<CadGit.Core.Change>
+            {
+                new CadGit.Core.Change(Oid1, CadGit.Core.ChangeKind.Move, "A", "B", hash, hash),
+                new CadGit.Core.Change(Oid2, CadGit.Core.ChangeKind.Add, null, "C", null, hash),
+                new CadGit.Core.Change("x", CadGit.Core.ChangeKind.Delete, "D", null, hash, null),
+            },
+            new List<CadGit.Core.LayerChange>());
+        Assert.Equal(new List<string> { "A", "B", "C", "D" }, new List<string>(ForeignLayers.TouchedLayers(diff)));
+        var text = ForeignLayers.Message(new List<CadGit.Core.Net.ForeignLayerInfo>
+        {
+            new CadGit.Core.Net.ForeignLayerInfo { Layer = "B", Owners = "binh" },
+            new CadGit.Core.Net.ForeignLayerInfo { Layer = "C", Owners = string.Empty },
+        });
+        Assert.Equal("Bạn đang sửa layer của đội khác: B (chủ: binh), C", text);
+    }
 }

@@ -4,6 +4,8 @@ import {AuthProvider} from './auth/AuthContext';
 import {RequireAuth} from './auth/RequireAuth';
 import {PageShell} from './components/AppHeader';
 import {BranchesPage} from './pages/BranchesPage';
+import {PullPage} from './pages/pulls/PullPage';
+import {PullsPage} from './pages/pulls/PullsPage';
 import {CommitPage} from './pages/CommitPage';
 import {CommitsPage} from './pages/CommitsPage';
 import {ComparePage} from './pages/ComparePage';
@@ -11,6 +13,7 @@ import {DashboardPage} from './pages/DashboardPage';
 import {LoginPage} from './pages/LoginPage';
 import {NewRepoPage} from './pages/NewRepoPage';
 import {NotFoundPage} from './pages/NotFoundPage';
+import {NotificationsPage} from './pages/NotificationsPage';
 import {ObjectHistoryPage} from './pages/ObjectHistoryPage';
 import {ActivityPage} from './pages/ActivityPage';
 import {AdminUsersPage} from './pages/admin/UsersPage';
@@ -22,7 +25,10 @@ import {AccountSettingsShell} from './pages/account/AccountSettingsShell';
 import {ForgotPasswordPage, ResetPasswordPage} from './pages/PasswordPages';
 import {LegalDocPage} from './pages/LegalDocPage';
 import {OAuthCompletePage} from './pages/OAuthCompletePage';
+import {BranchesSettings} from './pages/repoSettings/BranchesSettings';
+import {ImpactRulesPage} from './pages/repoSettings/ImpactRulesPage';
 import {RepoAccessPage} from './pages/repoSettings/RepoAccessPage';
+import {LayerOwnersPage} from './pages/repoSettings/LayerOwnersPage';
 import {RepoSettingsPage} from './pages/repoSettings/RepoSettingsPage';
 import {SignupPage} from './pages/SignupPage';
 import {TokensPage} from './pages/TokensPage';
@@ -69,6 +75,7 @@ export const appRoutes = [
           </RequireAuth>
         ),
       },
+      {path: '/notifications', element: <RequireAuth><NotificationsPage /></RequireAuth>},
       {
         path: '/new',
         element: (
@@ -85,10 +92,15 @@ export const appRoutes = [
       {path: '/:owner/:repo/commit/:hash', element: <CommitPage />},
       {path: '/:owner/:repo/branches', element: <BranchesPage />},
       {path: '/:owner/:repo/compare/:range', element: <ComparePage />},
+      {path: '/:owner/:repo/pulls', element: <PullsPage />},
+      {path: '/:owner/:repo/pull/:number', element: <PullPage />},
       {path: '/:owner/:repo/object/:oid', element: <ObjectHistoryPage />},
       {path: '/:owner/:repo/activity', element: <ActivityPage />},
       {path: '/:owner/:repo/settings', element: <RepoSettingsPage />},
       {path: '/:owner/:repo/settings/access', element: <RepoAccessPage />},
+      {path: '/:owner/:repo/settings/branches', element: <BranchesSettings />},
+      {path: '/:owner/:repo/settings/impact', element: <ImpactRulesPage />},
+      {path: '/:owner/:repo/settings/layers', element: <LayerOwnersPage />},
       {path: '/settings/tokens', element: <RequireAuth><TokensPage /></RequireAuth>},
       {
         path: '/settings',

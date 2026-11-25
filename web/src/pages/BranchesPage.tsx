@@ -4,6 +4,7 @@ import {Link as RouterLink, useParams} from 'react-router-dom';
 
 import {ApiError, type Branch} from '../api/client';
 import {useBranches, useRepo} from '../api/queries';
+import {useBranchProtections} from '../api/protectionQueries';
 import {useAuth} from '../auth/AuthContext';
 import {Avatar} from '../components/Avatar';
 import {RepoHeader} from '../components/RepoHeader';
@@ -11,6 +12,7 @@ import {RepoTabsBar} from '../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
 import {shortBranchName} from '../lib/modelProjection';
 import {buildRange} from '../lib/parseRange';
+import {protectionNote, ruleFor, type BranchRule} from '../lib/branchProtection';
 
 /**
  * Hai thanh Sau/Trước đối xứng quanh một trục giữa (kiểu GitHub), kèm số
@@ -69,13 +71,16 @@ function BranchRow({
   base,
   defaultName,
   isDefault,
+  rules,
 }: {
   branch: Branch;
   base: string;
   defaultName: string;
   isDefault: boolean;
+  rules: BranchRule[];
 }) {
   const short = shortBranchName(branch.name);
+  const note = protectionNote(ruleFor(rules, short));
   const ahead = branch.ahead ?? 0;
   const behind = branch.behind ?? 0;
   return (
@@ -91,6 +96,11 @@ function BranchRow({
         {isDefault ? (
           <Label variant="primary" size="small">
             mặc định
+          </Label>
+        ) : null}
+        {note !== null ? (
+          <Label variant="success" size="small" title={note}>
+            Được bảo vệ
           </Label>
         ) : null}
         <Box sx={{flexGrow: 1}} />
@@ -134,6 +144,8 @@ export function BranchesPage() {
 
   const repoQuery = useRepo(owner, repo);
   const branchesQuery = useBranches(owner, repo, repoQuery.isSuccess);
+  const rulesQuery = useBranchProtections(owner, repo, repoQuery.isSuccess);
+  const rules = rulesQuery.data ?? [];
 
   if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
   if (repoQuery.isError) {
@@ -190,6 +202,7 @@ export function BranchesPage() {
               base={base}
               defaultName={defaultName}
               isDefault={isDefault(branch.name)}
+              rules={rules}
             />
           ))}
         </Box>

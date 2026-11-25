@@ -157,7 +157,8 @@ namespace CadGit.AutoCAD.Wt
         /// </summary>
         public static bool UpdateInPlace(Entity entity, string type, JObject geom, JObject props, Database db, Transaction tr)
         {
-            if (entity.GetType().Name != type) return false;
+            // P5-11: so kiểu đã ánh xạ (LWPolyline, Point, Text) với kiểu của blob.
+            if (EntityTypeNames.ToWtType(entity.GetType().Name) != type) return false;
             switch (type)
             {
                 case "Line":

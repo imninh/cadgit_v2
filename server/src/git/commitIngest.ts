@@ -8,6 +8,8 @@
 import { buildTree, checkInvariantsIncremental, diffSnapshots, flatten, validateTree } from '@cadgit/core';
 import type { Pool, PoolClient } from 'pg';
 
+import { writeLayerFlags } from '../layers/owners.js';
+
 import { badObject, toApiError, type WireObject } from './validate.js';
 
 /** Một commit đã đọc. */
@@ -192,6 +194,7 @@ export async function writeChanges(
   commitHash: string,
   from: ReturnType<typeof flatten>,
   to: ReturnType<typeof flatten>,
+  authorId: number,
 ): Promise<void> {
   const diff = diffSnapshots(from, to);
 
@@ -261,6 +264,9 @@ export async function writeChanges(
       ],
     );
   }
+
+  // P7-05: co "sua layer cua doi khac" (chi canh bao, khong chan).
+  await writeLayerFlags(client, repoId, commitHash, authorId, diff);
 }
 
 /** Dựng cây từ một snapshot (dùng khi cần cây gốc của commit). */

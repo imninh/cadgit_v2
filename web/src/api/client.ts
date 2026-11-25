@@ -22,11 +22,13 @@ export type EventItem = components['schemas']['Event'];
 export type FeedEvent = components['schemas']['FeedEvent'];
 export type AccessToken = components['schemas']['AccessToken'];
 export type PermissionInfo = {permission: string; sources: string[]};
+export type Pull = components['schemas']['Pull'];
 
 export interface ApiErrorBody {
   error: {
     code: string;
     message: string;
+    details?: unknown;
   };
 }
 
@@ -36,13 +38,22 @@ export class ApiError extends Error {
   readonly code: string;
   /** Giây chờ từ header `Retry-After` (chỉ có khi 429). */
   readonly retryAfter: number | null;
+  /** Chi tiết kèm lỗi (ví dụ `conflicts` của 409 merge_conflict), nếu server gửi. */
+  readonly details: unknown;
 
-  constructor(status: number, code: string, message: string, retryAfter: number | null = null) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    retryAfter: number | null = null,
+    details: unknown = undefined,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.details = details;
   }
 }
 
@@ -110,7 +121,13 @@ export async function api<T>(path: string, options?: ApiOptions): Promise<T> {
     const retryAfter =
       response.status === 429 ? parseRetryAfter(response.headers.get('Retry-After')) : null;
     if (isApiErrorBody(payload)) {
-      throw new ApiError(response.status, payload.error.code, payload.error.message, retryAfter);
+      throw new ApiError(
+        response.status,
+        payload.error.code,
+        payload.error.message,
+        retryAfter,
+        payload.error.details,
+      );
     }
     throw new ApiError(response.status, 'unknown_error', `Máy chủ trả lỗi ${response.status}.`, retryAfter);
   }

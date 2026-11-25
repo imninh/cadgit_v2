@@ -27,6 +27,8 @@ tags:
   - { name: git, description: 'Thao tác Git (object, ref, fetch)' }
   - { name: read, description: 'API đọc (nhánh, commit, compare, bản đồ)' }
   - { name: pulls, description: 'Pull request (P7)' }
+  - { name: notifications, description: 'Theo dõi kho và thông báo (P7-04)' }
+  - { name: impact, description: 'Cảnh báo ảnh hưởng theo không gian (P7-07)' }
 
 paths:
   /health:
@@ -1386,6 +1388,174 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /repos/{owner}/{repo}/layer-owners:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    get:
+      operationId: getReposOwnerRepoLayerOwners
+      tags: [repos]
+      summary: Danh sách quy tắc chủ sở hữu layer (Read). Chỉ để cảnh báo, không chặn (D48)
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LayerOwnerRule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/layer-owners/check:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    post:
+      operationId: postReposOwnerRepoLayerOwnersCheck
+      tags: [repos]
+      summary: 'Kiểm trước: trong các layer đưa vào, những layer có chủ mà người gọi không thuộc chủ đó (Read). Không bao giờ chặn'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [layers]
+              properties:
+                layers: { type: array, items: { type: string }, description: 'Tên layer (không phân biệt hoa thường)' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layers]
+                properties:
+                  layers:
+                    type: array
+                    items:
+                      type: object
+                      required: [layer, owners]
+                      properties:
+                        layer: { type: string, description: 'layerKey (chữ hoa)' }
+                        owners: { type: string, description: 'Chủ, ví dụ "an, team:thiet-ke"' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/layer-owners/{pattern}:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+      - { name: pattern, in: path, required: true, schema: { type: string }, description: 'Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey' }
+    get:
+      operationId: getReposOwnerRepoLayerOwnersPattern
+      tags: [repos]
+      summary: Một quy tắc chủ sở hữu layer (Read)
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayerOwnerRule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: putReposOwnerRepoLayerOwnersPattern
+      tags: [repos]
+      summary: 'Đặt chủ của một mẫu layer (Admin). Thay toàn bộ chủ cũ của mẫu. Đổi quy tắc không sửa cờ của commit đã nạp'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owners]
+              properties:
+                owners:
+                  type: array
+                  minItems: 1
+                  items:
+                    oneOf:
+                      - type: object
+                        required: [kind, login]
+                        properties: { kind: { type: string, enum: [user] }, login: { type: string } }
+                      - type: object
+                        required: [kind, slug]
+                        properties: { kind: { type: string, enum: [team] }, slug: { type: string, description: 'Team của tổ chức sở hữu kho bản vẽ' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayerOwnerRule' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      operationId: deleteReposOwnerRepoLayerOwnersPattern
+      tags: [repos]
+      summary: Bỏ quy tắc chủ sở hữu của một mẫu (Admin)
+      responses:
+        '204': { description: Đã xóa }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/layer-subscriptions:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    get:
+      operationId: getReposOwnerRepoLayerSubscriptions
+      tags: [notifications]
+      summary: 'Các mẫu layer tôi đang theo dõi trong kho này (Read, cần đăng nhập)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LayerSubscription' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/layer-subscriptions/{pattern}:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+      - { name: pattern, in: path, required: true, schema: { type: string }, description: 'Tên layer hoặc tiền tố kết thúc bằng `*` (HIEN_TRANG_*); chuẩn hóa thành layerKey. Cùng quy ước với layer-owners' }
+    get:
+      operationId: getReposOwnerRepoLayerSubscriptionsPattern
+      tags: [notifications]
+      summary: 'Tôi có đang theo dõi mẫu layer này không (Read). 404 nếu chưa'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayerSubscription' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    put:
+      operationId: putReposOwnerRepoLayerSubscriptionsPattern
+      tags: [notifications]
+      summary: 'Theo dõi một mẫu layer (Read). Idempotent. Khi nhánh mặc định đổi, mỗi người theo dõi nhận một thông báo `layer_watch` cho cả lần đổi; tối đa 200 mẫu mỗi người mỗi kho'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayerSubscription' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      operationId: deleteReposOwnerRepoLayerSubscriptionsPattern
+      tags: [notifications]
+      summary: 'Bỏ theo dõi một mẫu layer (Read). Idempotent: mẫu chưa theo dõi cũng trả 204'
+      responses:
+        '204': { description: Đã bỏ }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /repos/{owner}/{repo}/pulls:
     parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
     get:
@@ -1470,13 +1640,129 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Pull' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /repos/{owner}/{repo}/pulls/{number}/impact:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }, { $ref: '#/components/parameters/PullNumber' }]
+    get:
+      operationId: getReposOwnerRepoPullsNumberImpact
+      tags: [impact]
+      summary: Dự báo ảnh hưởng theo không gian nếu merge PR này (tính khi gọi, không lưu cờ; cần Read)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImpactForecast' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/impact-rules:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    get:
+      operationId: getReposOwnerRepoImpactRules
+      tags: [impact]
+      summary: Quy tắc ảnh hưởng theo không gian (cần Read)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ImpactRule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: postReposOwnerRepoImpactRules
+      tags: [impact]
+      summary: Thêm quy tắc (cần Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ImpactRuleInput' }
+      responses:
+        '201':
+          description: Đã thêm
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImpactRule' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /repos/{owner}/{repo}/impact-rules/{id}:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }, { $ref: '#/components/parameters/ImpactId' }]
+    get:
+      operationId: getReposOwnerRepoImpactRulesId
+      tags: [impact]
+      summary: Một quy tắc (cần Read)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImpactRule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: putReposOwnerRepoImpactRulesId
+      tags: [impact]
+      summary: Sửa quy tắc (cần Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ImpactRuleInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImpactRule' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      operationId: deleteReposOwnerRepoImpactRulesId
+      tags: [impact]
+      summary: Xóa quy tắc (cần Admin); cờ đã ghi được giữ lại
+      responses:
+        '204': { description: Đã xóa }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/impact-flags:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    get:
+      operationId: getReposOwnerRepoImpactFlags
+      tags: [impact]
+      summary: Danh sách object cần xem lại (cần Read)
+      parameters:
+        - { name: ref, in: query, schema: { type: string }, description: 'Nhánh hoặc commit dùng để xét object còn tồn tại; mặc định nhánh mặc định' }
+        - { name: state, in: query, schema: { type: string, enum: [open, resolved, all], default: open } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 5000, default: 1000 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImpactFlagList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/impact-flags/{id}/resolve:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }, { $ref: '#/components/parameters/ImpactId' }]
+    post:
+      operationId: postReposOwnerRepoImpactFlagsIdResolve
+      tags: [impact]
+      summary: 'Đánh dấu đã xem (cần Write); ghi người bấm và commit đầu nhánh mặc định. Gọi lại trên cờ đã xem trả cờ nguyên trạng'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImpactFlag' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /repos/{owner}/{repo}/pulls/{number}/comments:
-    x-phase: P7
     parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }, { $ref: '#/components/parameters/PullNumber' }]
     get:
       operationId: getReposOwnerRepoPullsNumberComments
       tags: [pulls]
-      summary: Bình luận
+      summary: Bình luận của pull request, cũ nhất trước (cần Read)
       responses:
         '200':
           description: OK
@@ -1485,10 +1771,11 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/PullComment' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: postReposOwnerRepoPullsNumberComments
       tags: [pulls]
-      summary: Thêm bình luận (cần Read)
+      summary: Thêm bình luận (cần Read và email đã xác thực). Nội dung là văn bản thuần
       requestBody:
         required: true
         content:
@@ -1497,16 +1784,193 @@ paths:
               type: object
               required: [body]
               properties:
-                body: { type: string, maxLength: 20000 }
-                oid: { type: string, nullable: true, description: 'Gắn vào một object' }
+                body: { type: string, minLength: 1, maxLength: 20000 }
+                oid: { type: string, nullable: true, description: 'Gắn vào một object (UUID chữ thường)' }
       responses:
         '201':
           description: Đã thêm
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PullComment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /repos/{owner}/{repo}/pulls/{number}/comments/{commentId}:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+      - { $ref: '#/components/parameters/PullNumber' }
+      - { name: commentId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    patch:
+      operationId: patchReposOwnerRepoPullsNumberCommentsCommentId
+      tags: [pulls]
+      summary: Sửa bình luận của chính mình
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 20000 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PullComment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      operationId: deleteReposOwnerRepoPullsNumberCommentsCommentId
+      tags: [pulls]
+      summary: Xóa bình luận của chính mình
+      responses:
+        '204': { description: Đã xóa }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/objects/{oid}/comments:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+      - { name: oid, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getReposOwnerRepoObjectsOidComments
+      tags: [pulls]
+      summary: Bình luận gắn object này ở mọi pull request của kho (cũ nhất trước, tối đa 200; cần Read)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PullComment' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /repos/{owner}/{repo}/subscription:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    get:
+      operationId: getReposOwnerRepoSubscription
+      tags: [notifications]
+      summary: Tôi có đang theo dõi kho này không (mặc định theo dõi nếu có quyền Write trở lên)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: putReposOwnerRepoSubscription
+      tags: [notifications]
+      summary: Theo dõi kho (cần Read)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteReposOwnerRepoSubscription
+      tags: [notifications]
+      summary: Bỏ theo dõi kho (kể cả khi đang theo dõi mặc định nhờ quyền Write)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /notifications:
+    get:
+      operationId: getNotifications
+      tags: [notifications]
+      summary: Thông báo của tôi, mới nhất trước; chỉ gồm kho tôi hiện còn quyền Read
+      parameters:
+        - { name: unread, in: query, schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 100 } }
+        - { name: before, in: query, schema: { type: integer }, description: 'Chỉ lấy thông báo có id nhỏ hơn' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unreadCount, items]
+                properties:
+                  unreadCount: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /notifications/unread-count:
+    get:
+      operationId: getNotificationsUnreadCount
+      tags: [notifications]
+      summary: Số thông báo chưa đọc (cho chấm số trên header)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unreadCount]
+                properties:
+                  unreadCount: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /notifications/read:
+    post:
+      operationId: postNotificationsRead
+      tags: [notifications]
+      summary: Đánh dấu đã đọc (`ids` hoặc `all`); chỉ tác động thông báo của chính mình
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: { type: array, items: { type: integer }, maxItems: 200 }
+                all: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unreadCount]
+                properties:
+                  unreadCount: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /repos/{owner}/{repo}/branch-protection:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+    get:
+      operationId: getReposOwnerRepoBranchProtection
+      tags: [repos]
+      summary: Danh sách quy tắc bảo vệ nhánh (Read)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BranchProtectionRule' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /repos/{owner}/{repo}/branch-protection/{pattern}:
-    x-phase: P7
     parameters:
       - { $ref: '#/components/parameters/Owner' }
       - { $ref: '#/components/parameters/Repo' }
@@ -1514,7 +1978,7 @@ paths:
     get:
       operationId: getReposOwnerRepoBranchProtectionPattern
       tags: [repos]
-      summary: Quy tắc bảo vệ nhánh (Admin)
+      summary: Quy tắc bảo vệ nhánh (Read). Mẫu nhánh mã hóa URL, ví dụ release%2F*
       responses:
         '200':
           description: OK
@@ -1525,7 +1989,7 @@ paths:
     put:
       operationId: putReposOwnerRepoBranchProtectionPattern
       tags: [repos]
-      summary: Đặt quy tắc bảo vệ nhánh (Admin)
+      summary: Đặt quy tắc bảo vệ nhánh (Admin). Mẫu nhánh mã hóa URL, ví dụ release%2F*
       requestBody:
         required: true
         content:
@@ -1556,6 +2020,7 @@ components:
     Login: { name: login, in: path, required: true, schema: { type: string } }
     Slug: { name: slug, in: path, required: true, schema: { type: string } }
     HashPath: { name: hash, in: path, required: true, schema: { $ref: '#/components/schemas/Hash' } }
+    ImpactId: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     PullNumber: { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
     Crs:
       name: crs
@@ -1585,6 +2050,74 @@ components:
             code: { type: string, example: non_fast_forward }
             message: { type: string }
             details: { type: object, additionalProperties: true }
+    ImpactRuleInput:
+      type: object
+      required: [sourcePattern, targetPattern, distance]
+      properties:
+        sourcePattern: { type: string, minLength: 1, maxLength: 100, description: 'Mẫu layer nguồn; `*` khớp mọi chuỗi, không phân biệt hoa thường, ví dụ HIEN_TRANG_*' }
+        targetPattern: { type: string, minLength: 1, maxLength: 100, description: 'Mẫu layer phụ thuộc, ví dụ THIET_KE_*' }
+        distance: { type: number, minimum: 0, maximum: 1000000000, description: 'Khoảng cách theo đơn vị bản vẽ (units của kho bản vẽ), không phải mét trên bản đồ nền' }
+    ImpactRule:
+      allOf:
+        - { $ref: '#/components/schemas/ImpactRuleInput' }
+        - type: object
+          required: [id, units, createdAt, updatedAt]
+          properties:
+            id: { type: integer }
+            units: { type: string, description: 'Đơn vị bản vẽ của kho (mm, cm, m, km, in, ft)' }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    ImpactFlag:
+      type: object
+      required: [id, targetOid, sourceOid, sourceCommit, distance, state, createdAt]
+      properties:
+        id: { type: integer }
+        ruleId: { type: integer, nullable: true }
+        targetOid: { type: string, description: 'Object phụ thuộc cần xem lại' }
+        targetLayer: { type: string, nullable: true }
+        sourceOid: { type: string, description: 'Object nguồn đã đổi' }
+        sourceLayer: { type: string, nullable: true }
+        sourceCommit: { $ref: '#/components/schemas/Hash' }
+        distance: { type: number, description: 'Khoảng cách nhỏ nhất giữa hình cũ/mới của nguồn và đích (đơn vị bản vẽ)' }
+        state: { type: string, enum: [open, resolved] }
+        createdAt: { type: string, format: date-time }
+        resolvedCommit: { $ref: '#/components/schemas/NullableHash' }
+        resolvedAt: { type: string, format: date-time, nullable: true }
+        resolvedBy:
+          type: object
+          nullable: true
+          description: 'null khi cờ tự đóng vì object đích bị sửa trong commit sau'
+          properties:
+            id: { type: integer }
+            login: { type: string, nullable: true }
+    ImpactFlagList:
+      type: object
+      required: [total, flags]
+      properties:
+        total: { type: integer }
+        flags:
+          type: array
+          items: { $ref: '#/components/schemas/ImpactFlag' }
+    ImpactForecast:
+      type: object
+      required: [applicable, count, truncated, items]
+      properties:
+        applicable: { type: boolean, description: 'false khi PR không mở hoặc không vào nhánh mặc định' }
+        count: { type: integer, description: 'Số object phụ thuộc sẽ cần xem lại nếu merge' }
+        truncated: { type: boolean }
+        items:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [ruleId, sourceOid, sourceLayer, targetOid, targetLayer, distance]
+            properties:
+              ruleId: { type: integer }
+              sourceOid: { type: string }
+              sourceLayer: { type: string }
+              targetOid: { type: string }
+              targetLayer: { type: string }
+              distance: { type: number }
     Hash: { type: string, pattern: '^[0-9a-f]{64}$' }
     NullableHash: { type: string, nullable: true, pattern: '^[0-9a-f]{64}$' }
     Login: { type: string, pattern: '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$', description: 'Dùng chung cho người dùng và tổ chức; không phân biệt hoa thường' }
@@ -1720,6 +2253,30 @@ components:
         pushedBy: { $ref: '#/components/schemas/UserRef' }
         generation: { type: integer }
         changeCount: { type: integer }
+        foreignLayers:
+          type: array
+          items: { type: string }
+          description: 'P7-05: layerKey các layer commit này sửa ngoài quyền sở hữu (rỗng nếu không có). Chỉ cảnh báo, không chặn push hay merge. Phản ánh quy tắc lúc nạp commit; đổi quy tắc sau đó không sửa cờ'
+    LayerOwnerRule:
+      type: object
+      required: [pattern, owners]
+      properties:
+        pattern: { type: string, description: 'layerKey hoặc tiền tố kết thúc bằng `*`' }
+        owners:
+          type: array
+          items:
+            type: object
+            required: [kind, id, name]
+            properties:
+              kind: { type: string, enum: [user, team] }
+              id: { type: integer }
+              name: { type: string, description: 'login (user) hoặc slug (team)' }
+    LayerSubscription:
+      type: object
+      required: [pattern, createdAt]
+      properties:
+        pattern: { type: string, description: 'layerKey hoặc tiền tố kết thúc bằng `*`' }
+        createdAt: { type: string, format: date-time }
     Change:
       type: object
       required: [oid, change]
@@ -1903,18 +2460,70 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Change' }
           description: 'Danh sách thay đổi giữa merge-base và head (chỉ có trong chi tiết PR)'
+        conflicts:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/PullConflict' }
+          description: 'Object xung đột giữa hai nhánh, theo thứ tự planMerge, tối đa 50. Chỉ có trong chi tiết PR khi mergeable = false; các trường hợp khác không có trường này'
+    PullConflict:
+      type: object
+      required: [oid, layer, kind]
+      properties:
+        oid: { type: string, nullable: true, description: 'Null với xung đột layer-props' }
+        layer: { type: string, nullable: true, description: 'KEY của layer khi xung đột layer; null với xung đột object' }
+        kind: { type: string, enum: [add-add, delete-edit, edit-delete, edit-edit, layer-layer, layer-props] }
     PullComment:
       type: object
       required: [id, body, author, createdAt]
       properties:
         id: { type: integer }
-        body: { type: string }
+        body: { type: string, description: 'Văn bản thuần; không render HTML' }
         oid: { type: string, nullable: true }
         author: { $ref: '#/components/schemas/UserRef' }
         createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, nullable: true, description: 'Có khi đã sửa' }
+        pullNumber: { type: integer }
+        pullTitle: { type: string, description: 'Chỉ có ở danh sách bình luận theo object' }
+    Subscription:
+      type: object
+      required: [subscribed, source]
+      properties:
+        subscribed: { type: boolean }
+        source: { type: string, enum: [explicit, default, none], description: 'explicit = tôi đã chọn; default = theo dõi mặc định nhờ quyền Write; none = không theo dõi' }
+    Notification:
+      type: object
+      required: [id, kind, repo, actor, data, createdAt, read]
+      properties:
+        id: { type: integer }
+        kind: { type: string, description: 'push (nhánh mặc định) | pull_open | pull_merge | pull_comment | layer_watch | layer_foreign | impact_review (P7-06); loại khác có thể thêm sau' }
+        repo:
+          type: object
+          required: [owner, name]
+          properties:
+            owner: { type: string }
+            name: { type: string }
+        actor:
+          type: object
+          nullable: true
+          description: 'Người gây ra sự kiện; null khi không còn'
+          required: [id, name]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            login: { type: string, nullable: true }
+        data: { type: object, additionalProperties: true, description: 'Dữ liệu theo `kind`: push {branch, commitCount, headMessage}; pull_* {number, title, head, base}; pull_comment {number, title, commentId, oid, excerpt}; layer_watch {from, to, commitCount, layers: [{layer, added, modified, removed}], totals: {added, modified, removed}}; layer_foreign {from, to, layers: [{layer, editors}], editors}; impact_review {from, to, count, layers: [{layer, count}]}. `from`/`to` là hash commit đầu và cuối của lần đổi nhánh mặc định, dùng làm khoảng compare. Mỗi lần nhánh mặc định đổi, mỗi loại tối đa một thông báo cho mỗi người nhận, không báo cho người gây ra thay đổi' }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
     BranchProtection:
       type: object
       required: [requirePullRequest]
       properties:
         requirePullRequest: { type: boolean }
         requiredApprovals: { type: integer, minimum: 0, default: 0 }
+    BranchProtectionRule:
+      type: object
+      required: [pattern, requirePullRequest, requiredApprovals]
+      properties:
+        pattern: { type: string, description: 'Tên nhánh đầy đủ hoặc mẫu kết thúc bằng * (ví dụ release/*)' }
+        requirePullRequest: { type: boolean }
+        requiredApprovals: { type: integer, minimum: 0, maximum: 100 }

@@ -9,6 +9,7 @@ import {ChangeList, type ChangeSelection} from '../components/ChangeList';
 import {Avatar} from '../components/Avatar';
 import {DiffLegend, LayerChangesSection} from '../components/DiffLegend';
 import {DiffMap} from '../components/DiffMap';
+import {ForeignLayersLabel} from '../components/ForeignLayersLabel';
 import {RepoHeader} from '../components/RepoHeader';
 import {RepoTabsBar} from '../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
@@ -131,6 +132,7 @@ export function CommitPage() {
                 Merge
               </Label>
             ) : null}
+            <ForeignLayersLabel layers={detail.foreignLayers} />
           </Box>
           <Box sx={{display: 'flex', alignItems: 'center', gap: 2, mt: 1, flexWrap: 'wrap'}}>
             <Text className="mono" sx={{fontSize: 1, color: 'fg.muted'}}>

@@ -7,6 +7,7 @@ import type {CommitSummary} from '../api/client';
 import {copyText} from '../lib/clipboard';
 import {Avatar} from './Avatar';
 import {ROW_HEIGHT} from './CommitGraph';
+import {ForeignLayersLabel} from './ForeignLayersLabel';
 
 /**
  * Một dòng commit kiểu GitHub: avatar tác giả, lời nhắn (liên kết), tác giả
@@ -51,6 +52,7 @@ export function CommitRow({
               Merge
             </Label>
           ) : null}
+          <ForeignLayersLabel layers={commit.foreignLayers} />
         </Box>
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block'}}>
           {commit.author.name}

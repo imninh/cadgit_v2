@@ -307,6 +307,18 @@ export function RepoSettingsPage() {
           <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/access`}>
             Collaborators and teams
           </Link>
+          {' · '}
+          <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/branches`}>
+            Branch protection rules
+          </Link>
+          {' · '}
+          <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/impact`}>
+            Ảnh hưởng theo không gian
+          </Link>
+          {' · '}
+          <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/layers`}>
+            Chủ sở hữu layer
+          </Link>
         </Box>
         {formError !== null ? (
           <Flash variant="danger" sx={{mb: 3}} role="alert">

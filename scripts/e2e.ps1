@@ -49,17 +49,17 @@ if ([string]::IsNullOrEmpty($dbPassword)) { Fail 'thieu DB_PASSWORD trong .env' 
 
 # --- DB cadgit_e2e ---
 $env:PGPASSWORD = $dbPassword
-& docker compose --project-directory $Root up -d --wait db 2>&1 | Out-Null
+& docker compose -p cadgit --project-directory $Root up -d --wait db 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail 'khong khoi dong duoc db (docker compose up -d db)' }
 # DROP co FORCE + thu lai: lan chay truoc co the de lai ket noi.
 $dropOk = $false
 for ($i = 1; $i -le 5; $i++) {
-    & docker compose --project-directory $Root exec -T db psql -U cadgit -d postgres -c 'DROP DATABASE IF EXISTS cadgit_e2e WITH (FORCE)' 2>&1 | Out-Null
+    & docker compose -p cadgit --project-directory $Root exec -T db psql -U cadgit -d postgres -c 'DROP DATABASE IF EXISTS cadgit_e2e WITH (FORCE)' 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) { $dropOk = $true; break }
     Start-Sleep -Seconds 3
 }
 if (-not $dropOk) { Fail 'khong xoa duoc DB cadgit_e2e cu' }
-& docker compose --project-directory $Root exec -T db psql -U cadgit -d postgres -c 'CREATE DATABASE cadgit_e2e' 2>&1 | Out-Null
+& docker compose -p cadgit --project-directory $Root exec -T db psql -U cadgit -d postgres -c 'CREATE DATABASE cadgit_e2e' 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail 'khong tao duoc DB cadgit_e2e' }
 
 $serverDir = Join-Path $Root 'server'
@@ -101,7 +101,7 @@ try {
     & npm run create-site-admin -- --login e2eadmin 2>&1 | Select-Object -Last 2 | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail 'tao site admin that bai' }
     # Script tao admin khong danh dau email verified; e2e can push nen bat buoc phai co.
-    & docker compose --project-directory $Root exec -T db psql -U cadgit -d cadgit_e2e -c "UPDATE users SET email_verified_at = now() WHERE account_id = (SELECT id FROM accounts WHERE login = 'e2eadmin')" 2>&1 | Out-Null
+    & docker compose -p cadgit --project-directory $Root exec -T db psql -U cadgit -d cadgit_e2e -c "UPDATE users SET email_verified_at = now() WHERE account_id = (SELECT id FROM accounts WHERE login = 'e2eadmin')" 2>&1 | Out-Null
 } finally {
     Pop-Location
 }

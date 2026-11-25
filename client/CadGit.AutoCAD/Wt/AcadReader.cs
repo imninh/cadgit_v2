@@ -54,10 +54,13 @@ namespace CadGit.AutoCAD.Wt
             var (origLt, origSt) = OidXData.ReadResourceNames(entity, tr);
             JObject props = ReadProps(entity, tr);
 
-            string name = entity.GetType().Name;
+            // P5-11: switch theo tên lớp CLR; trường Type ghi tên kiểu theo spec §6
+            // (LWPolyline, Point, Text), không phải tên lớp CLR.
+            string clrName = entity.GetType().Name;
+            string name = EntityTypeNames.ToWtType(clrName);
             try
             {
-                JObject? geom = name switch
+                JObject? geom = clrName switch
                 {
                     nameof(Line) => AcadConverter.LineToWt(ReadLine((Line)entity)),
                     nameof(DBPoint) => AcadConverter.PointToWt(new AcadPoint { X = ((DBPoint)entity).Position.X, Y = ((DBPoint)entity).Position.Y, Z = ((DBPoint)entity).Position.Z }),

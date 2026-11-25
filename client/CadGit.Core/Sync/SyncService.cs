@@ -140,8 +140,26 @@ public sealed class SyncService
             return new PushResult(false, 0, head.Hash, timings);
         }
 
-        var needed = await CollectUnsentAsync(repo, remote, head.Hash, ct).ConfigureAwait(false);
+        var unsent = await CollectUnsentAsync(repo, remote, head.Hash, ct).ConfigureAwait(false);
+        var needed = unsent.Objects;
         timings["collect"] = clock.ElapsedMilliseconds;
+        clock.Restart();
+        // P7-05 (D48): chỉ cảnh báo trước khi gửi; người dùng chọn tiếp thì làm bình thường.
+        if (_ui is IForeignLayerPrompt prompt && unsent.Commits.Count > 0)
+        {
+            var touched = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var commitHash in unsent.Commits)
+            {
+                var parents = repo.ReadCommit(commitHash).Parents;
+                var before = parents.Count == 0 ? EmptySnapshot() : repo.LoadSnapshot(parents[0]);
+                foreach (var key in ForeignLayers.TouchedLayers(Diff.DiffSnapshots(before, repo.LoadSnapshot(commitHash))))
+                    touched.Add(key);
+            }
+            var foreign = await CheckForeignLayersAsync(repo, touched, ct).ConfigureAwait(false);
+            if (foreign.Count > 0 && !await prompt.ConfirmForeignLayersAsync(foreign, ct).ConfigureAwait(false))
+                throw new OperationCanceledException("Đã dừng push theo yêu cầu (sửa layer của đội khác).", ct);
+        }
+        timings["collect"] = timings["collect"] + clock.ElapsedMilliseconds;
         clock.Restart();
         int sent = 0;
         if (needed.Count > 0)
@@ -639,7 +657,39 @@ public sealed class SyncService
     /// Liệt kê object cần gửi: đi lùi từ HEAD cho tới commit server đã có,
     /// thu tree và blob mà các commit chưa có tham chiếu (protocol §6.7 bước 2).
     /// </summary>
-    private async System.Threading.Tasks.Task<List<string>> CollectUnsentAsync(LocalRepo repo, RemoteConfig remote, string head, CancellationToken ct)
+    private sealed class UnsentSet
+    {
+        public List<string> Objects = new List<string>();
+        public List<string> Commits = new List<string>();
+    }
+
+    /// <summary>
+    /// Kiểm trước (P7-05, D48): trong các khóa layer, những layer có chủ mà người gọi không
+    /// thuộc chủ đó. KHÔNG BAO GIỜ làm hỏng việc chính: mất mạng, hết hạn 8 giây, server cũ
+    /// chưa có endpoint, hay lỗi bất kỳ đều trả danh sách rỗng. Chỉ việc người dùng hủy mới ném.
+    /// </summary>
+    public async System.Threading.Tasks.Task<IReadOnlyList<ForeignLayerInfo>> CheckForeignLayersAsync(
+        LocalRepo repo, IReadOnlyCollection<string> layerKeys, CancellationToken ct = default)
+    {
+        var none = new List<ForeignLayerInfo>();
+        if (layerKeys.Count == 0 || repo.Config.Remote == null) return none;
+        var remote = repo.Config.Remote;
+        using (var limited = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            limited.CancelAfter(TimeSpan.FromSeconds(8));
+            try
+            {
+                return await _client.CheckLayerOwnersAsync(remote.Owner, remote.Repo, new List<string>(layerKeys), limited.Token).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                ct.ThrowIfCancellationRequested();
+                return none;
+            }
+        }
+    }
+
+    private async System.Threading.Tasks.Task<UnsentSet> CollectUnsentAsync(LocalRepo repo, RemoteConfig remote, string head, CancellationToken ct)
     {
         var unknown = new List<string>();
         var visited = new HashSet<string>();
@@ -672,7 +722,7 @@ public sealed class SyncService
             }
             if (seen.Add(commitHash)) all.Add(commitHash);
         }
-        return all;
+        return new UnsentSet { Objects = all, Commits = unknown };
     }
 
     private static string? FindRef(RefsResponse refs, string name)

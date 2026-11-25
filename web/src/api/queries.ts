@@ -1,6 +1,6 @@
 import {useInfiniteQuery, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {api, ApiError, type AccessToken, type Account, type Branch, type CommitDetail, type CommitSummary, type Compare, type DiffGeoJSON, type EventItem, type FeatureCollection, type FeedEvent, type LayerSummary, type Me, type ObjectHistoryEntry, type Org, type OrgMember, type PermissionInfo, type Repo, type RepoStats, type Team} from './client';
+import {api, ApiError, type AccessToken, type Account, type Branch, type CommitDetail, type CommitSummary, type Compare, type DiffGeoJSON, type EventItem, type FeatureCollection, type FeedEvent, type LayerSummary, type Me, type ObjectHistoryEntry, type Org, type OrgMember, type PermissionInfo, type Pull, type Repo, type RepoStats, type Team} from './client';
 
 export const queryKeys = {
   me: ['me'] as const,

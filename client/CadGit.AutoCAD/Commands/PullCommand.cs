@@ -63,9 +63,52 @@ namespace CadGit.AutoCAD.Commands
             public string Summary { get; set; } = string.Empty;
             public bool HasConflicts { get; set; }
             public int ConflictCount { get; set; }
+            /// <summary>P5-12: tóm tắt thay đổi theo layer (nhiều dòng), in trước khi áp; rỗng khi không có commit mới.</summary>
+            public string LayerSummaryText { get; set; } = string.Empty;
+            /// <summary>Số object "cần xem lại" thuộc layer đang theo dõi (P7-07); 0 khi không có hoặc không lấy được.</summary>
+            public int ImpactTrackedCount { get; set; }
+            public string ImpactNote { get; set; } = string.Empty;
         }
 
         internal static async Task<PullPreview> PreviewAsync(CadGitClient client, LocalRepo repo, CancellationToken ct)
+        {
+            var preview = await PreviewCoreAsync(client, repo, ct).ConfigureAwait(false);
+            preview.LayerSummaryText = FetchPushCommands.SummaryText(repo);
+            await AttachImpactAsync(client, repo, preview, ct).ConfigureAwait(false);
+            return preview;
+        }
+
+        /// <summary>
+        /// P7-07: đếm cờ "cần xem lại" thuộc layer cục bộ đang theo dõi. Lỗi mạng hay
+        /// server cũ (chưa có API) không làm hỏng pull: chỉ bỏ qua dòng báo.
+        /// </summary>
+        private static async Task AttachImpactAsync(CadGitClient client, LocalRepo repo, PullPreview preview, CancellationToken ct)
+        {
+            try
+            {
+                string owner = repo.Config.Remote != null ? repo.Config.Remote.Owner : string.Empty;
+                string repoName = repo.Config.Remote != null ? repo.Config.Remote.Repo : string.Empty;
+                var head = repo.Refs.ReadHead();
+                if (owner.Length == 0 || head.Hash == null) return;
+                var tracked = new List<string>(repo.LoadSnapshot(head.Hash).Layers.Keys);
+                string? remoteHash = head.Branch == null ? null : repo.Refs.ReadRemote(head.Branch);
+                if (remoteHash != null && remoteHash != head.Hash)
+                    tracked.AddRange(repo.LoadSnapshot(remoteHash).Layers.Keys);
+                var flags = await client.GetImpactFlagsAsync(owner, repoName, ct).ConfigureAwait(false);
+                preview.ImpactTrackedCount = ImpactSummary.CountTracked(flags.Flags, tracked);
+                preview.ImpactNote = ImpactSummary.Describe(preview.ImpactTrackedCount, PluginSettings.Load().ServerUrl, owner, repoName);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (System.Exception ex)
+            {
+                CadGitLog.Info("CG_PULL: bỏ qua cờ ảnh hưởng: " + ex.GetType().Name);
+            }
+        }
+
+        private static async Task<PullPreview> PreviewCoreAsync(CadGitClient client, LocalRepo repo, CancellationToken ct)
         {
             var ui = NullSyncUi.Instance;
             var service = new SyncService(client, ui);
@@ -100,10 +143,13 @@ namespace CadGit.AutoCAD.Commands
         private static void PhaseTwo(Document doc, LocalRepo repo, PullPreview preview)
         {
             var ed = doc.Editor;
+            if (preview.LayerSummaryText.Length > 0)
+                ed.WriteMessage("\n" + preview.LayerSummaryText + "\n");
             if (preview.HasConflicts)
             {
                 var answer = MessageBox.Show(
                     "Pull sẽ tạo " + preview.ConflictCount + " xung đột. Áp bản gộp rồi mở CG_RESOLVE?\n" +
+                    (preview.LayerSummaryText.Length > 0 ? "\n" + preview.LayerSummaryText + "\n\n" : string.Empty) +
                     "Chọn No để dừng (bản vẽ chưa bị động vào).",
                     "cadgit - CG_PULL",
                     MessageBoxButtons.YesNo,
@@ -115,6 +161,7 @@ namespace CadGit.AutoCAD.Commands
                 }
             }
             PhaseThree(doc, repo);
+            if (preview.ImpactNote.Length > 0) ed.WriteMessage("\n" + preview.ImpactNote + "\n");
         }
 
         /// <summary>

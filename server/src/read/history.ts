@@ -6,6 +6,8 @@
 
 import type { Pool } from 'pg';
 
+import { foreignLayersByCommit } from '../layers/owners.js';
+
 import { resolveRef } from './resolveRef.js';
 import {
   ANCESTORS_CTE_ONE,
@@ -75,12 +77,13 @@ export async function objectHistory(
     return a.commit_hash < b.commit_hash ? 1 : -1;
   });
 
+  const flags = await foreignLayersByCommit(pool, repoId, [...byHash.keys()]);
   const entries: ObjectHistoryEntryOut[] = [];
   for (const row of sorted) {
     const commitRow = byHash.get(row.commit_hash);
     if (commitRow === undefined) continue;
     entries.push({
-      commit: toSummary(commitRow),
+      commit: { ...toSummary(commitRow), foreignLayers: flags.get(row.commit_hash) ?? [] },
       change: row.change,
       layer: row.new_layer ?? row.old_layer,
       blob: row.new_blob ?? row.old_blob,

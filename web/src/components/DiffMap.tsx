@@ -14,7 +14,7 @@ import VectorSource from 'ol/source/Vector';
 
 import {api, type DiffGeoJSON, type DisplayFeature} from '../api/client';
 import {useRepo} from '../api/queries';
-import {MODEL_PROJECTION, mergeExtents, toOlExtent} from '../lib/modelProjection';
+import {FIT_MAX_ZOOM, MODEL_PROJECTION, fitTargetOf, mergeExtents, toOlExtent} from '../lib/modelProjection';
 import type {DrawingExtent} from '../lib/modelProjection';
 import {DIFF_STYLE, type DiffKind} from '../lib/diffStyle';
 import {makeFeatureStyle} from '../lib/featureStyle';
@@ -345,10 +345,15 @@ export function DiffMap({
     if (modeChanged) {
       // Đổi nền: fit vào các object đang xem lúc trước (hệ mới); không có thì toàn bộ.
       const kept = keep === null ? null : extentOfOids(keep.oids, oid => extentByOid.get(oid));
-      const target = kept ?? (combined === null ? null : toOlExtent(combined));
-      if (target !== null) map.getView().fit(target, {padding: [40, 40, 40, 40], maxZoom: 20});
+      if (kept !== null) {
+        map.getView().fit(kept, {padding: [40, 40, 40, 40], maxZoom: FIT_MAX_ZOOM});
+      } else if (combined !== null) {
+        const fit = fitTargetOf(combined);
+        map.getView().fit(fit.extent, {padding: [40, 40, 40, 40], maxZoom: fit.maxZoom});
+      }
     } else if (combined !== null) {
-      map.getView().fit(toOlExtent(combined), {padding: [40, 40, 40, 40]});
+      const fit = fitTargetOf(combined);
+      map.getView().fit(fit.extent, {padding: [40, 40, 40, 40], maxZoom: fit.maxZoom});
     }
     drawHover();
   }, [shownDiff, useBasemap]);

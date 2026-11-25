@@ -17,7 +17,7 @@
  * chọn theo thứ hạng cao nhất bằng window function.
  */
 
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 import { permissionRank, type Permission } from './levels.js';
 
@@ -163,7 +163,7 @@ function groupByRepo(rows: ReadonlyArray<SourceRow>): Map<number, EffectivePermi
  * `userId = null` nghĩa là chưa đăng nhập (chỉ đọc được repo `public`).
  */
 export async function effectivePermission(
-  pool: Pool,
+  pool: Pool | PoolClient,
   userId: number | null,
   repoId: number,
   isSiteAdmin = false,

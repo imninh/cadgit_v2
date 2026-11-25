@@ -2,19 +2,23 @@ import {Box, Heading, Text} from '@primer/react';
 import {useParams} from 'react-router-dom';
 
 import {ApiError} from '../api/client';
-import {useAccount, useMyOrgs, useOrgMembers, useOwnerRepos} from '../api/queries';
+import {useAccount, useMyOrgs, useOrg, useOrgMembers, useOwnerRepos} from '../api/queries';
 import {useAuth} from '../auth/AuthContext';
 import {Avatar} from '../components/Avatar';
 import {RepoList} from '../components/RepoList';
 import {EmptyState, ErrorState, LoadingState} from '../components/states';
 import {OrgReposTab} from './org/OrgPages';
-import {OrgShell} from './org/OrgShell';
+import {OrgShell, canSeeOrgMembers} from './org/OrgShell';
 import {NotFoundPage} from './NotFoundPage';
 
 /** Cột phải hồ sơ tổ chức: số thành viên và avatar thành viên. */
 function OrgMembersSide({orgLogin}: {orgLogin: string}) {
   const membersQuery = useOrgMembers(orgLogin);
   if (membersQuery.isLoading) return <LoadingState label="Đang tải thành viên…" />;
+  // Người ngoài nhận 404/401 (P3-03a): ẩn cả khối, không hiện lỗi.
+  if (membersQuery.isError && membersQuery.error instanceof ApiError && (membersQuery.error.status === 404 || membersQuery.error.status === 401)) {
+    return null;
+  }
   if (membersQuery.isError || membersQuery.data === undefined) {
     return (
       <ErrorState
@@ -58,6 +62,8 @@ export function ProfilePage() {
   const accountQuery = useAccount(login);
   const reposQuery = useOwnerRepos(login, accountQuery.isSuccess);
   const myOrgsQuery = useMyOrgs();
+  // Chỉ hỏi vai trò khi là tổ chức (người dùng không có /orgs/:login).
+  const orgQuery = useOrg(login, accountQuery.data?.kind === 'org');
 
   if (accountQuery.isLoading) return <LoadingState label="Đang tải hồ sơ…" />;
   if (accountQuery.isError) {
@@ -91,9 +97,11 @@ export function ProfilePage() {
           <Box sx={{flexGrow: 1, minWidth: 0, width: ['100%', '100%', 'auto']}}>
             <OrgReposTab />
           </Box>
-          <Box sx={{width: ['100%', '100%', '280px'], flexShrink: 0}}>
-            <OrgMembersSide orgLogin={account.login} />
-          </Box>
+          {canSeeOrgMembers(orgQuery.data, me) ? (
+            <Box sx={{width: ['100%', '100%', '280px'], flexShrink: 0}}>
+              <OrgMembersSide orgLogin={account.login} />
+            </Box>
+          ) : null}
         </Box>
       </OrgShell>
     );

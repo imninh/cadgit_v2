@@ -30,6 +30,8 @@ export interface CommitSummaryOut {
   readonly pushedBy?: UserRefOut;
   readonly generation?: number;
   readonly changeCount?: number;
+  /** Layer bị sửa ngoài quyền sở hữu (P7-05); chỉ là cảnh báo. */
+  readonly foreignLayers?: string[];
 }
 
 /** Cột của bảng `commits` cùng thông tin người dùng. */

@@ -12,7 +12,7 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 
 import type {DisplayFeature, LayerSummary} from '../api/client';
-import {MODEL_PROJECTION, mergeExtents, toOlExtent} from '../lib/modelProjection';
+import {FIT_MAX_ZOOM, MODEL_PROJECTION, fitTargetOf, mergeExtents, toOlExtent} from '../lib/modelProjection';
 import type {DrawingExtent} from '../lib/modelProjection';
 import {FALLBACK_STROKE} from '../lib/aciPalette';
 import {browserCssVar, layerDisplayColor, type CssVarReader} from '../lib/layerColor';
@@ -32,6 +32,9 @@ import {
   type Georef,
 } from './BasemapToggle';
 import {MapTooltip} from './MapTooltip';
+
+/** Số biểu tượng cảnh báo vẽ tối đa trên một khung hình (giữ canvas nhẹ). */
+const MAX_FLAG_MARKERS = 2000;
 
 export interface SelectedObject {
   oid: string;
@@ -146,6 +149,7 @@ export function MapView({
   focusSignal,
   basemapOn,
   georef,
+  flaggedOids,
 }: {
   layers: LayerSummary[];
   features: DisplayFeature[];
@@ -165,6 +169,8 @@ export function MapView({
   /** Bật nền OSM (chỉ có tác dụng khi repo có georef). */
   basemapOn?: boolean;
   georef?: Georef | null;
+  /** Object "Cần xem lại" (P7-07): vẽ viền cảnh báo kèm biểu tượng; rỗng hoặc bỏ qua thì không vẽ. */
+  flaggedOids?: ReadonlySet<string>;
 }) {
   const useBasemap = basemapOn === true && georef !== null && georef !== undefined;
   const lastBasemapRef = useRef(false);
@@ -189,6 +195,10 @@ export function MapView({
   // Màu CSS từng layer (tính một lần khi nạp, vẽ lại khi đổi chế độ sáng/tối).
   const layerTokenRef = useRef(new Map<string, string>());
   const hoverStrokeRef = useRef('#0969DA');
+  const warnStrokeRef = useRef('#9A6700');
+  const warnInkRef = useRef('#FFFFFF');
+  const flaggedRef = useRef<ReadonlySet<string> | undefined>(flaggedOids);
+  flaggedRef.current = flaggedOids;
   const featureByOidRef = useRef(new Map<string, Feature<Geometry>>());
   const featureIndexRef = useRef<FeatureIndex<string> | null>(null);
   // Oid các object đang nằm trong khung nhìn lúc đổi chế độ nền; dùng để fit lại sau khi nạp dữ liệu mới.
@@ -219,6 +229,27 @@ export function MapView({
         closed: feature.getProperties().closed === true,
       });
     };
+    const flagged = flaggedRef.current;
+    if (flagged !== undefined) {
+      let drawn = 0;
+      for (const oid of flagged) {
+        if (drawn >= MAX_FLAG_MARKERS) break;
+        const feature = featureByOidRef.current.get(oid);
+        if (feature === undefined) continue;
+        const layerKey = feature.getProperties().layer;
+        if (typeof layerKey === 'string' && !visibleRef.current.has(layerKey)) continue;
+        specs.push({
+          feature,
+          stroke: warnStrokeRef.current,
+          width: 3,
+          dash: [8, 5],
+          closed: feature.getProperties().closed === true,
+          marker: true,
+          markerInk: warnInkRef.current,
+        });
+        drawn += 1;
+      }
+    }
     push(selectedRef.current, 5);
     if (hoveredRef.current !== selectedRef.current) push(hoveredRef.current, 4);
     paintHighlights(highlightCanvasRef.current, map, specs);
@@ -230,6 +261,9 @@ export function MapView({
     // Canvas không hiểu CSS var, nên đọc giá trị thật của theme. Fallback là
     // màu accent Primer sáng/tối (cùng ngoại lệ đã ghi ở diffStyle.ts).
     hoverStrokeRef.current = getVar('--fgColor-accent') ?? (darkRef.current ? '#2F81F7' : '#0969DA');
+    // Cùng ngoại lệ: canvas không hiểu CSS var nên dự phòng là màu attention của Primer.
+    warnStrokeRef.current = getVar('--fgColor-attention') ?? (darkRef.current ? '#D29922' : '#9A6700');
+    warnInkRef.current = getVar('--bgColor-default') ?? (darkRef.current ? '#0D1117' : '#FFFFFF');
     const css = new Map<string, string>();
     for (const layer of layersRef.current) {
       css.set(
@@ -434,10 +468,16 @@ export function MapView({
       const kept = keep === null
         ? null
         : extentOfOids(keep.oids, oid => featureByOidRef.current.get(oid)?.getGeometry()?.getExtent());
-      const target = kept ?? (combined === null ? null : toOlExtent(combined));
-      if (target !== null) map.getView().fit(target, {padding: [40, 40, 40, 40], maxZoom: 20});
+      if (kept !== null) {
+        map.getView().fit(kept, {padding: [40, 40, 40, 40], maxZoom: FIT_MAX_ZOOM});
+      } else if (combined !== null) {
+        const fit = fitTargetOf(combined);
+        map.getView().fit(fit.extent, {padding: [40, 40, 40, 40], maxZoom: fit.maxZoom});
+      }
     } else if (combined !== null) {
-      map.getView().fit(toOlExtent(combined), {padding: [40, 40, 40, 40]});
+      // Khung một điểm có kích thước 0: fitTargetOf nới khung và giới hạn zoom (P7-02a).
+      const fit = fitTargetOf(combined);
+      map.getView().fit(fit.extent, {padding: [40, 40, 40, 40], maxZoom: fit.maxZoom});
     }
     drawHighlights();
     // Cố ý không phụ thuộc `visible`/`selectedOid`/`hoveredOid`/`dark`: các
@@ -468,13 +508,19 @@ export function MapView({
     drawHighlights();
   }, [hoveredOid]);
 
+  // Bật/tắt/đổi tập cờ "Cần xem lại": chỉ vẽ lại lớp phủ.
+  useEffect(() => {
+    drawHighlights();
+  }, [flaggedOids]);
+
   // Nút "Về toàn cảnh": co khung hình về toàn bộ hình học đã nạp.
   useEffect(() => {
     if (fitSignal === undefined) return;
     const map = mapRef.current;
     const extent = extentRef.current;
     if (map === null || extent === null) return;
-    map.getView().fit(toOlExtent(extent), {padding: [40, 40, 40, 40]});
+    const fit = fitTargetOf(extent);
+    map.getView().fit(fit.extent, {padding: [40, 40, 40, 40], maxZoom: fit.maxZoom});
   }, [mapRef, fitSignal]);
 
   // Bấm dòng object hoặc chọn kết quả tìm oid: zoom tới đúng khung object.

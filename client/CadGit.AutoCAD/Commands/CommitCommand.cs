@@ -10,6 +10,7 @@ using CadGit.AutoCAD.Ui;
 using CadGit.AutoCAD.Ui.Overlay;
 using CadGit.AutoCAD.Wt;
 using CadGit.Core;
+using CadGit.Core.Net;
 using CadGit.Core.Repo;
 using CadGit.Core.Sync;
 using CadGit.Core.Wt;
@@ -94,7 +95,77 @@ namespace CadGit.AutoCAD.Commands
                     message = dialog.Message;
                 }
                 if (zoomHandle != null) ZoomHelper.ZoomToHandle(doc, zoomHandle);
-                // Pha 3 — áp (cục bộ, một transaction AutoCAD trong ApplyOperations).
+                // Cảnh báo sửa layer của đội khác (P7-05, D48): chỉ cảnh báo, không chặn.
+                // Việc kiểm tra cần mạng nên đi qua AsyncRunner; mất mạng hoặc chưa cấu hình
+                // thì bỏ qua và commit như cũ (CG_COMMIT vẫn chạy được khi offline).
+                var touched = TouchedLayerKeys(status, ticked);
+                var tickedCopy = ticked;
+                var messageCopy = message;
+                if (StartForeignLayerCheck(doc, repo, touched,
+                    () => FinishCommit(doc, repo, tickedCopy, messageCopy)))
+                    return;
+                FinishCommit(doc, repo, ticked, message);
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage("\nLỗi: " + ex.Message + "\n");
+                CadGitLog.Error("CG_COMMIT: " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        /// <summary>Khóa layer mà các mục đã tick chạm vào (layer mới và layer cũ).</summary>
+        internal static List<string> TouchedLayerKeys(StatusResult status, IReadOnlyCollection<string> ticked)
+        {
+            var wanted = new HashSet<string>(ticked);
+            var keys = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var item in status.Items)
+            {
+                if (!wanted.Contains(item.Id)) continue;
+                if (item.Layer != null) keys.Add(item.Layer);
+                if (item.OldLayer != null) keys.Add(item.OldLayer);
+            }
+            return new List<string>(keys);
+        }
+
+        /// <summary>
+        /// Hỏi server layer nào trong số đó có chủ khác; có thì hiện cảnh báo và hỏi tiếp hay dừng
+        /// (hộp thoại ở pha hỏi, không giữ transaction). Trả `true` nếu đã bắt đầu kiểm tra
+        /// bất đồng bộ (khi đó `proceed` được gọi sau, trên luồng chính, nếu người dùng chọn tiếp);
+        /// `false` nếu không cần kiểm tra (không có layer, chưa có remote/máy chủ/token).
+        /// </summary>
+        private static bool StartForeignLayerCheck(Document doc, LocalRepo repo, List<string> touched, Action proceed)
+        {
+            var settings = PluginSettings.Load();
+            string token = CredentialStore.LoadToken() ?? string.Empty;
+            if (touched.Count == 0 || repo.Config.Remote == null
+                || string.IsNullOrEmpty(settings.ServerUrl) || token.Length == 0)
+                return false;
+            AsyncRunner.RunWithToken<IReadOnlyList<ForeignLayerInfo>>(
+                doc, "cadgit - Kiểm tra chủ sở hữu layer", settings.ServerUrl, token,
+                (client, ct, progress) =>
+                    new SyncService(client, NullSyncUi.Instance).CheckForeignLayersAsync(repo, touched, ct),
+                found => found.Count == 0
+                    ? "Không sửa layer của đội khác."
+                    : ForeignLayers.Message(found),
+                (d, found) =>
+                {
+                    if (found.Count > 0 && !ForeignLayerDialog.Confirm(ForeignLayers.Message(found), "Vẫn commit?"))
+                    {
+                        d.Editor.WriteMessage("\nĐã dừng commit theo yêu cầu.\n");
+                        return;
+                    }
+                    proceed();
+                },
+                clearTokenOn401: false);
+            return true;
+        }
+
+        /// <summary>Pha 3 của `CG_COMMIT`: áp cục bộ (một transaction AutoCAD trong ApplyOperations).</summary>
+        private static void FinishCommit(Document doc, LocalRepo repo, IReadOnlyCollection<string> ticked, string message)
+        {
+            var ed = doc.Editor;
+            try
+            {
                 SyncGuard.Ensure(doc);
                 if (!SyncGuard.Check(doc, "trước CG_COMMIT")) return;
                 var settings = PluginSettings.Load();
@@ -103,8 +174,6 @@ namespace CadGit.AutoCAD.Commands
                     ed.WriteMessage("\nChưa đăng nhập lần nào (chạy CG_LOGIN trước, cần mạng một lần).\n");
                     return;
                 }
-                // `CommitAsync` cục bộ, không chạm `_client` (đã đọc code Core):
-                // truyền null vì lệnh này cấm mạng.
                 string hash = CommitSelected(doc, repo, ticked, message,
                     new CommitAuthor(settings.AuthorId, settings.AuthorName));
                 RecentMessages.Push(message);

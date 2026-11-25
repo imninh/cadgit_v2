@@ -4,6 +4,7 @@ import {Link as RouterLink} from 'react-router-dom';
 import type {ObjectHistoryEntry} from '../api/client';
 import {changePresentation} from '../lib/diffStyle';
 import {Avatar} from './Avatar';
+import {ForeignLayersLabel} from './ForeignLayersLabel';
 
 /**
  * Bảng lịch sử object: commit (liên kết), tác giả, thời gian, loại thay đổi
@@ -77,6 +78,7 @@ export function HistoryTable({
                   ? ` · layer ${entry.layer}`
                   : null}
               </Text>
+              <ForeignLayersLabel layers={entry.commit.foreignLayers} />
               <Box sx={{flexGrow: 1}} />
               <Link
                 as={RouterLink}

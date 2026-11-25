@@ -22,7 +22,7 @@ import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {EmptyState, ErrorState, LoadingState} from '../../components/states';
 import {PermissionSelect, UserPicker} from '../../components/UserPicker';
 import type {RepoPermission} from '../../lib/permissions';
-import {OrgShell} from './OrgShell';
+import {OrgShell, canSeeOrgMembers} from './OrgShell';
 
 /** Tab Teams: danh sách team + tạo team (Owner). */
 export function OrgTeamsPage() {
@@ -30,7 +30,7 @@ export function OrgTeamsPage() {
   const orgLogin = params.org ?? params.owner ?? '';
   const {me} = useAuth();
   const orgQuery = useOrg(orgLogin);
-  const teamsQuery = useTeams(orgLogin, orgQuery.isSuccess);
+  const teamsQuery = useTeams(orgLogin, orgQuery.isSuccess && canSeeOrgMembers(orgQuery.data, me));
   const createMutation = useCreateTeam();
 
   const [name, setName] = useState('');
@@ -146,10 +146,11 @@ function OrgTeamInner() {
   const slug = params.slug !== undefined ? decodeURIComponent(params.slug) : '';
   const {me} = useAuth();
   const orgQuery = useOrg(orgLogin);
-  const teamQuery = useTeam(orgLogin, slug, orgQuery.isSuccess);
-  const membersQuery = useTeamMembers(orgLogin, slug, orgQuery.isSuccess);
-  const orgMembersQuery = useOrgMembers(orgLogin, orgQuery.isSuccess);
-  const reposQuery = useTeamRepos(orgLogin, slug, orgQuery.isSuccess);
+  const canSee = orgQuery.isSuccess && canSeeOrgMembers(orgQuery.data, me);
+  const teamQuery = useTeam(orgLogin, slug, canSee);
+  const membersQuery = useTeamMembers(orgLogin, slug, canSee);
+  const orgMembersQuery = useOrgMembers(orgLogin, canSee);
+  const reposQuery = useTeamRepos(orgLogin, slug, canSee);
   const addMember = useAddTeamMember();
   const removeMember = useRemoveTeamMember();
   const setPermission = useSetTeamRepoPermission();

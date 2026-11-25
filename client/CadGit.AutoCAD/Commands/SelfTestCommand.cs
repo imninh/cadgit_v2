@@ -160,10 +160,18 @@ namespace CadGit.AutoCAD.Commands
                     if (string.IsNullOrEmpty(commitId))
                         throw new InvalidOperationException("chưa có id mục để commit");
                     var who = author;
+                    // CommitSelected ghi NOD của bản vẽ: phải nằm trong LockDocument
+                    // (khi người dùng gõ CG_COMMIT thì AutoCAD tự khóa; ở đây là ngữ
+                    // cảnh ứng dụng nên tự khóa). Khối using đóng TRƯỚC khi action
+                    // trả về; QSAVE do SendStringToExecute xếp hàng nên chạy sau khi
+                    // khóa đã nhả.
                     await RunOnUiAndWaitCommandAsync(doc, "QSAVE", cfg.StepTimeoutSeconds, () =>
                     {
-                        CommitCommand.CommitSelected(doc, repo, new[] { commitId },
-                            "smoke: dời 1 object layer NHA", who);
+                        using (doc.LockDocument())
+                        {
+                            CommitCommand.CommitSelected(doc, repo, new[] { commitId },
+                                "smoke: dời 1 object layer NHA", who);
+                        }
                     }).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }

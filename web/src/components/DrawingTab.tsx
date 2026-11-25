@@ -1,20 +1,23 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type OlMap from 'ol/Map';
-import {Box, Button, Heading, Link, RelativeTime, Text, TextInput, Truncate} from '@primer/react';
+import {Box, Button, Checkbox, Heading, Link, RelativeTime, Text, TextInput, Truncate} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
-import {SearchIcon} from '@primer/octicons-react';
+import {AlertIcon, SearchIcon} from '@primer/octicons-react';
 
 import {api, type DisplayFeature, type FeatureCollection, type Repo} from '../api/client';
+import {useImpactFlags} from '../api/impactQueries';
 import {useBranches, useCommitDetail, useFeatures, useLayers, useStats} from '../api/queries';
 import {Avatar} from '../components/Avatar';
 import {BasemapToggle, repoGeoref, useBasemapPref} from '../components/BasemapToggle';
 import {BranchSelector} from '../components/BranchSelector';
 import {CloneBox} from '../components/CloneBox';
 import {LayerList} from '../components/LayerList';
+import {LayerWatchPanel} from '../components/LayerWatchPanel';
 import {MapView, selectedObjectFromRow, type SelectedObject} from '../components/MapView';
 import {ObjectPanel} from '../components/ObjectPanel';
 import {ObjectSearch} from '../components/ObjectSearch';
 import {ObjectTree} from '../components/ObjectTree';
+import {ImpactFlagsPanel} from '../components/ImpactFlagsPanel';
 import {EmptyState, ErrorState, LoadingState} from '../components/states';
 import {formatPercent} from '../lib/formatPercent';
 import {LAYER_COLOR_TOKENS, layerDisplayColor} from '../lib/layerColor';
@@ -69,6 +72,10 @@ export function DrawingTab({
   const layersQuery = useLayers(owner, repo.name, resolvedBranch, ready && (hasBranches || isHash));
   const featuresQuery = useFeatures(owner, repo.name, resolvedBranch, ready && (hasBranches || isHash));
   const statsQuery = useStats(owner, repo.name, resolvedBranch, ready);
+  // P7-07: cờ "Cần xem lại" của nhánh đang xem (server chỉ ghi cờ cho nhánh mặc định).
+  const flagsQuery = useImpactFlags(owner, repo.name, resolvedBranch, 'open', ready && (hasBranches || isHash));
+  const [showFlagged, setShowFlagged] = useState(true);
+  const [flagLayer, setFlagLayer] = useState('');
 
   const [checked, setChecked] = useState<ReadonlySet<string> | null>(null);
   const [soloKey, setSoloKey] = useState<string | null>(null);
@@ -86,6 +93,7 @@ export function DrawingTab({
     setHoveredOid(null);
     setFocus(null);
     setLayerFilter('');
+    setFlagLayer('');
   }, [owner, repo, resolvedBranch]);
 
   // Nạp sẵn GeoJSON WGS 84 (repo có georef mới gọi) để bật nền ngay, không đợi
@@ -118,6 +126,17 @@ export function DrawingTab({
     [activeBasemap, wgsFeatures, featuresQuery.data],
   );
   const objectRows = useMemo(() => buildObjectRows(features, layers), [features, layers]);
+  const openFlags = useMemo(() => flagsQuery.data?.flags ?? [], [flagsQuery.data]);
+  const flaggedOids = useMemo<ReadonlySet<string>>(
+    () =>
+      new Set(
+        showFlagged
+          ? openFlags.filter(flag => flagLayer === '' || (flag.targetLayer ?? '') === flagLayer).map(flag => flag.targetOid)
+          : [],
+      ),
+    [openFlags, showFlagged, flagLayer],
+  );
+  const layerNames = useMemo(() => new Map(layers.map(layer => [layer.key, layer.name])), [layers]);
   const stats = statsQuery.data ?? null;
 
   const needle = layerFilter.trim().toLowerCase();
@@ -339,6 +358,20 @@ export function DrawingTab({
                   {layers.length} layer · {totalObjects} object
                 </Text>
                 <Box sx={{flexGrow: 1}} />
+                {openFlags.length > 0 ? (
+                  <Box as="label" sx={{display: 'flex', alignItems: 'center', gap: 1, fontSize: 1, cursor: 'pointer'}}>
+                    <Checkbox
+                      checked={showFlagged}
+                      onChange={event => {
+                        setShowFlagged(event.target.checked);
+                      }}
+                    />
+                    <Box sx={{color: 'attention.fg', display: 'flex'}}>
+                      <AlertIcon size={16} aria-hidden="true" />
+                    </Box>
+                    Cần xem lại ({openFlags.length})
+                  </Box>
+                ) : null}
                 {georef !== null ? (
                   <BasemapToggle
                     checked={activeBasemap}
@@ -377,6 +410,7 @@ export function DrawingTab({
                     focusSignal={focus?.signal ?? 0}
                     basemapOn={activeBasemap}
                     georef={georef}
+                    flaggedOids={flaggedOids}
                   />
                 )}
                 <Box
@@ -419,6 +453,22 @@ export function DrawingTab({
                 ) : null}
               </Box>
             </Box>
+            {openFlags.length > 0 ? (
+              <ImpactFlagsPanel
+                owner={owner}
+                repo={repo.name}
+                units={repo.units}
+                flags={openFlags}
+                layerNames={layerNames}
+                layerFilter={flagLayer}
+                onLayerFilter={setFlagLayer}
+                canWrite={WRITABLE.has(myPermission)}
+                onShowOnMap={oid => {
+                  setFocus(previous => ({oid, signal: (previous?.signal ?? 0) + 1}));
+                  setHoveredOid(oid);
+                }}
+              />
+            ) : null}
             <Box
               as="section"
               aria-label="Danh sách layer"
@@ -449,8 +499,10 @@ export function DrawingTab({
                     dark={dark}
                     onToggle={toggleLayer}
                     onSolo={soloLayer}
+                    watch={{owner, repo: repo.name}}
                   />
                 )}
+                <LayerWatchPanel owner={owner} repo={repo.name} />
               </Box>
             </Box>
           </Box>
