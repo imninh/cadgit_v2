@@ -12,6 +12,8 @@
     "start": "node dist/index.js",
     "migrate": "tsx src/migrate.ts",
     "create-site-admin": "tsx scripts/create-site-admin.ts",
+    "export:demo": "tsx scripts/export-demo-data.ts",
+    "scan:errors": "tsx scripts/scan-error-codes.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --project tsconfig.build.json && node -e \"require('node:fs').copyFileSync('src/auth/common-passwords.txt','dist/auth/common-passwords.txt')\"",
@@ -19,6 +21,8 @@
   },
   "dependencies": {
     "@cadgit/core": "file:../core-ts",
+    "@napi-rs/canvas": "^1.2.1",
+    "compression": "^1.8.2",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "nodemailer": "^7.0.13",
@@ -28,6 +32,7 @@
   "devDependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
     "@redocly/cli": "^2.71.0",
+    "@types/compression": "^1.8.1",
     "@types/express": "^5.0.3",
     "@types/node": "^26.6.5",
     "@types/nodemailer": "^8.0.2",

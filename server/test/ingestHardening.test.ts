@@ -1,5 +1,5 @@
 /**
- * Probe của PM (`docs/review/BATCH-1.md`) — cây và commit sai phải bị từ chối.
+ * Kiểm tra chống phá — cây và commit sai phải bị từ chối.
  *
  * Mỗi probe dùng **test HTTP thật** qua `POST /repos/:owner/:repo/git/objects`.
  */
@@ -21,7 +21,7 @@ const OID_1 = '3f2a9c10-7b1e-4d2a-9c55-0a1b2c3d4e5f';
 const OID_2 = 'bf2a9c10-7b1e-4d2a-9c55-0a1b2c3d4e5f';
 const PROPS = { color: 'aci:7', linetype: 'continuous', lineweight: 'default' };
 
-describe('probe cua PM (docs/review/BATCH-1.md)', () => {
+describe('kiem tra chong pha', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

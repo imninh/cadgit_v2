@@ -1,4 +1,4 @@
-import {GitPullRequestIcon} from '@primer/octicons-react';
+import {ChevronLeftIcon, ChevronRightIcon, GitPullRequestIcon} from '@primer/octicons-react';
 import {Box, Button, Heading, Link} from '@primer/react';
 import {Link as RouterLink, useParams, useSearchParams} from 'react-router-dom';
 
@@ -9,11 +9,12 @@ import {PullRow} from '../../components/PullRow';
 import {RepoHeader} from '../../components/RepoHeader';
 import {RepoTabsBar} from '../../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../../components/states';
+import {useT, type MessageKey} from '../../i18n';
 
-const FILTERS: ReadonlyArray<{value: PullFilter; label: string}> = [
-  {value: 'open', label: 'Đang mở'},
-  {value: 'closed', label: 'Đã đóng'},
-  {value: 'merged', label: 'Đã merge'},
+const FILTERS: ReadonlyArray<{value: PullFilter; label: MessageKey}> = [
+  {value: 'open', label: 'pulls.state.open'},
+  {value: 'closed', label: 'pulls.state.closed'},
+  {value: 'merged', label: 'pulls.state.merged'},
 ];
 
 function parseFilter(value: string | null): PullFilter {
@@ -21,10 +22,25 @@ function parseFilter(value: string | null): PullFilter {
 }
 
 /**
- * Danh sách pull request (DESIGN_SYSTEM §7.1). Lọc theo trạng thái qua
+ * Các mốc `before` đã đi qua, trang đang xem là mốc cuối. Giữ cả chuỗi trong URL
+ * để "Trang trước" đúng cả khi tải lại hay mở từ liên kết: máy chủ chỉ biết đi tới.
+ */
+function parseTrail(values: readonly string[]): number[] {
+  return values.map(Number).filter(value => Number.isInteger(value) && value > 0);
+}
+
+function pageLink(filter: PullFilter, trail: readonly number[]): string {
+  const params = new URLSearchParams({state: filter});
+  for (const before of trail) params.append('before', String(before));
+  return `?${params.toString()}`;
+}
+
+/**
+ * Danh sách pull request. Lọc theo trạng thái qua
  * `?state=`; nút tạo PR đi tới trang so sánh như github.com.
  */
 export function PullsPage() {
+  const t = useT();
   const params = useParams();
   const owner = params.owner ?? '';
   const repoName = params.repo ?? '';
@@ -32,17 +48,21 @@ export function PullsPage() {
   const filter = parseFilter(search.get('state'));
 
   const repoQuery = useRepo(owner, repoName);
-  const pullsQuery = usePulls(owner, repoName, filter, repoQuery.isSuccess);
+  const trail = parseTrail(search.getAll('before'));
+  const pullsQuery = usePulls(owner, repoName, filter, trail[trail.length - 1], repoQuery.isSuccess);
+  const pulls = pullsQuery.data?.items ?? [];
+  const lastNumber = pulls[pulls.length - 1]?.number;
+  const nextTrail = pullsQuery.data?.hasMore === true && lastNumber !== undefined ? [...trail, lastNumber] : null;
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('pulls.repo.loading')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('pulls.repo.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('pulls.repo.loadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -50,7 +70,7 @@ export function PullsPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('pulls.repo.loading')} />;
 
   const compareTo = `/${owner}/${repoName}/compare/${encodeURIComponent(data.defaultBranch)}...${encodeURIComponent(data.defaultBranch)}`;
 
@@ -61,13 +81,13 @@ export function PullsPage() {
       <Box sx={{py: 3}}>
         <Box sx={{display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 3}}>
           <Heading as="h2" sx={{fontSize: 3}}>
-            Pull requests
+            {t('pulls.list.heading')}
           </Heading>
           <Button as={RouterLink} to={compareTo} variant="primary">
-            Tạo pull request
+            {t('pulls.list.create')}
           </Button>
         </Box>
-        <Box as="nav" aria-label="Lọc theo trạng thái" sx={{display: 'flex', gap: 3, borderBottomWidth: 1, borderBottomStyle: 'solid', borderColor: 'border.default', mb: 0, pb: 2}}>
+        <Box as="nav" aria-label={t('pulls.list.filterNav')} sx={{display: 'flex', gap: 3, borderBottomWidth: 1, borderBottomStyle: 'solid', borderColor: 'border.default', mb: 0, pb: 2}}>
           {FILTERS.map(item => {
             const current = item.value === filter;
             return (
@@ -91,35 +111,62 @@ export function PullsPage() {
                 }}
               >
                 <GitPullRequestIcon aria-hidden="true" />
-                {item.label}
+                {t(item.label)}
               </Link>
             );
           })}
         </Box>
         <Box sx={{mt: 3}}>
           {pullsQuery.isLoading ? (
-            <LoadingState label="Đang tải pull request…" />
+            <LoadingState label={t('pulls.list.loading')} />
           ) : pullsQuery.isError ? (
             <ErrorState
-              message="Không tải được danh sách pull request."
+              message={t('pulls.list.loadFailed')}
               onRetry={() => {
                 void pullsQuery.refetch();
               }}
             />
-          ) : (pullsQuery.data ?? []).length === 0 ? (
+          ) : pulls.length === 0 ? (
             <EmptyState
-              title={filter === 'open' ? 'Không có pull request đang mở' : 'Không có pull request nào'}
-              description="Pull request giúp đề xuất đưa thay đổi từ một nhánh vào nhánh khác. Tạo từ trang so sánh nhánh."
+              title={filter === 'open' ? t('pulls.list.emptyOpen') : t('pulls.list.emptyAny')}
+              description={t('pulls.list.emptyDescription')}
             />
           ) : (
             <Box as="ul" sx={{listStyle: 'none', p: 0, m: 0, borderWidth: 1, borderStyle: 'solid', borderColor: 'border.default', borderRadius: 2}}>
-              {(pullsQuery.data ?? []).map(pull => (
+              {pulls.map(pull => (
                 <PullRow key={pull.number} owner={data.owner.login} repo={data.name} pull={pull} />
               ))}
             </Box>
           )}
+          {trail.length > 0 || nextTrail !== null ? (
+            <Box as="nav" aria-label={t('pulls.list.pagination')} sx={{display: 'flex', justifyContent: 'center', gap: 2, mt: 3}}>
+              <PageButton to={trail.length > 0 ? pageLink(filter, trail.slice(0, -1)) : null} icon="previous">
+                {t('pulls.list.previous')}
+              </PageButton>
+              <PageButton to={nextTrail !== null ? pageLink(filter, nextTrail) : null} icon="next">
+                {t('pulls.list.next')}
+              </PageButton>
+            </Box>
+          ) : null}
         </Box>
       </Box>
     </Box>
+  );
+}
+
+/** Nút sang trang; hết trang ở phía đó thì là nút mờ, không phải liên kết. */
+function PageButton({to, icon, children}: {to: string | null; icon: 'previous' | 'next'; children: string}) {
+  const visual = icon === 'previous' ? {leadingVisual: ChevronLeftIcon} : {trailingVisual: ChevronRightIcon};
+  if (to === null) {
+    return (
+      <Button variant="invisible" disabled {...visual}>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <Button as={RouterLink} to={to} rel={icon === 'previous' ? 'prev' : 'next'} variant="invisible" {...visual}>
+      {children}
+    </Button>
   );
 }

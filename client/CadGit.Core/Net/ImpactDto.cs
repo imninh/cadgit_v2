@@ -5,7 +5,7 @@ using Newtonsoft.Json;
 
 namespace CadGit.Core.Net;
 
-/// <summary>Một object phụ thuộc cần xem lại (`GET .../impact-flags`, P7-07).</summary>
+/// <summary>Một object phụ thuộc cần xem lại (`GET .../impact-flags`).</summary>
 public sealed class ImpactFlagInfo
 {
     [JsonProperty("id")]

@@ -9,7 +9,7 @@ using Xunit;
 namespace CadGit.Dxf.Tests;
 
 /// <summary>
-/// Commit đầu tiên nhanh cho bản vẽ lớn (P4-04): 10.000 object dưới 30 s
+/// Commit đầu tiên nhanh cho bản vẽ lớn: 10.000 object dưới 30 s
 /// (máy rảnh; máy bận thì ghi số đo, không nới ngưỡng), và hai object giống
 /// hệt nhau vẫn nhận hai `oid` khác nhau.
 /// </summary>

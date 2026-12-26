@@ -32,21 +32,21 @@ function renderBox(pull: Pull, canWrite: boolean) {
 }
 
 function mergeButton() {
-  return screen.getByRole('button', {name: 'Merge pull request'});
+  return screen.getByRole('button', {name: 'Gộp pull request'});
 }
 
-describe('MergeBox (P7-02a)', () => {
+describe('MergeBox', () => {
   it('mergeable = true nhưng không có quyền Write: nút merge khóa và có lý do', async () => {
     renderBox(pullOf({mergeable: true}), false);
-    expect(screen.getByRole('heading', {name: /Có thể merge/})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: /Có thể gộp/})).toBeInTheDocument();
     expect(mergeButton()).toBeDisabled();
-    expect(screen.getByText('Cần quyền Write để merge pull request này.')).toBeInTheDocument();
+    expect(screen.getByText('Cần quyền Write để gộp pull request này.')).toBeInTheDocument();
   });
 
   it('mergeable = true và có quyền Write: nút merge bật', async () => {
     renderBox(pullOf({mergeable: true}), true);
     expect(mergeButton()).toBeEnabled();
-    expect(screen.queryByText('Cần quyền Write để merge pull request này.')).toBeNull();
+    expect(screen.queryByText('Cần quyền Write để gộp pull request này.')).toBeNull();
   });
 
   it('mergeable = false: nút khóa dù có quyền Write, và hiện danh sách xung đột có link tới object', async () => {
@@ -64,19 +64,19 @@ describe('MergeBox (P7-02a)', () => {
     expect(mergeButton()).toBeDisabled();
     const list = screen.getByRole('list', {name: 'Object xung đột'});
     expect(list).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: OID})).toHaveAttribute('href', `/chu/repo/object/${OID}`);
-    expect(screen.getByText('Xung đột thuộc tính layer')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: OID})).toHaveAttribute('href', `/chu/repo/object/${OID}?ref=feature`);
+    expect(screen.getByText('Xung đột thuộc tính label')).toBeInTheDocument();
   });
 
   it('mergeable = null: hiện "Chưa xác định" và không khẳng định được merge', async () => {
     renderBox(pullOf({mergeable: null}), true);
-    expect(screen.getByRole('heading', {name: /Chưa xác định có merge được không/})).toBeInTheDocument();
-    expect(screen.queryByRole('heading', {name: /Có thể merge/})).toBeNull();
+    expect(screen.getByRole('heading', {name: /Chưa xác định có gộp được không/})).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {name: /Có thể gộp/})).toBeNull();
     expect(mergeButton()).toBeDisabled();
   });
 });
 
-describe('conflictListOf (P7-02a)', () => {
+describe('conflictListOf', () => {
   it('lấy danh sách từ PR khi mergeable = false; không dùng khi mergeable khác false', () => {
     const conflicts = [{oid: OID, layer: null, kind: 'edit-edit'}];
     expect(conflictListOf({mergeable: false, conflicts}, undefined).items).toEqual(conflicts);

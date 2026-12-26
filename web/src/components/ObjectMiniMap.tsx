@@ -8,13 +8,14 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 
 import type {DisplayFeature} from '../api/client';
+import {useT} from '../i18n';
 import {MODEL_PROJECTION, mergeExtents, toOlExtent} from '../lib/modelProjection';
 import type {DrawingExtent} from '../lib/modelProjection';
 import {DIFF_STYLE} from '../lib/diffStyle';
 import {makeFeatureStyle} from '../lib/featureStyle';
 
 /**
- * Bản đồ nhỏ chồng bản cũ và bản này của object (P6-12): bản cũ nét đứt màu
+ * Bản đồ nhỏ chồng bản cũ và bản này của object: bản cũ nét đứt màu
  * "bản cũ", bản này nét liền màu "sửa" (khớp chú giải và bản đồ diff commit),
  * khung co theo cả hai.
  */
@@ -25,6 +26,7 @@ export function ObjectMiniMap({
   oldFeatures: DisplayFeature[];
   newFeatures: DisplayFeature[];
 }) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<OlMap | null>(null);
 
@@ -53,9 +55,7 @@ export function ObjectMiniMap({
   useEffect(() => {
     const map = mapRef.current;
     if (map === null) return;
-    for (const layer of map.getLayers().getArray()) {
-      map.removeLayer(layer);
-    }
+    map.getLayers().clear();
     const format = new GeoJSON();
     let combined: DrawingExtent | null = null;
     const specs = [
@@ -98,7 +98,7 @@ export function ObjectMiniMap({
   if (oldFeatures.length === 0 && newFeatures.length === 0) {
     return (
       <Text sx={{color: 'fg.muted', fontSize: 1}}>
-        Phiên bản này không còn hình học của object (đã xóa).
+        {t('repo.miniMap.deleted')}
       </Text>
     );
   }
@@ -107,7 +107,7 @@ export function ObjectMiniMap({
     <Box
       ref={containerRef}
       role="img"
-      aria-label="Bản cũ (nét đứt) và bản này (nét liền) của object"
+      aria-label={t('repo.miniMap.label')}
       className="cadgit-map"
       sx={{
         width: '100%',

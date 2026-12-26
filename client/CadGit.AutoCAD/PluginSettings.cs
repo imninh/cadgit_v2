@@ -16,7 +16,7 @@ namespace CadGit.AutoCAD
         public long AuthorId { get; set; }
         public string AuthorName { get; set; } = string.Empty;
 
-        /// <summary>Tự QSAVE sau pull/resolve (tắt được ở CG_CONFIG).</summary>
+        /// <summary>Tự QSAVE sau commit/pull/resolve (tắt được ở CG_CONFIG).</summary>
         public bool AutoSaveQsave { get; set; } = true;
 
         public static string AppDataDirectory()

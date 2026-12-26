@@ -2,9 +2,11 @@ import {useState} from 'react';
 import {Box, Dialog, Text, TextInput} from '@primer/react';
 import {useEffect, useRef} from 'react';
 
+import {useT} from '../i18n';
+
 /**
  * Hộp thoại xác nhận hành động nguy hiểm (gõ lại tên để xác nhận,
- * DESIGN_SYSTEM.md §8.5): tiêu đề truy cập được, focus vào ô nhập khi mở,
+ * quy tắc giao diện §8.5): tiêu đề truy cập được, focus vào ô nhập khi mở,
  * trả focus về nút gọi sau khi đóng.
  */
 export function ConfirmDialog({
@@ -24,6 +26,7 @@ export function ConfirmDialog({
   onClose: () => void;
   triggerRef: React.RefObject<{focus(): void} | null>;
 }) {
+  const t = useT();
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const matched = value.trim() === expected;
@@ -40,7 +43,7 @@ export function ConfirmDialog({
       title={title}
       onClose={onClose}
       footerButtons={[
-        {content: 'Hủy', onClick: onClose},
+        {content: t('common.actions.cancel'), onClick: onClose},
         {content: confirmLabel, buttonType: 'danger', disabled: !matched, onClick: onConfirm},
       ]}
     >
@@ -48,7 +51,8 @@ export function ConfirmDialog({
         {description}
       </Text>
       <Text as="p" sx={{fontSize: 1}}>
-        Gõ <Text className="mono" sx={{fontWeight: '600'}}>{expected}</Text> để xác nhận:
+        {t('common.confirmDialog.type')} <Text className="mono" sx={{fontWeight: '600'}}>{expected}</Text>{' '}
+        {t('common.confirmDialog.toConfirm')}
       </Text>
       <TextInput
         ref={inputRef as React.Ref<HTMLInputElement>}
@@ -56,7 +60,7 @@ export function ConfirmDialog({
         onChange={e => {
           setValue(e.target.value);
         }}
-        aria-label={`Gõ ${expected} để xác nhận`}
+        aria-label={t('common.confirmDialog.inputLabel', {text: expected})}
         block
       />
     </Dialog>

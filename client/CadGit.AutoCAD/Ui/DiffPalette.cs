@@ -10,7 +10,7 @@ namespace CadGit.AutoCAD.Ui
 {
     /// <summary>
     /// Palette CG_DIFF (không modal): danh sách thay đổi nhóm theo layer
-    /// (màu + nhãn chữ theo loại, DESIGN_SYSTEM §7.3 phía web) + bản đồ tạm
+    /// (màu + nhãn chữ theo loại, quy tắc giao diện §7.3 phía web) + bản đồ tạm
     /// do lệnh vẽ (bóng bản cũ màu xám, bản mới màu cam). Lớp này chỉ vẽ.
     /// </summary>
     public sealed class DiffPalette : IDisposable
@@ -19,6 +19,7 @@ namespace CadGit.AutoCAD.Ui
         private readonly DiffView _view;
         private bool _disposed;
 
+        /// <summary>Bấm đúp một dòng có object trong bản vẽ (tham số là handle).</summary>
         public event EventHandler<string>? RowActivated;
         public event EventHandler? Closed;
 
@@ -27,12 +28,26 @@ namespace CadGit.AutoCAD.Ui
             _view = new DiffView();
             _paletteSet = new PaletteSet(title);
             _paletteSet.Add("Thay đổi", _view);
-            _view.RowActivated += (s, oid) => RowActivated?.Invoke(this, oid);
+            _view.RowActivated += (s, handle) => RowActivated?.Invoke(this, handle);
             _view.CloseClicked += (s, e) =>
             {
                 _paletteSet.Visible = false;
-                Closed?.Invoke(this, EventArgs.Empty);
+                RaiseClosed();
             };
+            // nút X của khung cũng là đóng palette, như ResolvePalette.
+            _paletteSet.StateChanged += (s, e) =>
+            {
+                if (e.NewState == StateEventIndex.Hide) RaiseClosed();
+            };
+        }
+
+        private bool _closedRaised;
+
+        private void RaiseClosed()
+        {
+            if (_disposed || _closedRaised) return;
+            _closedRaised = true;
+            Closed?.Invoke(this, EventArgs.Empty);
         }
 
         public void Show(IReadOnlyList<StatusGroup> groups)
@@ -51,10 +66,21 @@ namespace CadGit.AutoCAD.Ui
             _view.Dispose();
         }
 
+        /// <summary>Chỉ cho `CG_SELFTEST`: đọc nội dung palette như người dùng thấy.</summary>
+        internal Control ViewForTest => _view;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: palette còn đang hiện.</summary>
+        internal bool ShownForTest => !_disposed && _paletteSet.Visible;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: ẩn khung palette như khi người dùng bấm X của khung.</summary>
+        internal void HideFrameForTest()
+        {
+            if (!_disposed) _paletteSet.Visible = false;
+        }
+
         private sealed class DiffView : UserControl
         {
-            private readonly ListView _list;
-            private readonly Dictionary<int, string> _oids = new Dictionary<int, string>();
+            private readonly ChangeList _list;
 
             public event EventHandler<string>? RowActivated;
             public event EventHandler? CloseClicked;
@@ -64,24 +90,11 @@ namespace CadGit.AutoCAD.Ui
                 Dock = DockStyle.Fill;
                 Font = new Font("Segoe UI", 9f);
 
-                _list = new ListView
-                {
-                    Dock = DockStyle.Fill,
-                    View = View.Details,
-                    FullRowSelect = true,
-                    MultiSelect = false,
-                    HideSelection = false,
-                };
+                _list = new ChangeList { Dock = DockStyle.Fill };
                 _list.Columns.Add("Thay đổi", 110);
                 _list.Columns.Add("Oid", 80);
                 _list.Columns.Add("Mô tả", 240);
-                _list.DoubleClick += (s, e) =>
-                {
-                    if (_list.SelectedItems.Count == 0) return;
-                    int index = _list.SelectedItems[0].Index;
-                    if (_oids.TryGetValue(index, out string? oid) && oid != null)
-                        RowActivated?.Invoke(this, oid);
-                };
+                _list.RowActivated += (s, handle) => RowActivated?.Invoke(this, handle);
                 var bottom = new Panel { Dock = DockStyle.Bottom, Height = 40 };
                 var close = new Button { Text = "Đóng", Location = new Point(8, 6), Size = new Size(96, 28) };
                 close.Click += (s, e) => CloseClicked?.Invoke(this, EventArgs.Empty);
@@ -93,26 +106,18 @@ namespace CadGit.AutoCAD.Ui
 
             public void ShowData(IReadOnlyList<StatusGroup> groups)
             {
-                _list.BeginUpdate();
-                _list.Groups.Clear();
-                _list.Items.Clear();
-                _oids.Clear();
-                int row = 0;
+                var rows = new List<ChangeListRow>();
                 foreach (var group in groups)
                 {
-                    var listGroup = new ListViewGroup(group.LayerName + " (" + group.Rows.Count + ")");
-                    _list.Groups.Add(listGroup);
+                    string title = group.LayerName + " (" + group.Rows.Count + ")";
                     foreach (var item in group.Rows)
                     {
-                        var viewItem = new ListViewItem(
-                            new[] { item.KindText, item.OidShort, item.Description }, listGroup);
-                        viewItem.ForeColor = AciColor(item.Aci);
-                        _list.Items.Add(viewItem);
-                        _oids[row] = item.OidShort;
-                        row++;
+                        rows.Add(new ChangeListRow(
+                            new[] { item.KindText, item.OidShort, item.Description },
+                            title, item.Handle, AciColor(item.Aci)));
                     }
                 }
-                _list.EndUpdate();
+                _list.ShowRows(rows);
             }
 
             private static Color AciColor(int aci)

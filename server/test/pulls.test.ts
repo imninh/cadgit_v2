@@ -1,5 +1,5 @@
 /**
- * P7-01: API pull request. Dùng DB thật (cadgit_test), không mock.
+ * API pull request. Dùng DB thật (cadgit_test), không mock.
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -16,6 +16,7 @@ import { setCollaborator } from '../src/repos/collaborators.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { buildTree as buildTestTree } from './readFixtures.js';
+import { watchRows } from './bigDrawing.js';
 import { eventsOf, refLogOf } from './git.js';
 
 const OID_1 = '3f2a9c10-7b1e-4d2a-9c55-0a1b2c3d4e5f';
@@ -134,7 +135,7 @@ async function loginOf(login: string): Promise<string> {
   return String(response.headers['set-cookie']);
 }
 
-describe('pull request (P7-01)', () => {
+describe('pull request', () => {
   it('mo PR: head/base phai ton tai va khac nhau; trung cap mo -> 409', async () => {
     const c0 = await createPullCommit({
       parents: [], message: 'goc', objects: [[OID_1, blobAt(1)]],
@@ -368,7 +369,7 @@ describe('pull request (P7-01)', () => {
     expect(main.commit).not.toBe(c0);
   }, 120000);
 
-  it('PR da dong: danh sach tra mergeable = null, chi tiet van tinh mergeable (P7-02)', async () => {
+  it('PR da dong: danh sach tra mergeable = null, chi tiet van tinh mergeable', async () => {
     const c0 = await createPullCommit({ parents: [], message: 'goc', objects: [[OID_1, blobAt(1)]] });
     await setRef('refs/heads/main', c0, null);
     const c1 = await createPullCommit({ parents: [c0], message: 'them', objects: [[OID_2, blobAt(1)]] });
@@ -384,6 +385,45 @@ describe('pull request (P7-01)', () => {
     const detail = await request(app).get('/api/v1/repos/chu/repo/pulls/1').set('Cookie', cookie);
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ state: 'closed', mergeable: true, ahead: 1, behind: 0 });
+  });
+
+  it('P6-22: danh sach phan trang bang before/limit; mo lai khong tinh lai mergeable', async () => {
+    const c0 = await createPullCommit({ parents: [], message: 'goc', objects: [[OID_1, blobAt(1)]] });
+    await setRef('refs/heads/main', c0, null);
+    for (let i = 1; i <= 5; i += 1) {
+      const commit = await createPullCommit({
+        parents: [c0], message: `nhanh ${i}`, objects: [[OID_1, blobAt(1)], [manyOid(i), blobAt(i)]],
+      });
+      await setRef(`refs/heads/n${i}`, commit, null);
+      expect((await openPr({ head: `n${i}`, base: 'main' })).status).toBe(201);
+    }
+    expect((await request(app).patch('/api/v1/repos/chu/repo/pulls/4').set('Cookie', cookie).send({ state: 'closed' })).status).toBe(200);
+    const list = (query: string) => request(app).get(`/api/v1/repos/chu/repo/pulls${query}`).set('Cookie', cookie);
+    const numbers = (body: Array<{ number: number }>): number[] => body.map((pull) => pull.number);
+
+    expect(numbers((await list('?limit=2')).body)).toEqual([5, 3]);
+    const second = await list('?limit=2&before=3');
+    expect(numbers(second.body)).toEqual([2, 1]);
+    expect(second.body[0]).toMatchObject({ mergeable: true, ahead: 1, behind: 0 });
+    expect((await list('?limit=2&before=1')).body).toEqual([]);
+    expect(numbers((await list('?state=all&before=5&limit=2')).body)).toEqual([4, 3]);
+    for (const bad of ['?limit=0', '?limit=101', '?before=0', '?before=x']) expect((await list(bad)).status).toBe(422);
+
+    // Lần đọc lại không nạp cây nào; nhánh base đi tiếp thì tính lại theo commit mới.
+    const treesRead = async (): Promise<number> => {
+      let trees = 0;
+      const response = await watchRows((rows) => {
+        trees += rows.filter((row) => row.kind === 'tree').length;
+      }, async () => list(''));
+      expect(response.status).toBe(200);
+      return trees;
+    };
+    await list('');
+    expect(await treesRead()).toBe(0);
+    const next = await createPullCommit({ parents: [c0], message: 'main di tiep', objects: [[OID_1, blobAt(9)]] });
+    await setRef('refs/heads/main', next, c0);
+    expect(await treesRead()).toBeGreaterThan(0);
+    expect((await list('?limit=1')).body[0]).toMatchObject({ mergeable: true, ahead: 1, behind: 1 });
   });
 
   it('P7-02a: chi tiet PR xung dot co conflicts toi da 50 (cung thu tu voi 409); danh sach va PR sach khong co truong nay', async () => {
@@ -430,7 +470,7 @@ describe('pull request (P7-01)', () => {
   });
 });
 
-/** Oid UUID chữ thường cho test nhiều object (P7-02a). */
+/** Oid UUID chữ thường cho test nhiều object. */
 function manyOid(index: number): string {
   return `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`;
 }

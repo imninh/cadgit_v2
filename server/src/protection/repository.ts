@@ -1,5 +1,5 @@
 /**
- * Truy vấn `branch_protections` (P7-03).
+ * Truy vấn `branch_protections`.
  */
 
 import type { Pool, PoolClient } from 'pg';

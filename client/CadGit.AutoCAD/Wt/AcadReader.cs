@@ -23,7 +23,10 @@ namespace CadGit.AutoCAD.Wt
         public string? OrigLinetype { get; }
         public string? OrigStyle { get; }
 
-        public ReadEntity(string handle, string layerKey, string layerName, string? oid, string type, JObject? geom, JObject props, bool unsupported, string? origLinetype, string? origStyle)
+        /// <summary>Lý do `Unsupported` khi kiểu có hỗ trợ mà giá trị nằm ngoài schema.</summary>
+        public string? UnsupportedReason { get; }
+
+        public ReadEntity(string handle, string layerKey, string layerName, string? oid, string type, JObject? geom, JObject props, bool unsupported, string? origLinetype, string? origStyle, string? unsupportedReason = null)
         {
             Handle = handle;
             LayerKey = layerKey;
@@ -35,6 +38,7 @@ namespace CadGit.AutoCAD.Wt
             Unsupported = unsupported;
             OrigLinetype = origLinetype;
             OrigStyle = origStyle;
+            UnsupportedReason = unsupportedReason;
         }
     }
 
@@ -54,7 +58,7 @@ namespace CadGit.AutoCAD.Wt
             var (origLt, origSt) = OidXData.ReadResourceNames(entity, tr);
             JObject props = ReadProps(entity, tr);
 
-            // P5-11: switch theo tên lớp CLR; trường Type ghi tên kiểu theo spec §6
+            // switch theo tên lớp CLR; trường Type ghi tên kiểu theo spec §6
             // (LWPolyline, Point, Text), không phải tên lớp CLR.
             string clrName = entity.GetType().Name;
             string name = EntityTypeNames.ToWtType(clrName);
@@ -78,11 +82,11 @@ namespace CadGit.AutoCAD.Wt
                     return new ReadEntity(handle, layerKey, layerName, oid, name, null, props, true, origLt, origSt);
                 return new ReadEntity(handle, layerKey, layerName, oid, name, geom, props, false, origLt, origSt);
             }
-            catch (MappingException)
+            catch (MappingException ex)
             {
                 // Giá trị ngoài schema (vd Text căn lề thiếu điểm): coi như
                 // không hỗ trợ thay vì làm sập lần quét.
-                return new ReadEntity(handle, layerKey, layerName, oid, name, null, props, true, origLt, origSt);
+                return new ReadEntity(handle, layerKey, layerName, oid, name, null, props, true, origLt, origSt, ex.Message);
             }
         }
 
@@ -192,11 +196,13 @@ namespace CadGit.AutoCAD.Wt
                 Elevation = poly.Elevation,
                 Nx = poly.Normal.X, Ny = poly.Normal.Y, Nz = poly.Normal.Z,
             };
-            // P5-09: fit/spline không nằm trong spec (unsupported, như đường MappingException).
+            // fit/spline không nằm trong spec (unsupported, như đường MappingException).
             if (poly.PolyType != Poly2dType.SimplePoly)
                 throw new MappingException("Polyline2d fit/spline: chưa hỗ trợ");
             foreach (ObjectId id in poly)
             {
+                // đỉnh đã xóa (pull đổi số đỉnh) vẫn nằm trong danh sách tới khi lưu.
+                if (id.IsErased) continue;
                 var vertex = (Vertex2d)tr.GetObject(id, OpenMode.ForRead);
                 if (vertex.VertexType != Vertex2dType.SimpleVertex) continue;
                 d.Vertices.Add(new AcadPline2dVertex { X = vertex.Position.X, Y = vertex.Position.Y, Bulge = vertex.Bulge });
@@ -206,12 +212,13 @@ namespace CadGit.AutoCAD.Wt
 
         private static AcadPolyline3d ReadPolyline3d(Polyline3d poly, Transaction tr)
         {
-            // P5-09: như Polyline2d, chỉ SimplePoly và đỉnh thường.
+            // như Polyline2d, chỉ SimplePoly và đỉnh thường.
             if (poly.PolyType != Poly3dType.SimplePoly)
                 throw new MappingException("Polyline3d fit/spline: chưa hỗ trợ");
             var d = new AcadPolyline3d { Closed = poly.Closed };
             foreach (ObjectId id in poly)
             {
+                if (id.IsErased) continue;
                 var vertex = (PolylineVertex3d)tr.GetObject(id, OpenMode.ForRead);
                 if (vertex.VertexType != Vertex3dType.SimpleVertex) continue;
                 Point3d p = vertex.Position;
@@ -225,12 +232,11 @@ namespace CadGit.AutoCAD.Wt
             int h = (int)text.HorizontalMode;
             int v = (int)text.VerticalMode;
             bool aligned = h != 0 || v != 0;
-            // Điểm căn lề: XY theo OCS (như insertion point), Z giữ nguyên
-            // WCS (đúng tuyệt đối khi normal mặc định; xấp xỉ có ghi nhận
-            // khi normal xoay — xem báo cáo P5-02).
-            var (ax, ay, _) = OcsTransform.ToWcs(
-                text.AlignmentPoint.X, text.AlignmentPoint.Y, 0.0,
-                text.Normal.X, text.Normal.Y, text.Normal.Z);
+            // Điểm chèn và điểm căn lề: WCS đúng như API báo (format §6). P5-13:
+            // trước đây điểm căn bị đổi OCS→WCS lần nữa, lệch khi normal xoay.
+            // Position suy ra từ điểm căn được thay bằng điểm căn ở
+            // AcadConverter.TextToWt.
+            Point3d align = text.AlignmentPoint;
             return new AcadText
             {
                 X = text.Position.X, Y = text.Position.Y, Z = text.Position.Z,
@@ -240,7 +246,7 @@ namespace CadGit.AutoCAD.Wt
                 WidthFactor = text.WidthFactor, Oblique = text.Oblique,
                 HAlign = h, VAlign = v,
                 HasAlignPoint = aligned,
-                Ax = ax, Ay = ay, Az = aligned ? text.AlignmentPoint.Z : 0.0,
+                Ax = aligned ? align.X : 0.0, Ay = aligned ? align.Y : 0.0, Az = aligned ? align.Z : 0.0,
                 MirrorX = text.IsMirroredInX, MirrorY = text.IsMirroredInY,
                 Nx = text.Normal.X, Ny = text.Normal.Y, Nz = text.Normal.Z,
             };
@@ -249,7 +255,10 @@ namespace CadGit.AutoCAD.Wt
         private static AcadMText ReadMText(MText text, Transaction tr) => new AcadMText
         {
             X = text.Location.X, Y = text.Location.Y, Z = text.Location.Z,
-            Width = text.Width, Height = text.TextHeight, Rotation = text.Rotation,
+            Width = text.Width, Height = text.TextHeight,
+            // `MText.Rotation` đo theo UCS hiện hành; góc lưu đo trong OCS từ `Direction`.
+            Rotation = OcsTransform.AngleInOcs(text.Direction.X, text.Direction.Y, text.Direction.Z,
+                text.Normal.X, text.Normal.Y, text.Normal.Z),
             Contents = text.Contents ?? string.Empty,
             Style = StyleNameOf(text.TextStyleId, tr),
             Attachment = (int)text.Attachment,

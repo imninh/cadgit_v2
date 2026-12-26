@@ -1,7 +1,10 @@
-# cadgit: server + web trong mot image (P9-01).
+# cadgit: server + web trong mot image.
 #
 # Tang build: dung Node 24 day du de build core-ts -> server -> web.
-# Tang chay: Node 24 alpine, chi dist + migrations + dependency production.
+# Tang chay: Node 24 bookworm-slim (cung glibc voi tang build, de module native
+# cai o tang build nap duoc), chi dist + migrations + dependency production.
+# Tang `demo` = tang chay + du lieu demo (docker-compose.demo.yml); tang
+# mac dinh (cuoi file) la `runtime`, khong co du lieu demo.
 # Chay bang user khong phai root. Khoi dong: migrate roi moi mo cong.
 FROM node:24-bookworm-slim AS build
 
@@ -45,13 +48,13 @@ RUN mkdir -p /prod/core-ts && cp core-ts/package.json core-ts/package-lock.json 
 RUN mkdir -p /prod/server && cp server/package.json server/package-lock.json /prod/server/ \
   && cd /prod/server && npm ci --omit=dev && npm cache clean --force
 
-FROM node:24-alpine AS runtime
+FROM node:24-bookworm-slim AS base
 
 ENV NODE_ENV=production
 WORKDIR /app
 
-RUN addgroup -S -g 1001 cadgit \
-  && adduser -S -u 1001 -G cadgit -h /home/cadgit cadgit
+RUN groupadd --system --gid 1001 cadgit \
+  && useradd --system --uid 1001 --gid cadgit --create-home cadgit
 
 COPY --chown=cadgit:cadgit --from=build /prod/core-ts ./core-ts
 COPY --chown=cadgit:cadgit --from=build /prod/server/package.json ./server/package.json
@@ -68,3 +71,12 @@ EXPOSE 3400
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || '3400') + '/api/v1/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
 ENTRYPOINT ["./docker-entrypoint.sh"]
+
+# Cac thu muc nay la cho gan volume: tao san de volume moi thuoc user cadgit.
+FROM base AS demo
+USER root
+RUN install -d -o cadgit -g cadgit -m 0700 /var/lib/cadgit-secrets /var/lib/cadgit-accounts /var/lib/cadgit-raster
+USER cadgit
+COPY --chown=cadgit:cadgit deploy/demo/demo-data.jsonl.gz ./demo/demo-data.jsonl.gz
+
+FROM base AS runtime

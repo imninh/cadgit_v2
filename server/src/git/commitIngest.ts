@@ -2,14 +2,15 @@
  * Nạp commit: tính `generation`, kiểm tra tác giả và **bất biến của cây**, ghi
  * `commits`, `commit_changes`, `commit_layer_changes`.
  *
- * Dùng lại `core-ts` để dựng snapshot, kiểm bất biến và diff (`AGENTS.md` mục 8).
+ * Dùng lại `core-ts` để dựng snapshot, kiểm bất biến và diff.
  */
 
-import { buildTree, checkInvariantsIncremental, diffSnapshots, flatten, validateTree } from '@cadgit/core';
+import { buildTree, checkInvariantsIncremental, diffSnapshots, flatten, validateTree, type ObjectKind } from '@cadgit/core';
 import type { Pool, PoolClient } from 'pg';
 
 import { writeLayerFlags } from '../layers/owners.js';
 
+import { objectKinds } from './objectStore.js';
 import { badObject, toApiError, type WireObject } from './validate.js';
 
 /** Một commit đã đọc. */
@@ -57,12 +58,12 @@ export async function computeGeneration(
  * Nạp mọi object cây (root, layer tree, bucket, và blob nếu `includeBlobs`)
  * vào bộ nhớ để dùng hàm nạp **đồng bộ** của `core-ts`.
  *
- * P4-04b: nạp theo từng tầng bằng một truy vấn `= ANY(...)` mỗi tầng. Bản cũ
+ * nạp theo từng tầng bằng một truy vấn `= ANY(...)` mỗi tầng. Bản cũ
  * nạp từng hash một — push lần đầu 24.000 object thành ~24.000 round-trip chỉ
  * để kiểm bất biến.
  */
 export async function loadTreeClosure(
-  client: PoolClient,
+  client: Pool | PoolClient,
   repoId: number,
   roots: readonly string[],
   includeBlobs: boolean,
@@ -109,29 +110,26 @@ export async function loadTreeClosure(
     }
   }
 
-  const blobs: string[] = [];
   await loadLevel(buckets);
-  for (const bucketHash of buckets) {
-    const bucketBody = store.get(bucketHash)?.body;
-    if (bucketBody === undefined) continue;
-    const bucketValue = JSON.parse(bucketBody) as { objects?: Array<[string, string]> };
-    for (const entry of bucketValue.objects ?? []) {
-      const blobHash = entry[1];
-      if (blobHash !== undefined) blobs.push(blobHash);
-    }
-  }
-
-  if (includeBlobs) await loadLevel(blobs);
+  if (includeBlobs) await loadLevel(blobHashesOf(buckets, store));
   return store;
 }
 
-/** Như `loadTreeClosure` nhưng luôn nạp cả blob (dùng khi kiểm bất biến). */
-export async function loadTreeObjects(
-  client: PoolClient,
-  repoId: number,
-  roots: readonly string[],
-): Promise<Map<string, { kind: 'blob' | 'tree' | 'commit'; body: string }>> {
-  return loadTreeClosure(client, repoId, roots, true);
+/** Mã băm blob mà các bucket đã nạp tham chiếu tới. */
+function blobHashesOf(
+  hashes: Iterable<string>,
+  store: ReadonlyMap<string, { kind: string; body: string }>,
+): string[] {
+  const blobs: string[] = [];
+  for (const hash of hashes) {
+    const object = store.get(hash);
+    if (object === undefined || object.kind !== 'tree') continue;
+    const value = JSON.parse(object.body) as { objects?: Array<[string, string]> };
+    for (const entry of value.objects ?? []) {
+      if (entry[1] !== undefined) blobs.push(entry[1]);
+    }
+  }
+  return blobs;
 }
 
 /**
@@ -139,6 +137,9 @@ export async function loadTreeObjects(
  *
  * Commit gốc: quét toàn bộ. Commit có cha: kiểm tăng dần so với cây của cha thứ
  * nhất (`spec/protocol.md` §3 bước 6c).
+ *
+ * Không nạp thân blob: kiểm tăng dần không đụng tới blob, còn quét toàn
+ * bộ chỉ cần biết blob tồn tại và đúng loại (bất biến 5).
  */
 export async function assertTreeInvariants(
   client: PoolClient,
@@ -147,8 +148,17 @@ export async function assertTreeInvariants(
   root: string,
 ): Promise<void> {
   const roots = parentRoot === null ? [root] : [parentRoot, root];
-  const store = await loadTreeObjects(client, repoId, roots);
-  const load: Loader = (hash) => store.get(hash);
+  const store = await loadTreeClosure(client, repoId, roots, false);
+  const blobKinds =
+    parentRoot === null
+      ? await objectKinds(client, repoId, blobHashesOf(store.keys(), store))
+      : new Map<string, ObjectKind>();
+  const load: Loader = (hash) => {
+    const tree = store.get(hash);
+    if (tree !== undefined) return tree;
+    const kind = blobKinds.get(hash);
+    return kind === undefined ? undefined : { kind, body: '' };
+  };
 
   try {
     if (parentRoot === null) {
@@ -161,7 +171,7 @@ export async function assertTreeInvariants(
   }
 }
 
-/** Kiểu entity của nhiều blob trong một truy vấn (P4-04b). */
+/** Kiểu entity của nhiều blob trong một truy vấn. */
 async function entityTypes(
   client: PoolClient,
   repoId: number,
@@ -198,7 +208,7 @@ export async function writeChanges(
 ): Promise<void> {
   const diff = diffSnapshots(from, to);
 
-  // P4-04b: doc kieu entity cua moi blob trong MOT truy van roi ghi
+  // doc kieu entity cua moi blob trong MOT truy van roi ghi
   // commit_changes theo lo. Ban cu la 2 query/change (24.000 change ~ 48.000
   // round-trip).
   const blobHashes: string[] = [];
@@ -265,7 +275,7 @@ export async function writeChanges(
     );
   }
 
-  // P7-05: co "sua layer cua doi khac" (chi canh bao, khong chan).
+  // co "sua layer cua doi khac" (chi canh bao, khong chan).
   await writeLayerFlags(client, repoId, commitHash, authorId, diff);
 }
 

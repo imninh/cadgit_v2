@@ -1,5 +1,5 @@
 /**
- * Tính `mergeable` và thực hiện merge pull request trên server (P7-01).
+ * Tính `mergeable` và thực hiện merge pull request trên server.
  *
  * Mọi phép gộp đi qua `core-ts` (`mergeBase`, `mergeSnapshots`, `buildTree`),
  * mọi lần đẩy ref đi qua `updateRef` (CAS) trong cùng transaction với việc ghi
@@ -18,7 +18,7 @@ import {
   type Conflict,
   type Snapshot,
 } from '@cadgit/core';
-import type { PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 import { ApiError } from '../http/errors.js';
 import { assertTreeInvariants, computeGeneration, loadTreeClosure, snapshotOf, writeChanges } from '../git/commitIngest.js';
@@ -32,6 +32,28 @@ export interface BranchHead {
   readonly commit: string;
   readonly tree: string;
   readonly refName: string;
+}
+
+/** Đầu của nhiều nhánh trong một truy vấn, theo tên thuần; nhánh đã xóa thì không có trong kết quả. */
+export async function branchHeads(
+  pool: Pool,
+  repoId: number,
+  names: readonly string[],
+): Promise<Map<string, BranchHead>> {
+  const prefix = 'refs/heads/';
+  const result = await pool.query<{ name: string; commit_hash: string; tree: string }>(
+    `SELECT r.name, r.commit_hash, c.tree
+       FROM refs r
+       JOIN commits c ON c.repo_id = r.repo_id AND c.hash = r.commit_hash
+      WHERE r.repo_id = $1 AND r.name = ANY($2::text[])`,
+    [repoId, [...new Set(names)].map((name) => prefix + name)],
+  );
+  return new Map(
+    result.rows.map((row) => [
+      row.name.slice(prefix.length),
+      { commit: row.commit_hash, tree: row.tree, refName: row.name },
+    ]),
+  );
 }
 
 /** Giải một nhánh (không nhận hash) trong repo. */
@@ -235,7 +257,7 @@ export async function executeMerge(
   input: ExecuteMergeInput,
 ): Promise<{ mergeCommit: string; fastForward: boolean }> {
   const ref = `refs/heads/${input.base}`;
-  // viaPullMerge: đường merge PR được phép đi qua quy tắc bảo vệ nhánh (P7-03).
+  // viaPullMerge: đường merge PR được phép đi qua quy tắc bảo vệ nhánh.
   const cas = {
     ref,
     old: input.baseHead.commit,

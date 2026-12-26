@@ -285,7 +285,7 @@ public class CoreScenarios
     [Fact]
     public async Task S21_PushNhanhMoi_KhongCoObjectMoi_CliExit0()
     {
-        // P4-04b: nhánh mới trỏ vào commit đã có trên server. Trước khi sửa,
+        // nhánh mới trỏ vào commit đã có trên server. Trước khi sửa,
         // CLI sập KeyNotFoundException ở bước tính timings SAU khi ref đã đổi.
         using var a = await _fx.CreateVirtualUserAsync("s21a", "s21");
         await a.CreateRepoAsync("s21");
@@ -360,7 +360,7 @@ public class CoreScenarios
         await a.PushAsync();
     }
 
-    /// <summary>P7-01 S22: PR khong xung dot thi merge duoc tren server.</summary>
+    /// <summary>PR khong xung dot thi merge duoc tren server.</summary>
     [Fact]
     public async Task S22_PullRequestKhongXungDot_MergeDuoc()
     {
@@ -403,7 +403,7 @@ public class CoreScenarios
         Assert.NotEqual(baseHead, main["commit"]!.ToString());
     }
 
-    /// <summary>P7-01 S23: PR xung dot bi tu choi voi 409 merge_conflict.</summary>
+    /// <summary>PR xung dot bi tu choi voi 409 merge_conflict.</summary>
     [Fact]
     public async Task S23_PullRequestXungDot_BiTuChoi()
     {

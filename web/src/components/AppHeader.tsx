@@ -1,4 +1,4 @@
-import {MoonIcon, PlusIcon, SearchIcon, SignOutIcon, SunIcon, TriangleDownIcon} from '@primer/octicons-react';
+import {GlobeIcon, MoonIcon, PlusIcon, SearchIcon, SignOutIcon, SunIcon, TriangleDownIcon} from '@primer/octicons-react';
 import {
   ActionList,
   ActionMenu,
@@ -17,6 +17,7 @@ import {useQuery} from '@tanstack/react-query';
 import {api, type Repo} from '../api/client';
 import {useAuth} from '../auth/AuthContext';
 import {useResendEmail} from '../api/queries';
+import {LOCALES, LOCALE_NAMES, useLocale, useT} from '../i18n';
 import {modeLabel, nextMode, useColorMode} from '../theme/ColorMode';
 import {Avatar} from './Avatar';
 import {NotificationBell} from './NotificationBell';
@@ -37,17 +38,55 @@ export function CadgitLogo() {
 /** Nút đổi chế độ sáng/tối (theo hệ thống / sáng / tối, lưu localStorage). */
 function ColorModeButton() {
   const {mode, setMode} = useColorMode();
+  const t = useT();
   const upcoming = nextMode(mode);
   return (
     <IconButton
       icon={mode === 'night' ? SunIcon : MoonIcon}
-      aria-label={`Chế độ màu: ${modeLabel(mode)}. Bấm để chuyển sang ${modeLabel(upcoming)}.`}
+      aria-label={t('header.colorMode.label', {current: modeLabel(mode), next: modeLabel(upcoming)})}
       variant="invisible"
       sx={{color: 'header.text'}}
       onClick={() => {
         setMode(upcoming);
       }}
     />
+  );
+}
+
+/**
+ * Nút đổi ngôn ngữ: menu chọn Tiếng Việt / English, lưu localStorage.
+ * Tên ngôn ngữ viết bằng chính ngôn ngữ đó, giống nhau ở cả hai bản.
+ */
+function LanguageButton() {
+  const {locale, setLocale} = useLocale();
+  const t = useT();
+  return (
+    <ActionMenu>
+      <ActionMenu.Anchor>
+        <IconButton
+          icon={GlobeIcon}
+          aria-label={t('header.language.label', {current: LOCALE_NAMES[locale]})}
+          variant="invisible"
+          sx={{color: 'header.text'}}
+        />
+      </ActionMenu.Anchor>
+      <ActionMenu.Overlay width="auto">
+        <ActionList selectionVariant="single" aria-label={t('header.language.menuTitle')}>
+          {LOCALES.map(option => (
+            <ActionList.Item
+              key={option}
+              lang={option}
+              selected={option === locale}
+              onSelect={() => {
+                setLocale(option);
+              }}
+            >
+              {LOCALE_NAMES[option]}
+            </ActionList.Item>
+          ))}
+        </ActionList>
+      </ActionMenu.Overlay>
+    </ActionMenu>
   );
 }
 
@@ -112,6 +151,7 @@ function HeaderContext() {
  * Enter hoặc bấm thì tới repo. Phím `/` để focus. Không giả làm tìm kiếm toàn văn.
  */
 export function RepoSearchBox({autoId}: {autoId: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
@@ -158,8 +198,8 @@ export function RepoSearchBox({autoId}: {autoId: string }) {
       <TextInput
         ref={inputRef}
         id={autoId}
-        aria-label="Đi tới kho bản vẽ"
-        placeholder="Đi tới kho bản vẽ…"
+        aria-label={t('header.search.label')}
+        placeholder={t('header.search.placeholder')}
         leadingVisual={SearchIcon}
         value={query}
         onChange={e => {
@@ -194,14 +234,14 @@ export function RepoSearchBox({autoId}: {autoId: string }) {
           }}
         >
           {resultsQuery.isLoading ? (
-            <Text sx={{fontSize: 1, color: 'fg.muted', display: 'block', p: 2}}>Đang tìm…</Text>
+            <Text sx={{fontSize: 1, color: 'fg.muted', display: 'block', p: 2}}>{t('header.search.loading')}</Text>
           ) : resultsQuery.isError ? (
             <Text sx={{fontSize: 1, color: 'fg.muted', display: 'block', p: 2}}>
-              Không tìm được lúc này.
+              {t('header.search.failed')}
             </Text>
           ) : results.length === 0 ? (
             <Text sx={{fontSize: 1, color: 'fg.muted', display: 'block', p: 2}}>
-              Không tìm thấy kho bản vẽ nào khớp “{needle}”.
+              {t('header.search.none', {query: needle})}
             </Text>
           ) : (
             <Box as="ul" sx={{listStyle: 'none', m: 0, p: 0, maxHeight: '320px', overflowY: 'auto'}}>
@@ -250,6 +290,7 @@ export function RepoSearchBox({autoId}: {autoId: string }) {
 
 function UserMenu() {
   const {me, logout} = useAuth();
+  const t = useT();
   const navigate = useNavigate();
   if (me === null) return null;
   return (
@@ -258,7 +299,7 @@ function UserMenu() {
         <Box
           as="button"
           type="button"
-          aria-label={`Menu của ${me.login}`}
+          aria-label={t('header.userMenu', {login: me.login})}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -286,9 +327,9 @@ function UserMenu() {
             <Text sx={{fontWeight: 'bold'}}>{me.login}</Text>
           </ActionList.Item>
           <ActionList.Divider />
-          <ActionList.LinkItem href="/settings/tokens">Tokens</ActionList.LinkItem>
+          <ActionList.LinkItem href="/settings/tokens">{t('header.tokens')}</ActionList.LinkItem>
           {me.isSiteAdmin === true ? (
-            <ActionList.LinkItem href="/admin/users">Site admin</ActionList.LinkItem>
+            <ActionList.LinkItem href="/admin/users">{t('header.siteAdmin')}</ActionList.LinkItem>
           ) : null}
           <ActionList.Item
             onSelect={() => {
@@ -300,7 +341,7 @@ function UserMenu() {
             <ActionList.LeadingVisual>
               <SignOutIcon />
             </ActionList.LeadingVisual>
-            Đăng xuất
+            {t('header.signOut')}
           </ActionList.Item>
         </ActionList>
       </ActionMenu.Overlay>
@@ -310,12 +351,13 @@ function UserMenu() {
 
 /** Ô tìm repo ở khổ hẹp: nút icon mở hàng nhập liệu riêng. */
 function NarrowSearch() {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   return (
     <>
       <IconButton
         icon={SearchIcon}
-        aria-label="Tìm kho bản vẽ"
+        aria-label={t('header.search.open')}
         aria-expanded={expanded}
         variant="invisible"
         sx={{color: 'header.text'}}
@@ -324,7 +366,7 @@ function NarrowSearch() {
         }}
       />
       {expanded ? (
-        <Header.Item full sx={{flexBasis: '100%', mr: 0}} aria-label="Tìm kho bản vẽ">
+        <Header.Item full sx={{flexBasis: '100%', mr: 0}} aria-label={t('header.search.open')}>
           <RepoSearchBox autoId="repo-search-narrow" />
         </Header.Item>
       ) : null}
@@ -333,19 +375,20 @@ function NarrowSearch() {
 }
 
 /**
- * Đầu trang chung (DESIGN_SYSTEM.md §2.1, kiểu GitHub): logo riêng, ngữ cảnh,
+ * Đầu trang chung: logo riêng, ngữ cảnh,
  * ô "Đi tới repo…", menu "+", nút sáng/tối, menu người dùng; chưa đăng nhập
  * thì có "Đăng nhập" và "Đăng ký".
  */
 export function AppHeader() {
   const {me} = useAuth();
+  const t = useT();
   return (
     <Header sx={{py: 2, flexWrap: 'wrap', rowGap: 2}}>
       <Header.Item>
         <Header.Link
           as={RouterLink}
           to="/"
-          aria-label="cadgit (trang chủ)"
+          aria-label={t('header.home')}
           sx={{color: 'header.logo', '&:hover': {textDecoration: 'none'}}}
         >
           <CadgitLogo />
@@ -365,12 +408,12 @@ export function AppHeader() {
           </Header.Item>
           <Header.Item sx={{mr: 0}}>
             <Button as={RouterLink} to="/login" variant="invisible" sx={{color: 'header.text'}}>
-              Đăng nhập
+              {t('header.signIn')}
             </Button>
           </Header.Item>
           <Header.Item sx={{mr: 0}}>
             <Button as={RouterLink} to="/signup" variant="primary" size="small">
-              Đăng ký
+              {t('header.signUp')}
             </Button>
           </Header.Item>
         </>
@@ -388,15 +431,15 @@ export function AppHeader() {
               <ActionMenu.Anchor>
                 <IconButton
                   icon={PlusIcon}
-                  aria-label="Tạo mới"
+                  aria-label={t('header.create')}
                   variant="invisible"
                   sx={{color: 'header.text'}}
                 />
               </ActionMenu.Anchor>
               <ActionMenu.Overlay>
                 <ActionList>
-                  <ActionList.LinkItem href="/new">Kho bản vẽ mới</ActionList.LinkItem>
-                  <ActionList.LinkItem href="/orgs/new">Tổ chức mới</ActionList.LinkItem>
+                  <ActionList.LinkItem href="/new">{t('header.newRepo')}</ActionList.LinkItem>
+                  <ActionList.LinkItem href="/orgs/new">{t('header.newOrg')}</ActionList.LinkItem>
                 </ActionList>
               </ActionMenu.Overlay>
             </ActionMenu>
@@ -407,13 +450,18 @@ export function AppHeader() {
         </>
       )}
       <Header.Item sx={{mr: 0}}>
+        <LanguageButton />
+      </Header.Item>
+      <Header.Item sx={{mr: 0}}>
         <ColorModeButton />
       </Header.Item>
     </Header>
   );
 }
 
+/** Khung mọi trang; riêng trang chủ dùng hết bề ngang và tự đặt lề. */
 export function PageShell({children}: {children: React.ReactNode}) {
+  const isHome = useLocation().pathname === '/';
   return (
     <Box
       sx={{minHeight: '100vh', display: 'flex', flexDirection: 'column', bg: 'canvas.default', color: 'fg.default'}}
@@ -422,7 +470,11 @@ export function PageShell({children}: {children: React.ReactNode}) {
       <UnverifiedBanner />
       <Box
         as="main"
-        sx={{flexGrow: 1, width: '100%', maxWidth: '1280px', mx: 'auto', px: [3, 4, 5], py: 4}}
+        sx={
+          isHome
+            ? {flexGrow: 1, width: '100%', display: 'flex', flexDirection: 'column'}
+            : {flexGrow: 1, width: '100%', maxWidth: '1280px', mx: 'auto', px: [3, 4, 5], py: 4}
+        }
       >
         {children}
       </Box>
@@ -431,8 +483,9 @@ export function PageShell({children}: {children: React.ReactNode}) {
   );
 }
 
-/** Chân trang: liên kết văn bản pháp lý (P8-04). */
+/** Chân trang: liên kết văn bản pháp lý. */
 function AppFooter() {
+  const t = useT();
   return (
     <Box
       as="footer"
@@ -453,10 +506,10 @@ function AppFooter() {
       >
         <Text>© cadgit</Text>
         <PrimerLink as={RouterLink} to="/terms" sx={{color: 'fg.muted'}}>
-          Điều khoản dịch vụ
+          {t('header.footer.terms')}
         </PrimerLink>
         <PrimerLink as={RouterLink} to="/privacy" sx={{color: 'fg.muted'}}>
-          Chính sách quyền riêng tư
+          {t('header.footer.privacy')}
         </PrimerLink>
       </Box>
     </Box>
@@ -469,6 +522,7 @@ function AppFooter() {
  */
 function UnverifiedBanner() {
   const {me} = useAuth();
+  const t = useT();
   const resendMutation = useResendEmail();
   const [sent, setSent] = useState(false);
   if (me === null || me.emailVerified === true) return null;
@@ -489,11 +543,11 @@ function UnverifiedBanner() {
           flexWrap: 'wrap',
         }}
       >
-        <Text sx={{fontWeight: '600'}}>Email chưa xác thực:</Text>
-        <Text>Bạn chưa tạo kho bản vẽ/tổ chức và chưa đẩy commit được.</Text>
+        <Text sx={{fontWeight: '600'}}>{t('header.unverified.title')}</Text>
+        <Text>{t('header.unverified.body')}</Text>
         <Box sx={{flexGrow: 1}} />
         {sent ? (
-          <Text>Đã gửi mail — hãy kiểm tra hộp thư.</Text>
+          <Text>{t('header.unverified.sent')}</Text>
         ) : (
           <Button
             size="small"
@@ -502,7 +556,7 @@ function UnverifiedBanner() {
               resendMutation.mutate(undefined, {onSuccess: () => setSent(true)});
             }}
           >
-            {resendMutation.isPending ? 'Đang gửi…' : 'Gửi lại mail'}
+            {resendMutation.isPending ? t('header.unverified.sending') : t('header.unverified.resend')}
           </Button>
         )}
       </Box>

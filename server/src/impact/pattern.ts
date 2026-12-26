@@ -1,5 +1,5 @@
 /**
- * Mẫu layer của quy tắc ảnh hưởng (P7-07).
+ * Mẫu layer của quy tắc ảnh hưởng.
  *
  * Chỉ có một ký tự đại diện: `*` (khớp mọi chuỗi, kể cả rỗng). Không phân biệt
  * hoa thường (khóa layer của cadgit là chữ hoa). Mọi ký tự khác khớp nguyên văn,

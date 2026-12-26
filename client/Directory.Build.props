@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Phien ban mot nguon cho moi du an .NET (P9-04). SDK tu them +commit vao
+    Phien ban mot nguon cho moi du an .NET. SDK tu them +commit vao
     AssemblyInformationalVersion tu SourceRevisionId; lenh version doc
     attribute nay. Publish truyen /p:SourceRevisionId=<commit>.
     Build tay khong truyen thi hien +dev.

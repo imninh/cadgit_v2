@@ -71,18 +71,31 @@ namespace CadGit.AutoCAD.Commands
                     ui.Log.Dispose();
                     ui.Log = null;
                 }
-                ui.Log = new LogPalette();
-                ui.Log.EntrySelected += (s, entry) => ShowChanges(repo, entry);
-                ui.Log.DiffWorkingClicked += (s, e) => DiffCommand.DiffWorkingWith(repo, CurrentHash(repo));
-                ui.Log.DiffOtherClicked += (s, e) => DiffCommand.DiffTwoCommits(repo);
-                ui.Log.RevertClicked += (s, ids) => RevertCommand.RevertIds(doc, repo, ids);
-                ui.Log.Closed += (s, e) =>
+                var palette = new LogPalette();
+                ui.Log = palette;
+                // Mở lại kho ở từng nút: HEAD và cấu hình có thể đã đổi từ lúc palette mở.
+                palette.EntrySelected += (s, entry) => PaletteAction.Run(doc, "CG_LOG chọn commit",
+                    () => ShowChanges(palette, LocalRepo.Open(repoDir), entry));
+                palette.DiffWorkingClicked += (s, e) => PaletteAction.Run(doc, "CG_LOG Diff với bản làm việc", () =>
                 {
-                    var state = DocUiRegistry.Get(doc);
-                    if (state.Log != null) state.Log.Dispose();
-                    state.Log = null;
+                    var now = LocalRepo.Open(repoDir);
+                    DiffCommand.DiffWorkingWith(doc, now, palette.Selected?.Hash ?? now.Refs.ReadHead().Hash);
+                });
+                palette.DiffOtherClicked += (s, e) => PaletteAction.Run(doc, "CG_LOG So với commit khác",
+                    () => DiffCommand.DiffTwoCommits(doc, LocalRepo.Open(repoDir)));
+                palette.RevertClicked += (s, ids) => PaletteAction.Run(doc, "CG_LOG Revert mục đã chọn",
+                    () => RevertObjects(doc, LocalRepo.Open(repoDir), ids));
+                palette.Closed += (s, e) =>
+                {
+                    if (ui.Log == palette)
+                    {
+                        ui.Log = null;
+                        DocUiRegistry.ClearWhenShown(doc, ui.LogOverlay);
+                    }
+                    // Sự kiện chạy từ chính palette: giải phóng sau.
+                    UiThread.Post(palette.Dispose);
                 };
-                ui.Log.Show(entries);
+                palette.Show(entries);
             }
             catch (System.Exception ex)
             {
@@ -91,9 +104,30 @@ namespace CadGit.AutoCAD.Commands
             }
         }
 
-        private static string? CurrentHash(LocalRepo repo) => repo.Refs.ReadHead().Hash;
+        private const string OidPrefix = "oid:";
 
-        private static void ShowChanges(LocalRepo repo, LogEntry entry)
+        /// <summary>
+        /// "Revert mục đã chọn": danh sách của commit chỉ biết `oid`; tìm mục status ứng với nó
+        /// rồi bỏ thay đổi chưa commit của object đó.
+        /// </summary>
+        private static void RevertObjects(Document doc, LocalRepo repo, IReadOnlyList<string> rowIds)
+        {
+            var ed = doc.Editor;
+            if (rowIds.Count == 0)
+            {
+                ed.WriteMessage("\nKhông có mục nào được chọn.\n");
+                return;
+            }
+            var status = StatusService.Compute(repo, new AcadWorkingTree(doc.Database));
+            var picked = ObjectSelection.FromOids(status, rowIds.Select(id => id.Substring(OidPrefix.Length)));
+            if (picked.Unchanged > 0)
+                ed.WriteMessage("\n" + picked.Unchanged + " object đã chọn không có thay đổi chưa commit, không có gì để bỏ.\n");
+            if (picked.Blocked > 0)
+                ed.WriteMessage("\n" + picked.Blocked + " object đã chọn đang xung đột hoặc thuộc kiểu chưa hỗ trợ, bỏ qua.\n");
+            if (picked.Ids.Count > 0) RevertCommand.RevertIds(doc, repo, picked.Ids);
+        }
+
+        private static void ShowChanges(LogPalette palette, LocalRepo repo, LogEntry entry)
         {
             var body = repo.ReadCommit(entry.Hash);
             Snapshot from = body.Parents.Count == 0
@@ -114,14 +148,13 @@ namespace CadGit.AutoCAD.Commands
                     : change.Kind == ChangeKind.Delete ? StatusKind.Deleted
                     : change.Kind == ChangeKind.Move ? StatusKind.Moved : StatusKind.Modified;
                 rows.Add(new CommitRow(
-                    "oid:" + change.Oid, kind,
+                    OidPrefix + change.Oid, kind,
                     Mapping.StatusPresentation.KindText(kind), name,
                     Mapping.StatusPresentation.OidShort(change.Oid),
                     Mapping.StatusPresentation.Describe(kind, null, change.NewLayer, change.OldLayer),
                     null, false, false));
             }
-            var active = AcApp.DocumentManager.MdiActiveDocument;
-            if (active != null) DocUiRegistry.Get(active).Log?.ShowChanges(rows);
+            palette.ShowChanges(rows);
         }
 
         private static Snapshot EmptySnapshot() =>

@@ -1,5 +1,5 @@
 /**
- * Hình học hiển thị được của một ref — `GET …/features` (P3-09).
+ * Hình học hiển thị được của một ref — `GET …/features`.
  *
  * Hình lấy từ bảng `blob_geom` (**không** đọc từng blob để dựng hình).
  * Toạ độ trả về là **đơn vị bản vẽ** (không phải độ) — PostGIS trả đúng vì
@@ -8,7 +8,11 @@
 
 import type { Pool } from 'pg';
 
+import { blobTextDisplay } from '@cadgit/core';
+
 import { ApiError } from '../http/errors.js';
+
+import { bodyTypeSql } from './blobTail.js';
 
 import {
   bboxEnvelopeSql,
@@ -19,7 +23,12 @@ import {
   type Georef,
 } from './georef.js';
 import { resolveRef } from './resolveRef.js';
+import { queryWithoutParallel } from './serialQuery.js';
 import { snapshotOf, type RepoSnapshot } from './snapshotCache.js';
+import { isTextBodySql } from './textDisplay.js';
+
+/** Trên số object này `/features` không dựng hình; bản vẽ lớn hơn dùng ô. */
+export const MAX_FEATURES = 50_000;
 
 /** Một Feature GeoJSON. */
 export interface FeatureOut {
@@ -32,6 +41,9 @@ export interface FeatureOut {
     readonly blob: string;
     readonly closed?: boolean;
     readonly text?: string;
+    readonly height?: number;
+    readonly rotation?: number;
+    readonly anchor?: string;
   };
 }
 
@@ -78,6 +90,24 @@ export function parseBBox(value: string | undefined): number[] | undefined {
   return [minX, minY, maxX, maxY];
 }
 
+/** Đường khép kín: vùng, hoặc đường có điểm cuối trùng điểm đầu. Điểm thì không. */
+function isClosed(geometry: { readonly type: string; readonly coordinates: unknown }): boolean {
+  if (geometry.type === 'Polygon') return true;
+  if (geometry.type !== 'LineString') return false;
+  const line = geometry.coordinates as number[][];
+  const first = line[0];
+  const last = line[line.length - 1];
+  return first !== undefined && last !== undefined && first[0] === last[0] && first[1] === last[1];
+}
+
+function assertFeatureCount(objectCount: number): void {
+  if (objectCount <= MAX_FEATURES) return;
+  throw new ApiError(409, 'too_many_objects', 'Quá nhiều object cho một lần tải, hãy lọc theo label hoặc khung nhìn.', {
+    objectCount,
+    max: MAX_FEATURES,
+  });
+}
+
 /** Lấy hình học hiển thị được của một ref. */
 export async function features(
   pool: Pool,
@@ -110,19 +140,39 @@ export async function features(
   // Hinh + kieu entity, loc theo `bbox` (SRID 0 hoặc envelope 4326 đã đổi ngược).
   const bbox = options.bbox;
   if (crs === 'EPSG:4326') validateWgs84BBox(bbox);
+  const bboxExpression = bboxEnvelopeSql(georef, crs);
+  const bboxValues = [bbox !== undefined, bbox?.[0] ?? 0, bbox?.[1] ?? 0, bbox?.[2] ?? 0, bbox?.[3] ?? 0];
+  // Đếm trước khi dựng hình. Chỉ hỏi DB khi `bbox` có thể kéo số object xuống dưới trần.
+  if (bbox !== undefined && blobByOid.size > MAX_FEATURES) {
+    const counted = await queryWithoutParallel<{ total: number }>(
+      pool,
+      `SELECT count(*)::int AS total
+         FROM unnest($2::text[]) AS item(hash)
+         JOIN blob_geom g ON g.repo_id = $1 AND g.hash = item.hash
+        WHERE $3::boolean AND g.bbox && ${bboxExpression}`,
+      [repoId, [...blobByOid.values()], ...bboxValues],
+    );
+    assertFeatureCount(counted.rows[0]?.total ?? 0);
+  } else {
+    assertFeatureCount(blobByOid.size);
+  }
   // Không cache GeoJSON: snapshot cache chỉ theo root và không chứa hình.
   // Nếu thêm cache, khóa phải gồm crs + georefCacheKey(georef) để đổi
-  // georeference là đổi khóa (P3-14, D45).
+  // georeference là đổi khóa.
   const geojsonExpression = geometryGeoJsonSql('g.geom', georef, crs);
-  const bboxExpression = bboxEnvelopeSql(georef, crs);
-  const result = await pool.query<{
+  // Không song song: hash join song song trên vài chục nghìn blob làm Postgres
+  // hết /dev/shm và trả 500 (`test/featuresShm.test.ts`).
+  const result = await queryWithoutParallel<{
     hash: string;
     geojson: string | null;
     entity_type: string | null;
+    text_body: string | null;
   }>(
+    pool,
     `SELECT g.hash,
             ${geojsonExpression} AS geojson,
-            o.body::jsonb ->> 'type' AS entity_type
+            ${bodyTypeSql('o.body')} AS entity_type,
+            CASE WHEN ${isTextBodySql('o.body')} THEN o.body END AS text_body
        FROM blob_geom g
        JOIN objects o ON o.repo_id = g.repo_id AND o.hash = g.hash
       WHERE g.repo_id = $1
@@ -131,18 +181,20 @@ export async function features(
     [
       repoId,
       blobHashes,
-      bbox !== undefined,
-      bbox?.[0] ?? 0,
-      bbox?.[1] ?? 0,
-      bbox?.[2] ?? 0,
-      bbox?.[3] ?? 0,
+      ...bboxValues,
     ],
   );
 
-  const geometryByBlob = new Map<string, { geojson: string | null; entityType: string | null }>();
-  for (const row of result.rows) {
-    geometryByBlob.set(row.hash, { geojson: row.geojson, entityType: row.entity_type });
-  }
+  const geometryByBlob = new Map(
+    result.rows.map((row) => [
+      row.hash,
+      {
+        geojson: row.geojson,
+        entityType: row.entity_type,
+        text: row.text_body === null ? null : blobTextDisplay(row.text_body),
+      },
+    ]),
+  );
 
   const out: FeatureOut[] = [];
   for (const [oid, blob] of blobByOid) {
@@ -151,27 +203,19 @@ export async function features(
     if (found === undefined || found.geojson === null) continue;
     const object = snapshot.objects[oid];
     if (object === undefined) continue;
-    const geometry = JSON.parse(found.geojson) as unknown;
-    const properties: {
-      oid: string;
-      layer: string;
-      type: string;
-      blob: string;
-      closed?: boolean;
-      text?: string;
-    } = {
-      oid,
-      layer: object.layer,
-      type: found.entityType ?? 'Unknown',
-      blob,
-    };
-    const closed = (geometry as { coordinates?: unknown }).coordinates;
-    if (Array.isArray(closed) && closed.length > 0) {
-      const first = closed[0] as number[];
-      const last = closed[closed.length - 1] as number[];
-      if (first[0] === last[0] && first[1] === last[1]) properties.closed = true;
-    }
-    out.push({ type: 'Feature', geometry, properties });
+    const geometry = JSON.parse(found.geojson) as { type: string; coordinates: unknown };
+    out.push({
+      type: 'Feature',
+      geometry,
+      properties: {
+        oid,
+        layer: object.layer,
+        type: found.entityType ?? 'Unknown',
+        blob,
+        ...(isClosed(geometry) ? { closed: true } : {}),
+        ...found.text,
+      },
+    });
   }
 
   return { type: 'FeatureCollection', features: out };

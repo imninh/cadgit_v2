@@ -17,7 +17,25 @@ interface Bucket {
   failures: number[];
 }
 
+/** Khoảng cách tối thiểu giữa hai lần quét bỏ khóa hết hạn. */
+const SWEEP_INTERVAL_MS = 60 * 1000;
+
 const buckets = new Map<string, Bucket>();
+let lastFailureSweep = 0;
+
+/** Bỏ khóa không còn lần sai nào trong cửa sổ, để bộ đếm không lớn mãi theo số tên đã thử. */
+function sweepFailures(now: number): void {
+  if (now - lastFailureSweep < SWEEP_INTERVAL_MS) return;
+  lastFailureSweep = now;
+  for (const [key, bucket] of buckets) {
+    if (bucket.failures.every((time) => now - time >= WINDOW_MS)) buckets.delete(key);
+  }
+}
+
+/** Số khóa đang giữ trong hai bộ đếm (dùng trong test). */
+export function rateLimitSizes(): { readonly failures: number; readonly generic: number } {
+  return { failures: buckets.size, generic: genericBuckets.size };
+}
 
 function keyFor(login: string, ip: string): string {
   return `${login.toLowerCase()}|${ip}`;
@@ -26,6 +44,7 @@ function keyFor(login: string, ip: string): string {
 /** Xoá bộ đếm (dùng trong test). */
 export function resetRateLimit(): void {
   buckets.clear();
+  lastFailureSweep = 0;
 }
 
 /**
@@ -34,15 +53,29 @@ export function resetRateLimit(): void {
  * @throws ApiError 429 khi đã vượt giới hạn.
  */
 export function recordFailure(login: string, ip: string, now: number = Date.now()): void {
+  sweepFailures(now);
   const key = keyFor(login, ip);
   const bucket = buckets.get(key) ?? { failures: [] };
   bucket.failures = bucket.failures.filter((time) => now - time < WINDOW_MS);
   bucket.failures.push(now);
   buckets.set(key, bucket);
 
-  if (bucket.failures.length > MAX_FAILURES) {
-    throw new ApiError(429, 'rate_limited', 'Quá nhiều lần đăng nhập sai. Hãy thử lại sau.');
-  }
+  assertLoginAllowed(login, ip, now);
+}
+
+/**
+ * Chặn cặp (tên, IP) đã vượt giới hạn, gọi ngay trước khi so mật khẩu để mật khẩu
+ * đúng cũng không vào được. Lần bị chặn ở đây không bị đếm thêm, nên khóa tự hết hạn.
+ *
+ * @throws ApiError 429 kèm `Retry-After`.
+ */
+export function assertLoginAllowed(login: string, ip: string, now: number = Date.now()): void {
+  const recent = (buckets.get(keyFor(login, ip))?.failures ?? []).filter((time) => now - time < WINDOW_MS);
+  if (recent.length <= MAX_FAILURES) return;
+  const waitSeconds = Math.max(1, Math.ceil((Math.min(...recent) + WINDOW_MS - now) / 1000));
+  throw new ApiError(429, 'rate_limited', 'Quá nhiều lần đăng nhập sai. Hãy thử lại sau.', undefined, {
+    'Retry-After': String(waitSeconds),
+  });
 }
 
 /** Số lần sai hiện tại của một cặp (tên, IP). */
@@ -58,24 +91,34 @@ export function clearFailures(login: string, ip: string): void {
 }
 
 /** Bộ đếm chung cho giới hạn tần suất (đăng ký, gửi mail, quên mật khẩu). */
-const genericBuckets = new Map<string, number[]>();
+const genericBuckets = new Map<string, { times: number[]; expiresAt: number }>();
+let lastGenericSweep = 0;
+
+function sweepGeneric(now: number): void {
+  if (now - lastGenericSweep < SWEEP_INTERVAL_MS) return;
+  lastGenericSweep = now;
+  for (const [key, bucket] of genericBuckets) {
+    if (bucket.expiresAt <= now) genericBuckets.delete(key);
+  }
+}
 
 /** Số giây còn phải chờ trước khi được thử lại (0 là được phép ngay). */
 export function checkRateLimit(key: string, limit: number, windowMs: number, now: number = Date.now()): number {
-  const bucket = genericBuckets.get(key) ?? [];
-  const recent = bucket.filter((time) => now - time < windowMs);
+  sweepGeneric(now);
+  const recent = (genericBuckets.get(key)?.times ?? []).filter((time) => now - time < windowMs);
   if (recent.length >= limit) {
     const oldest = Math.min(...recent);
     return Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
   }
   recent.push(now);
-  genericBuckets.set(key, recent);
+  genericBuckets.set(key, { times: recent, expiresAt: now + windowMs });
   return 0;
 }
 
 /** Xoá mọi bộ đếm chung (dùng trong test). */
 export function resetRateLimits(): void {
   genericBuckets.clear();
+  lastGenericSweep = 0;
 }
 
 /**

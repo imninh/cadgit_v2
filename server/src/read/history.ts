@@ -1,5 +1,5 @@
 /**
- * Lịch sử của một object (blame) — `GET …/objects/{oid}/history` (P3-08).
+ * Lịch sử của một object (blame) — `GET …/objects/{oid}/history`.
  *
  * Các lần object này đổi trong tổ tiên của `ref`, **mới nhất trước**.
  */

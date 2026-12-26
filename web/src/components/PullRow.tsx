@@ -1,12 +1,14 @@
-import {Box, Link, RelativeTime, Text} from '@primer/react';
+import {Box, Link, Text} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
 
 import type {Pull} from '../api/client';
+import {RelativeTime, useT} from '../i18n';
 import {PullStateBadge} from './PullStateBadge';
 
 /** Một dòng trong danh sách PR (kiểu github.com: trạng thái, tiêu đề, số, nhánh, tác giả, thời gian). */
 export function PullRow({owner, repo, pull}: {owner: string; repo: string; pull: Pull}) {
-  const author = pull.author?.login ?? pull.author?.name ?? 'không rõ';
+  const t = useT();
+  const author = pull.author?.login ?? pull.author?.name ?? t('pulls.row.unknownAuthor');
   return (
     <Box
       as="li"
@@ -34,7 +36,7 @@ export function PullRow({owner, repo, pull}: {owner: string; repo: string; pull:
         <Text as="p" sx={{color: 'fg.muted', fontSize: 1, mt: 1, mb: 0}}>
           <span className="mono">{pull.head}</span> → <span className="mono">{pull.base}</span>
           {' · '}
-          mở bởi {author}
+          {t('pulls.row.openedBy', {author})}
           {pull.createdAt !== undefined ? (
             <>
               {' · '}

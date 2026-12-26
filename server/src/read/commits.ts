@@ -1,5 +1,5 @@
 /**
- * Lịch sử commit — `GET …/commits` (P3-08).
+ * Lịch sử commit — `GET …/commits`.
  *
  * Thứ tự xác định: `(generation DESC, hash DESC)`. Phân trang bằng **con trỏ
  * `before`** (keyset trên đúng cặp đó) — không dùng `pushed_at` vì hai commit
@@ -8,12 +8,13 @@
 
 import type { Pool } from 'pg';
 
-import { diffTrees } from '@cadgit/core';
+import { diffTreeLayers, type Change, type ChangeKind, type LayerChange } from '@cadgit/core';
 
 import { ApiError } from '../http/errors.js';
-import { loadTreeObjects, loaderOf } from '../git/treeObjects.js';
+import { loadDifferingTrees, loaderOf } from '../git/treeObjects.js';
 import { foreignLayersByCommit } from '../layers/owners.js';
 
+import { assertDrawableDiff, emptyKinds, type ChangePage, type ChangePageOptions } from './changePage.js';
 import { resolveRef } from './resolveRef.js';
 import {
   ANCESTORS_CTE_ONE,
@@ -143,30 +144,40 @@ export async function listCommits(
   };
 }
 
+/** Một dòng thay đổi của commit. */
+export interface CommitChangeOut extends Change {
+  readonly type: string | null;
+}
+
 /** Chi tiết commit (`spec/openapi.yaml` — `CommitDetail`). */
-export interface CommitDetailOut extends CommitSummaryOut {
+export interface CommitDetailOut extends CommitSummaryOut, ChangePage<CommitChangeOut> {
   readonly tree: string;
-  readonly changes: unknown[];
-  readonly layerChanges: unknown[];
+  readonly layerChanges: LayerChange[];
   readonly isMerge: boolean;
 }
 
+const CHANGE_COLUMNS = `oid, change, old_layer AS "oldLayer", new_layer AS "newLayer",
+            old_blob AS "oldBlob", new_blob AS "newBlob", type`;
+
 /**
- * Chi tiết một commit.
+ * Chi tiết một commit kèm một trang thay đổi.
  *
- * `changes` và `layerChanges` tính trực tiếp bằng `core-ts` giữa cây cha thứ
- * nhất và cây commit (commit gốc: cha là `null`, mọi object là `add`).
+ * `changes` đọc từ `commit_changes`: bảng này ghi lúc nạp commit, bằng chính
+ * phép so của `core-ts` với cha thứ nhất, nên không so lại hai cây.
+ * `layerChanges` không có đủ trong DB (thiếu tên layer) nên vẫn so bằng
+ * `core-ts`, nhưng chỉ nạp gốc và các layer tree khác nhau.
  */
 export async function getCommitDetail(
   pool: Pool,
   repoId: number,
   hash: string,
+  page: ChangePageOptions,
 ): Promise<CommitDetailOut> {
-  const result = await pool.query<CommitRowOut>(
+  const result = await pool.query<CommitRowOut & { readonly parent_tree: string | null }>(
     `SELECT ${COMMIT_COLUMNS},
             ${USER_COLUMNS},
-            (SELECT count(*)::int FROM commit_changes cc
-              WHERE cc.repo_id = $1 AND cc.commit_hash = c.hash) AS change_count
+            (SELECT parent.tree FROM commits parent
+              WHERE parent.repo_id = $1 AND parent.hash = c.parents[1]) AS parent_tree
        FROM commits c
        ${COMMIT_JOINS}
       WHERE c.repo_id = $1 AND c.hash = $2`,
@@ -177,48 +188,69 @@ export async function getCommitDetail(
     throw new ApiError(404, 'not_found', 'Không tìm thấy commit.', { hash });
   }
 
-  // Cay cha thu nhat.
-  const firstParent = row.parents[0];
-  let parentTree: string | null = null;
-  if (firstParent !== undefined) {
-    const parent = await pool.query<{ tree: string }>(
-      'SELECT tree FROM commits WHERE repo_id = $1 AND hash = $2',
-      [repoId, firstParent],
-    );
-    parentTree = parent.rows[0]?.tree ?? null;
+  const layer = page.layer ?? null;
+  const [counts, changes, store, foreign] = await Promise.all([
+    pool.query<{ change: ChangeKind; total: number; matching: number }>(
+      `SELECT change, count(*)::int AS total,
+              (count(*) FILTER (WHERE $3::text IS NULL OR old_layer = $3 OR new_layer = $3))::int AS matching
+         FROM commit_changes
+        WHERE repo_id = $1 AND commit_hash = $2
+        GROUP BY change`,
+      [repoId, hash, layer],
+    ),
+    pool.query<CommitChangeOut>(
+      `SELECT ${CHANGE_COLUMNS}
+         FROM commit_changes
+        WHERE repo_id = $1 AND commit_hash = $2
+          AND ($3::text IS NULL OR old_layer = $3 OR new_layer = $3)
+        ORDER BY COALESCE(new_layer, old_layer) COLLATE "C", oid COLLATE "C"
+        LIMIT $4 OFFSET $5`,
+      [repoId, hash, layer, page.limit, page.offset],
+    ),
+    loadDifferingTrees(pool, repoId, row.parent_tree, row.tree, 'layers'),
+    foreignLayersByCommit(pool, repoId, [hash]),
+  ]);
+
+  const changeKinds = emptyKinds();
+  let changeCount = 0;
+  let totalChanges = 0;
+  for (const count of counts.rows) {
+    changeKinds[count.change] = count.matching;
+    changeCount += count.total;
+    totalChanges += count.matching;
   }
-
-  const store = await loadTreeObjects(
-    pool,
-    repoId,
-    parentTree === null ? [row.tree] : [parentTree, row.tree],
-  );
-  const diff = diffTrees(parentTree, row.tree, loaderOf(store));
-
-  // Kieu entity: lay tu dong da ghi luc ninh (theo oid).
-  const types = await pool.query<{ oid: string; type: string | null }>(
-    'SELECT oid, type FROM commit_changes WHERE repo_id = $1 AND commit_hash = $2',
-    [repoId, hash],
-  );
-  const typeOf = new Map(types.rows.map((item) => [item.oid, item.type]));
-
-  const changes = diff.changes.map((change) => ({
-    oid: change.oid,
-    change: change.change,
-    oldLayer: change.oldLayer,
-    newLayer: change.newLayer,
-    oldBlob: change.oldBlob,
-    newBlob: change.newBlob,
-    type: typeOf.get(change.oid) ?? null,
-  }));
 
   return {
     ...toSummary(row),
-    changeCount: row.change_count ?? 0,
-    foreignLayers: (await foreignLayersByCommit(pool, repoId, [hash])).get(hash) ?? [],
+    changeCount,
+    foreignLayers: foreign.get(hash) ?? [],
     tree: row.tree,
-    changes,
-    layerChanges: diff.layerChanges as unknown[],
+    changes: changes.rows,
+    totalChanges,
+    changeKinds,
+    layerChanges: diffTreeLayers(row.parent_tree, row.tree, loaderOf(store)),
     isMerge: row.parents.length > 1,
   };
+}
+
+/** Mọi thay đổi của một commit để vẽ diff; đếm trước, quá lớn thì 409 mà chưa nạp dòng nào. */
+export async function commitChangesForDiff(pool: Pool, repoId: number, hash: string): Promise<Change[]> {
+  const found = await pool.query<{ total: number }>(
+    `SELECT (SELECT count(*)::int FROM commit_changes cc
+              WHERE cc.repo_id = $1 AND cc.commit_hash = c.hash) AS total
+       FROM commits c
+      WHERE c.repo_id = $1 AND c.hash = $2`,
+    [repoId, hash],
+  );
+  const total = found.rows[0]?.total;
+  if (total === undefined) throw new ApiError(404, 'not_found', 'Không tìm thấy commit.', { hash });
+  assertDrawableDiff(total);
+  const result = await pool.query<CommitChangeOut>(
+    `SELECT ${CHANGE_COLUMNS}
+       FROM commit_changes
+      WHERE repo_id = $1 AND commit_hash = $2
+      ORDER BY oid COLLATE "C"`,
+    [repoId, hash],
+  );
+  return result.rows;
 }

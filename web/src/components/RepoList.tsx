@@ -1,16 +1,18 @@
-import {Box, Label, Link, RelativeTime, Text} from '@primer/react';
+import {Box, Label, Link, Text} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
 
 import type {Repo} from '../api/client';
 import {EmptyState} from './states';
+import {RelativeTime, useT} from '../i18n';
 
 /**
  * Danh sách repo kiểu GitHub: tên, nhãn Private/Public, mô tả, đơn vị,
  * thời gian tạo ("Tạo …" — API chưa có thời gian cập nhật nên không bịa).
  */
 export function RepoList({repos, emptyTitle}: {repos: Repo[]; emptyTitle?: string}) {
+  const t = useT();
   if (repos.length === 0) {
-    return <EmptyState title={emptyTitle ?? 'Chưa có kho bản vẽ nào'} />;
+    return <EmptyState title={emptyTitle ?? t('org.repoList.empty')} />;
   }
   return (
     <Box
@@ -32,17 +34,17 @@ export function RepoList({repos, emptyTitle}: {repos: Repo[]; emptyTitle?: strin
               {repo.name}
             </Link>
             <Label variant={repo.visibility === 'private' ? 'accent' : 'success'} size="small">
-              {repo.visibility === 'private' ? 'Private' : 'Public'}
+              {repo.visibility === 'private' ? t('common.visibility.private') : t('common.visibility.public')}
             </Label>
           </Box>
           {repo.description !== undefined && repo.description !== null && repo.description !== '' ? (
             <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 1}}>{repo.description}</Text>
           ) : null}
           <Box sx={{display: 'flex', alignItems: 'center', gap: 2, mt: 1, flexWrap: 'wrap'}}>
-            <Text sx={{color: 'fg.muted', fontSize: 1}}>Đơn vị: {repo.units}</Text>
+            <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('org.repoList.units', {units: repo.units})}</Text>
             {repo.createdAt !== undefined ? (
               <Text sx={{color: 'fg.muted', fontSize: 1}}>
-                Tạo <RelativeTime datetime={repo.createdAt} />
+                {t('org.repoList.created')} <RelativeTime datetime={repo.createdAt} />
               </Text>
             ) : null}
           </Box>

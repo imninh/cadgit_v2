@@ -8,7 +8,7 @@ using Xunit;
 
 namespace CadGit.E2E.Scenarios;
 
-/// <summary>P7-04 S25: bình luận PR và thông báo đến đúng người.</summary>
+/// <summary>bình luận PR và thông báo đến đúng người.</summary>
 [Collection("e2e")]
 [Trait("Category", "E2E")]
 public class NotificationScenarios

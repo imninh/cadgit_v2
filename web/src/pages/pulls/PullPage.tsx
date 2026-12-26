@@ -1,17 +1,15 @@
-import {useMemo, useState} from 'react';
+import {useMemo} from 'react';
 import {Box, Heading, Text} from '@primer/react';
 import {useParams, useSearchParams} from 'react-router-dom';
 
-import {ApiError, type Change, type DiffGeoJSON} from '../../api/client';
-import {useCompareDiff, useCompareSummary, useLayers, useMe, useRepo} from '../../api/queries';
+import {ApiError} from '../../api/client';
+import {commitRange, useCompareSummary, useLayers, useMe, useRepo} from '../../api/queries';
 import {usePull} from '../../api/pullQueries';
-import {ChangeList, type ChangeSelection} from '../../components/ChangeList';
 import {CommentBox} from '../../components/CommentBox';
 import {CommentThread} from '../../components/CommentThread';
 import {CommitGraphSlice} from '../../components/CommitGraph';
 import {CommitRow} from '../../components/CommitRow';
-import {DiffLegend} from '../../components/DiffLegend';
-import {DiffMap} from '../../components/DiffMap';
+import {DiffView} from '../../components/DiffView';
 import {ForeignLayersNotice, unionForeignLayers} from '../../components/ForeignLayersLabel';
 import {MergeBox} from '../../components/MergeBox';
 import {PullImpactBox} from '../../components/PullImpactBox';
@@ -23,6 +21,7 @@ import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../../compone
 import {hasPermissionAtLeast} from '../../lib/permissions';
 import {layoutGraph} from '../../lib/layoutGraph';
 import {renderMarkdown} from '../../lib/markdown';
+import {useT} from '../../i18n';
 
 type PullTab = 'conversation' | 'commits' | 'changes';
 
@@ -31,18 +30,18 @@ function parseTab(value: string | null): PullTab {
 }
 
 /**
- * Trang chi tiết pull request (DESIGN_SYSTEM §7.2): tiêu đề, trạng thái, nhánh,
+ * Trang chi tiết pull request: tiêu đề, trạng thái, nhánh,
  * ba tab Conversation / Commits / Changes (chọn qua `?tab=`), khối merge.
- * Tab Conversation có mô tả, khối merge và luồng bình luận (P7-04).
+ * Tab Conversation có mô tả, khối merge và luồng bình luận.
  */
 export function PullPage() {
+  const t = useT();
   const params = useParams();
   const owner = params.owner ?? '';
   const repoName = params.repo ?? '';
   const number = Number(params.number);
   const [search] = useSearchParams();
   const tab = parseTab(search.get('tab'));
-  const [selection, setSelection] = useState<ChangeSelection>(null);
 
   const repoQuery = useRepo(owner, repoName);
   const validNumber = Number.isInteger(number) && number > 0;
@@ -50,12 +49,6 @@ export function PullPage() {
   const pull = pullQuery.data;
   const range = pull !== undefined ? `${pull.base}...${pull.head}` : '';
   const summaryQuery = useCompareSummary(owner, repoName, range, pull !== undefined);
-  const diffQuery = useCompareDiff(
-    owner,
-    repoName,
-    range,
-    pull !== undefined && tab === 'changes' && pull.state !== 'merged',
-  );
   const layersQuery = useLayers(owner, repoName, pull?.head ?? '', pull !== undefined && tab === 'changes');
   const meQuery = useMe();
 
@@ -65,16 +58,16 @@ export function PullPage() {
     [commits],
   );
 
-  if (!validNumber) return <NoAccessState title="Không tìm thấy pull request" />;
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (!validNumber) return <NoAccessState title={t('pulls.page.notFound')} />;
+  if (repoQuery.isLoading) return <LoadingState label={t('pulls.repo.loading')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('pulls.repo.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('pulls.repo.loadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -82,17 +75,17 @@ export function PullPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('pulls.repo.loading')} />;
 
-  if (pullQuery.isLoading) return <LoadingState label="Đang tải pull request…" />;
+  if (pullQuery.isLoading) return <LoadingState label={t('pulls.page.loading')} />;
   if (pullQuery.isError || pull === undefined) {
     const error = pullQuery.error;
     if (error instanceof ApiError && error.status === 404) {
-      return <NoAccessState title="Không tìm thấy pull request" />;
+      return <NoAccessState title={t('pulls.page.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được pull request."
+        message={t('pulls.page.loadFailed')}
         onRetry={() => {
           void pullQuery.refetch();
         }}
@@ -106,23 +99,26 @@ export function PullPage() {
   const isAuthor = meQuery.data?.login !== undefined && meQuery.data.login === pull.author?.login;
   const canClose = hasPermissionAtLeast(perm, 'triage') || isAuthor;
   const ahead = pull.ahead ?? summaryQuery.data?.ahead;
-  const changes = pull.changes;
-  const diff = diffQuery.data;
+  // Danh sách và bản đồ đi theo phép so ghi bằng mã băm; `pull` chỉ cho biết có thay đổi hay không.
+  const summary = summaryQuery.data;
+  // Bình luận còn lại sau khi đóng PR, lúc nhánh nguồn có thể đã xóa: không so được thì về nhánh mặc định.
+  const commentRef = pull.state === 'merged' ? (pull.mergeCommit ?? undefined) : summaryQuery.isError ? undefined : (summary?.head ?? pull.head);
+  const totalChanges = pull.totalChanges ?? pull.changes?.length;
 
   const tabs = [
-    {id: 'conversation', label: 'Conversation', to: `${pullPath}?tab=conversation`, current: tab === 'conversation'},
+    {id: 'conversation', label: t('pulls.page.tabConversation'), to: `${pullPath}?tab=conversation`, current: tab === 'conversation'},
     {
       id: 'commits',
-      label: 'Commits',
+      label: t('pulls.page.tabCommits'),
       to: `${pullPath}?tab=commits`,
       count: summaryQuery.isSuccess ? commits.length : undefined,
       current: tab === 'commits',
     },
     {
       id: 'changes',
-      label: 'Changes',
+      label: t('pulls.page.tabChanges'),
       to: `${pullPath}?tab=changes`,
-      count: changes !== undefined ? changes.length : undefined,
+      count: totalChanges,
       current: tab === 'changes',
     },
   ];
@@ -138,10 +134,19 @@ export function PullPage() {
         <Box sx={{display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 2}}>
           <PullStateBadge state={pull.state} />
           <Text sx={{fontSize: 1, color: 'fg.muted'}}>
-            <strong>{pull.author?.login ?? pull.author?.name ?? 'không rõ'}</strong>
-            {pull.state === 'merged' ? ' đã merge từ ' : ' muốn merge '}
-            {pull.state !== 'merged' ? (ahead !== undefined ? `${ahead} commit từ ` : 'các commit từ ') : null}
-            <span className="mono">{pull.head}</span> vào <span className="mono">{pull.base}</span>
+            {t.rich(
+              pull.state === 'merged'
+                ? 'pulls.page.summaryMerged'
+                : ahead !== undefined
+                  ? 'pulls.page.summaryOpenCount'
+                  : 'pulls.page.summaryOpen',
+              {
+                author: <strong>{pull.author?.login ?? pull.author?.name ?? t('pulls.row.unknownAuthor')}</strong>,
+                ahead: ahead ?? 0,
+                head: <span className="mono">{pull.head}</span>,
+                base: <span className="mono">{pull.base}</span>,
+              },
+            )}
           </Text>
         </Box>
 
@@ -153,7 +158,7 @@ export function PullPage() {
           <Box>
             <ForeignLayersNotice layers={unionForeignLayers(commits)} />
             <MergeBox owner={owner} repo={repoName} pull={pull} canWrite={canWrite} canClose={canClose} />
-            <PullImpactBox owner={owner} repo={repoName} number={pull.number} units={data.units} open={pull.state === 'open'} />
+            <PullImpactBox owner={owner} repo={repoName} number={pull.number} units={data.units} open={pull.state === 'open'} head={pull.head} base={pull.base} />
             <Box
               sx={{
                 borderWidth: 1,
@@ -166,18 +171,18 @@ export function PullPage() {
               {pull.body && pull.body.trim().length > 0 ? (
                 <Box sx={{fontSize: 1}}>{renderMarkdown(pull.body, 'pull-body')}</Box>
               ) : (
-                <Text sx={{color: 'fg.muted', fontSize: 1}}>Không có mô tả.</Text>
+                <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('pulls.page.noDescription')}</Text>
               )}
             </Box>
             <Box sx={{mt: 4}}>
               <Heading as="h3" sx={{fontSize: 2, mb: 2}}>
-                Bình luận
+                {t('pulls.page.comments')}
               </Heading>
-              <CommentThread owner={owner} repo={repoName} number={pull.number} meLogin={meQuery.data?.login} />
+              <CommentThread owner={owner} repo={repoName} number={pull.number} historyRef={commentRef} meLogin={meQuery.data?.login} />
               {meQuery.data !== undefined ? (
                 <CommentBox owner={owner} repo={repoName} number={pull.number} />
               ) : (
-                <Text sx={{color: 'fg.muted', fontSize: 1}}>Đăng nhập để bình luận.</Text>
+                <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('pulls.page.signInToComment')}</Text>
               )}
             </Box>
           </Box>
@@ -185,21 +190,21 @@ export function PullPage() {
 
         {tab === 'commits' ? (
           summaryQuery.isLoading ? (
-            <LoadingState label="Đang tải commit…" />
+            <LoadingState label={t('pulls.page.commitsLoading')} />
           ) : summaryQuery.isError || summaryQuery.data === undefined ? (
             <ErrorState
-              message="Không tải được danh sách commit."
+              message={t('pulls.page.commitsFailed')}
               onRetry={() => {
                 void summaryQuery.refetch();
               }}
             />
           ) : commits.length === 0 ? (
             <EmptyState
-              title="Không còn commit nào để hiện"
+              title={t('pulls.page.noCommitsTitle')}
               description={
                 pull.state === 'merged'
-                  ? 'Nhánh đích đã chứa mọi commit của pull request này.'
-                  : 'Nhánh nguồn không có commit nào mới so với nhánh đích.'
+                  ? t('pulls.page.noCommitsMerged')
+                  : t('pulls.page.noCommitsOpen')
               }
             />
           ) : (
@@ -220,63 +225,41 @@ export function PullPage() {
         ) : null}
 
         {tab === 'changes' ? (
-          <PullImpactBox owner={owner} repo={repoName} number={pull.number} units={data.units} open={pull.state === 'open'} />
+          <PullImpactBox owner={owner} repo={repoName} number={pull.number} units={data.units} open={pull.state === 'open'} head={pull.head} base={pull.base} />
         ) : null}
 
         {tab === 'changes' ? (
           pull.state === 'merged' ? (
             <EmptyState
-              title="Không hiện thay đổi của pull request đã merge"
-              description="Thay đổi đã nằm trên nhánh đích; xem lịch sử commit của nhánh đó."
+              title={t('pulls.page.mergedChangesTitle')}
+              description={t('pulls.page.mergedChangesDescription')}
             />
-          ) : changes === undefined ? (
-            <EmptyState title="Chưa có danh sách thay đổi" description="Máy chủ chưa tính được thay đổi của pull request này." />
-          ) : changes.length === 0 ? (
-            <EmptyState title="Không có thay đổi" description="Không có object nào khác nhau giữa hai nhánh." />
-          ) : diffQuery.isError ? (
+          ) : totalChanges === undefined ? (
+            <EmptyState title={t('pulls.page.noChangeListTitle')} description={t('pulls.page.noChangeListDescription')} />
+          ) : totalChanges === 0 ? (
+            <EmptyState title={t('pulls.page.noChangesTitle')} description={t('pulls.page.noChangesDescription')} />
+          ) : summaryQuery.isError ? (
             <ErrorState
-              message="Không tải được bản đồ thay đổi."
+              message={t('pulls.page.diffFailed')}
               onRetry={() => {
-                void diffQuery.refetch();
+                void summaryQuery.refetch();
               }}
             />
-          ) : diff === undefined ? (
-            <LoadingState label="Đang tải bản đồ thay đổi…" />
+          ) : summary === undefined ? (
+            <LoadingState label={t('pulls.page.diffLoading')} />
           ) : (
-            <Box>
-              <DiffLegend present={diffKindsOf(diff)} />
-              <Box sx={{display: 'flex', flexDirection: ['column', 'column', 'row'], gap: 3, alignItems: 'flex-start'}}>
-                <Box sx={{flexGrow: 1, minWidth: 0, width: ['100%', '100%', 'auto']}}>
-                  <DiffMap diff={diff} selection={selection} onSelectChange={setSelection} />
-                </Box>
-                <Box sx={{width: ['100%', '100%', '360px'], flexShrink: 0}}>
-                  <Heading as="h3" sx={{fontSize: 1, mb: 2}}>
-                    Thay đổi ({changes.length})
-                  </Heading>
-                  <ChangeList
-                    changes={changes}
-                    layers={layersQuery.data ?? []}
-                    owner={data.owner.login}
-                    repo={data.name}
-                    selection={selection}
-                    onSelect={setSelection}
-                  />
-                </Box>
-              </Box>
-            </Box>
+            <DiffView
+              key={commitRange(summary)}
+              owner={data.owner.login}
+              repo={data.name}
+              source={{kind: 'compare', range: commitRange(summary)}}
+              first={summary}
+              layers={layersQuery.data ?? []}
+              drawingRef={summary.head}
+            />
           )
         ) : null}
       </Box>
     </Box>
   );
-}
-
-function diffKindsOf(diff: DiffGeoJSON) {
-  const kinds = new Set<'added' | 'removed' | 'modifiedOld' | 'modifiedNew' | 'moved'>();
-  if ((diff.added?.features ?? []).length > 0) kinds.add('added');
-  if ((diff.removed?.features ?? []).length > 0) kinds.add('removed');
-  if ((diff.modifiedOld?.features ?? []).length > 0) kinds.add('modifiedOld');
-  if ((diff.modifiedNew?.features ?? []).length > 0) kinds.add('modifiedNew');
-  if ((diff.moved?.features ?? []).length > 0) kinds.add('moved');
-  return kinds;
 }

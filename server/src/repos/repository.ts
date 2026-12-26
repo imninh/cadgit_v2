@@ -24,7 +24,7 @@ export interface RepoRow {
   readonly units: Units;
   readonly orgId: number | null;
   readonly createdAt: Date;
-  /** Vị trí địa lý tùy chọn của bản vẽ (P3-14); null = không có. */
+  /** Vị trí địa lý tùy chọn của bản vẽ; null = không có. */
   readonly georef: Georef | null;
   /** Chưa có commit nào: không có ref nhánh (spec/openapi.yaml). */
   readonly empty: boolean;
@@ -129,7 +129,7 @@ export async function createRepo(
   }
 }
 
-/** Đổi thông tin repo. `units` không đổi được (xem route). */
+/** Đổi thông tin repo. `units` không đổi được (xem route). Trả `false` nếu tên mới đã tồn tại trong owner đó. */
 export async function updateRepo(
   pool: Pool,
   id: number,
@@ -140,7 +140,7 @@ export async function updateRepo(
     readonly defaultBranch?: string | undefined;
     readonly georef?: Georef | null | undefined;
   },
-): Promise<void> {
+): Promise<boolean> {
   const sets: string[] = [];
   const values: unknown[] = [];
   if (input.name !== undefined) {
@@ -163,9 +163,15 @@ export async function updateRepo(
     values.push(input.georef === null ? null : JSON.stringify(input.georef));
     sets.push(`georef = $${values.length}::jsonb`);
   }
-  if (sets.length === 0) return;
+  if (sets.length === 0) return true;
   values.push(id);
-  await pool.query(`UPDATE repos SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
+  try {
+    await pool.query(`UPDATE repos SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') return false;
+    throw error;
+  }
 }
 
 /** Xoá repo. */

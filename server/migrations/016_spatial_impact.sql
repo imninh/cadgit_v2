@@ -1,4 +1,4 @@
--- 016_spatial_impact.sql — cảnh báo ảnh hưởng theo không gian (P7-07, D48).
+-- 016_spatial_impact.sql — cảnh báo ảnh hưởng theo không gian.
 --
 -- `impact_rules`: quy tắc "layer nguồn -> layer phụ thuộc, khoảng cách d". Mẫu
 -- layer có ký tự `*` (không phân biệt hoa thường); `distance` tính theo đơn vị

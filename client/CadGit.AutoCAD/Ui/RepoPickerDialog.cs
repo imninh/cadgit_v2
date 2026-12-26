@@ -14,16 +14,20 @@ namespace CadGit.AutoCAD.Ui
     }
 
     /// <summary>
-    /// Hộp chọn repo: danh sách repo có quyền Write trở lên + ô nhập tay
-    /// `owner/repo`. Mọi quyết định lọc ở đây (không gọi mạng: nhận list sẵn).
+    /// Hộp chọn repo: danh sách repo (CG_INIT chỉ đưa repo ghi được, CG_CLONE
+    /// đưa mọi repo đọc được) + ô nhập tay `owner/repo`. Mọi quyết định lọc ở đây (không gọi mạng: nhận list sẵn).
     /// </summary>
     public sealed class RepoPickerDialog : Form
     {
+        private readonly Label _listLabel;
         private readonly ListBox _listBox;
         private readonly TextBox _manualBox;
         private readonly Label _errorLabel;
 
         public RepoChoice? Choice { get; private set; }
+
+        /// <summary>Dòng chữ trên danh sách; mặc định cho danh sách kho ghi được.</summary>
+        public string ListTitle { set => _listLabel.Text = value; }
 
         public RepoPickerDialog(IReadOnlyList<RepoListItem> repos, string title)
         {
@@ -38,10 +42,10 @@ namespace CadGit.AutoCAD.Ui
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
 
-            var listLabel = new Label { Text = "Kho bản vẽ có quyền ghi:", Location = new Point(16, 12), Size = new Size(408, 20) };
+            _listLabel = new Label { Text = "Kho bản vẽ có quyền ghi:", Location = new Point(16, 12), Size = new Size(408, 20) };
             _listBox = new ListBox { Location = new Point(16, 36), Size = new Size(408, 160) };
             foreach (var repo in repos)
-                _listBox.Items.Add(repo.FullName + (repo.Empty ? " (trống)" : string.Empty));
+                _listBox.Items.Add(repo.FullName + (CanWrite(repo) ? string.Empty : " (chỉ đọc)") + (repo.Empty ? " (trống)" : string.Empty));
             if (_listBox.Items.Count > 0) _listBox.SelectedIndex = 0;
 
             var manualLabel = new Label { Text = "Hoặc nhập chủ sở hữu/tên kho (ví dụ mo-than-a/hien-trang):", Location = new Point(16, 204), Size = new Size(408, 20) };
@@ -65,26 +69,18 @@ namespace CadGit.AutoCAD.Ui
                     Choice = new RepoChoice { Owner = parts[0].Trim(), Repo = parts[1].Trim() };
                     return;
                 }
-                if (_listBox.SelectedItem == null)
+                if (_listBox.SelectedIndex < 0)
                 {
                     _errorLabel.Text = "Hãy chọn một kho bản vẽ hoặc nhập tay.";
                     DialogResult = DialogResult.None;
                     return;
                 }
-                string text = _listBox.SelectedItem.ToString() ?? string.Empty;
-                string full = text.EndsWith(" (trống)", StringComparison.Ordinal) ? text.Substring(0, text.Length - 8) : text;
-                var pair = full.Split('/');
-                if (pair.Length != 2)
-                {
-                    _errorLabel.Text = "Kho bản vẽ lạ, hãy nhập tay.";
-                    DialogResult = DialogResult.None;
-                    return;
-                }
-                Choice = new RepoChoice { Owner = pair[0], Repo = pair[1] };
+                var picked = repos[_listBox.SelectedIndex];
+                Choice = new RepoChoice { Owner = picked.Owner.Login, Repo = picked.Name };
             };
             _manualBox.TextChanged += (s, e) => { _errorLabel.Text = string.Empty; };
 
-            Controls.Add(listLabel);
+            Controls.Add(_listLabel);
             Controls.Add(_listBox);
             Controls.Add(manualLabel);
             Controls.Add(_manualBox);
@@ -101,11 +97,12 @@ namespace CadGit.AutoCAD.Ui
             var result = new List<RepoListItem>();
             foreach (var repo in repos)
             {
-                string permission = repo.MyPermission ?? string.Empty;
-                if (permission == "write" || permission == "maintain" || permission == "admin")
-                    result.Add(repo);
+                if (CanWrite(repo)) result.Add(repo);
             }
             return result;
         }
+
+        private static bool CanWrite(RepoListItem repo) =>
+            repo.MyPermission == "write" || repo.MyPermission == "maintain" || repo.MyPermission == "admin";
     }
 }

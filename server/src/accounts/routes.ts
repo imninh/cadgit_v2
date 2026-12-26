@@ -10,11 +10,9 @@ import { ApiError } from '../http/errors.js';
 import { parseOrThrow } from '../http/validate.js';
 
 import {
-  countSiteAdmins,
   createUser,
   findUserByLogin,
   markEmailVerified,
-  revokeAllCredentials,
   searchAccounts,
   updateUser,
   type AccountRow,
@@ -113,7 +111,7 @@ export function accountRoutes(pool: Pool, options: RouteOptions): Router {
     if (created === undefined) {
       throw new ApiError(409, 'conflict', 'Tên đăng nhập đã tồn tại.');
     }
-    // Tài khoản do site admin tạo được coi là đã xác thực (D31).
+    // Tài khoản do site admin tạo được coi là đã xác thực.
     await markEmailVerified(pool, created.id);
     res.status(201).json(toAccount(created));
   });
@@ -125,19 +123,6 @@ export function accountRoutes(pool: Pool, options: RouteOptions): Router {
       throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản.');
     }
 
-    // Không cho tự thu quyền site admin của chính mình nếu là site admin cuối cùng.
-    if (body.isSiteAdmin === false && account.isSiteAdmin) {
-      const admins = await countSiteAdmins(pool);
-      if (admins <= 1) {
-        throw new ApiError(
-          422,
-          'validation_failed',
-          'Không thể bỏ quyền site admin của site admin cuối cùng.',
-          { fields: [{ path: 'isSiteAdmin', message: 'Phải còn ít nhất một site admin.' }] },
-        );
-      }
-    }
-
     const updated = await updateUser(pool, account.id, {
       displayName: body.displayName,
       passwordHash: body.password === undefined ? undefined : hashPassword(body.password),
@@ -147,11 +132,6 @@ export function accountRoutes(pool: Pool, options: RouteOptions): Router {
     });
     if (updated === undefined) {
       throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản.');
-    }
-
-    // Khoá tài khoản: mọi phiên và token của người đó mất hiệu lực ngay.
-    if (body.disabled === true) {
-      await revokeAllCredentials(pool, account.id);
     }
 
     res.json(toAccount(updated));

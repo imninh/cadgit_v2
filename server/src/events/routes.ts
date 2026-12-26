@@ -1,5 +1,5 @@
 /**
- * Sự kiện của repo — `GET …/events` (P3-10).
+ * Sự kiện của repo — `GET …/events`.
  */
 
 import { Router, type Response } from 'express';

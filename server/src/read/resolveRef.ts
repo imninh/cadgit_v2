@@ -1,5 +1,5 @@
 /**
- * Giải tên nhánh / hash thành commit — dùng chung cho API đọc (P3-08).
+ * Giải tên nhánh / hash thành commit — dùng chung cho API đọc.
  */
 
 import type { Pool } from 'pg';

@@ -1,5 +1,5 @@
 /**
- * Tạo thông báo (P7-04).
+ * Tạo thông báo.
  *
  * Người nhận = người theo dõi repo (rõ ràng hoặc mặc định theo quyền Write)
  * cộng thêm những người liên quan trực tiếp tới sự kiện (`alsoNotify`, ví dụ
@@ -7,7 +7,7 @@
  * Một sự kiện sinh tối đa một thông báo cho mỗi người nhận (một push là một
  * thông báo, không theo từng object).
  *
- * Loại thông báo mới (P7-06: theo layer) chỉ cần gọi `notifyRepo` với `kind`
+ * Loại thông báo mới (theo layer) chỉ cần gọi `notifyRepo` với `kind`
  * và `data` mới; bảng không phải đổi.
  */
 
@@ -100,7 +100,7 @@ export async function readableAmong(
 }
 
 /**
- * Tạo thông báo có nội dung riêng cho từng người (P7-06): không báo cho người gây
+ * Tạo thông báo có nội dung riêng cho từng người: không báo cho người gây
  * ra sự kiện, không báo cho ai đã mất quyền Read, tối đa một thông báo cho mỗi
  * người trong một lần gọi. Trả số thông báo đã tạo.
  */

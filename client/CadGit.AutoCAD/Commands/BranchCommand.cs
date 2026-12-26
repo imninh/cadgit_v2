@@ -40,7 +40,22 @@ namespace CadGit.AutoCAD.Commands
                             ed.WriteMessage("\nKhông xóa nhánh đang đứng. Hãy CG_SWITCH sang nhánh khác trước.\n");
                             return;
                         }
-                        repo.Refs.DeleteBranch(dialog.DeleteLocal);
+                        bool merged = SyncService.IsBranchMerged(repo, dialog.DeleteLocal);
+                        if (!merged)
+                        {
+                            var answer = MessageBox.Show(
+                                "Nhánh " + dialog.DeleteLocal + " có commit chưa gộp vào nhánh hiện tại và chưa push. Xóa nhánh thì không còn đường tới các commit đó. Vẫn xóa?",
+                                "cadgit - CG_BRANCH",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Warning,
+                                MessageBoxDefaultButton.Button2);
+                            if (answer != DialogResult.Yes)
+                            {
+                                ed.WriteMessage("\nĐã giữ nhánh " + dialog.DeleteLocal + ".\n");
+                                return;
+                            }
+                        }
+                        SyncService.DeleteBranch(repo, dialog.DeleteLocal, force: !merged);
                         ed.WriteMessage("\nĐã xóa nhánh cục bộ " + dialog.DeleteLocal + ".\n");
                         CadGitLog.Info("CG_BRANCH delete: " + dialog.DeleteLocal);
                     }
@@ -71,13 +86,12 @@ namespace CadGit.AutoCAD.Commands
 
         private static void DeleteRemote(Document doc, LocalRepo repo, string branch)
         {
-            var settings = PluginSettings.Load();
-            string token = CredentialStore.LoadToken() ?? string.Empty;
+            string serverUrl = RepoServer.UrlOf(repo);
             AsyncRunner.RunWithToken<string?>(
                 doc,
                 "cadgit - Xóa nhánh remote",
-                settings.ServerUrl,
-                token,
+                serverUrl,
+                RepoServer.TokenFor(serverUrl),
                 async (client, ct, progress) =>
                 {
                     var remote = repo.Config.Remote;

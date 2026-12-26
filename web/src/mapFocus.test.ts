@@ -4,7 +4,7 @@ import {describe, expect, it} from 'vitest';
 import {MODEL_PROJECTION} from './lib/modelProjection';
 import {extentForOid} from './lib/mapFocus';
 
-describe('phạm vi zoom theo oid (P6-15)', () => {
+describe('phạm vi zoom theo oid', () => {
   it('trả đúng khung bao của object được chọn, không lấy object khác', () => {
     const format = new GeoJSON();
     const features = format.readFeatures(

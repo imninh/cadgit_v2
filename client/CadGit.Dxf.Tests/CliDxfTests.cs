@@ -8,7 +8,7 @@ using Xunit;
 namespace CadGit.Dxf.Tests;
 
 /// <summary>
-/// CLI với `--wt dxf:` (P4-02): init tạo DXF thật, add/status/commit/log chạy
+/// CLI với `--wt dxf:`: init tạo DXF thật, add/status/commit/log chạy
 /// qua `DxfWorkingTree`. Chạy trong tiến trình như `CliTests` của P2-06.
 /// </summary>
 [Collection("cli-env")]

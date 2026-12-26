@@ -1,8 +1,8 @@
 /**
- * API cảnh báo ảnh hưởng theo không gian (P7-07).
+ * API cảnh báo ảnh hưởng theo không gian.
  *
  * - `impact-rules`: Admin sửa, Read xem.
- * - `impact-flags`: Read xem; Write bấm "Đã xem" (`resolve`).
+ * - `impact-flags`: Read xem; Write bấm "Đã xem" (`resolve`) hoặc "Đã xem cả nhóm" (`resolve-group`).
  * - `pulls/:number/impact`: dự báo của pull request, tính khi gọi, không lưu cờ.
  */
 
@@ -52,6 +52,11 @@ const flagsQuerySchema = z.object({
   ref: z.string().min(1).max(200).optional(),
   state: z.enum(['open', 'resolved', 'all']).default('open'),
   limit: z.coerce.number().int().min(1).max(5000).default(1000),
+});
+
+const groupSchema = z.object({
+  sourceOid: z.string().min(1).max(100),
+  sourceCommit: z.string().regex(/^[0-9a-f]{64}$/, 'Mã băm không đúng định dạng.'),
 });
 
 interface RuleRow {
@@ -278,6 +283,28 @@ export function impactRoutes(pool: Pool, options: RouteOptions): Router {
         .filter((row) => row.resolved_commit !== null || snapshot.objects[row.target_oid] !== undefined)
         .map(toFlag);
       res.json({ total: flags.length, flags: flags.slice(0, query.limit) });
+    },
+  );
+
+  router.post(
+    '/repos/:owner/:repo/impact-flags/resolve-group',
+    authenticate(pool),
+    anonymousRateLimit(options.anonRateLimitPerMinute),
+    repoAccess(pool, 'write'),
+    requireVerifiedEmail(pool),
+    async (req: RepoRequest, res: Response) => {
+      const repo = requireRepo(req);
+      if (req.user === undefined) throw new ApiError(401, 'unauthenticated', 'Cần đăng nhập.');
+      const body = parseOrThrow(groupSchema, req.body);
+      const head = await resolveRef(pool, repo.id, undefined, repo.defaultBranch);
+      // Một câu UPDATE là một transaction: cả nhóm cùng đóng hoặc không cờ nào đóng.
+      const done = await pool.query(
+        `UPDATE impact_flags
+            SET resolved_commit = $4, resolved_by = $5, resolved_at = now()
+          WHERE repo_id = $1 AND source_oid = $2 AND source_commit = $3 AND resolved_commit IS NULL`,
+        [repo.id, body.sourceOid, body.sourceCommit, head.commit, req.user.accountId],
+      );
+      res.json({ resolved: done.rowCount ?? 0 });
     },
   );
 

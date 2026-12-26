@@ -3,6 +3,7 @@ import {Box, Button, Checkbox, Flash, FormControl, Heading, Label, Text, TextInp
 import {useParams} from 'react-router-dom';
 
 import {ApiError} from '../../api/client';
+import {apiErrorText, translate, useT} from '../../i18n';
 import {useMyPermission, useRepo} from '../../api/queries';
 import {
   useBranchProtections,
@@ -17,16 +18,16 @@ import {hasPermissionAtLeast} from '../../lib/permissions';
 
 /** Kiểm tra mẫu ở phía giao diện (server kiểm lại và là nơi quyết định). */
 function patternError(pattern: string): string | null {
-  if (pattern.length === 0) return 'Nhập tên nhánh hoặc mẫu, ví dụ main hoặc release/*.';
-  if (pattern.length > 100) return 'Mẫu nhánh tối đa 100 ký tự.';
+  if (pattern.length === 0) return translate('settings.branches.patternEmpty');
+  if (pattern.length > 100) return translate('settings.branches.patternTooLong');
   if (pattern.includes('*') && (!pattern.endsWith('*') || pattern.indexOf('*') !== pattern.length - 1)) {
-    return 'Dấu * chỉ được đứng cuối mẫu, ví dụ release/*.';
+    return translate('settings.branches.patternStar');
   }
   return null;
 }
 
 /**
- * Quy tắc bảo vệ nhánh (cần Admin, P7-03). Có thể chặn push trực tiếp để nhánh
+ * Quy tắc bảo vệ nhánh (cần Admin). Có thể chặn push trực tiếp để nhánh
  * chỉ nhận thay đổi qua pull request, và đặt số lượt duyệt. Chưa có tính năng
  * duyệt, nên số lượt > 0 thì nhánh không merge được; giao diện nói rõ điều này.
  */
@@ -34,6 +35,7 @@ export function BranchesSettings() {
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
+  const t = useT();
 
   const repoQuery = useRepo(owner, repo);
   const permissionQuery = useMyPermission(owner, repo, repoQuery.isSuccess);
@@ -41,15 +43,15 @@ export function BranchesSettings() {
   const isAdmin = hasPermissionAtLeast(permission, 'admin');
   const rulesQuery = useBranchProtections(owner, repo, repoQuery.isSuccess && isAdmin);
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('settings.shared.loadingRepo')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('settings.shared.repoNotFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('settings.shared.repoLoadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -57,7 +59,7 @@ export function BranchesSettings() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('settings.shared.loadingRepo')} />;
 
   if (!isAdmin) {
     return (
@@ -66,8 +68,8 @@ export function BranchesSettings() {
         <RepoTabsBar repo={data} current="settings" />
         <Box sx={{py: 3}}>
           <NoAccessState
-            title="Không có quyền"
-            hint={<>Quy tắc nhánh cần quyền Admin; quyền của bạn: {permission ?? 'không có'}.</>}
+            title={t('settings.shared.noPermissionTitle')}
+            hint={<>{t('settings.branches.noPermissionHint', {permission: permission ?? t('settings.shared.none')})}</>}
           />
         </Box>
       </Box>
@@ -80,11 +82,10 @@ export function BranchesSettings() {
       <RepoTabsBar repo={data} current="settings" />
       <Box sx={{py: 3}}>
         <Heading as="h2" sx={{fontSize: 2, mb: 1}}>
-          Branch protection rules
+          {t('settings.branches.heading')}
         </Heading>
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mb: 3}}>
-          Quy tắc áp theo tên nhánh, kể cả nhánh tạo sau này nếu khớp mẫu có *. Quy tắc cụ thể hơn thắng.
-          Admin vẫn bị áp quy tắc, nên muốn đổi nhánh được bảo vệ phải sửa quy tắc trước.
+          {t('settings.branches.intro')}
         </Text>
         <RuleForm
           owner={owner}
@@ -98,6 +99,7 @@ export function BranchesSettings() {
 }
 
 function RuleForm({owner, repo, rules}: {owner: string; repo: string; rules: BranchRule[]}) {
+  const t = useT();
   const save = useSaveBranchProtection(owner, repo);
   const [pattern, setPattern] = useState('');
   const [requirePR, setRequirePR] = useState(true);
@@ -114,15 +116,15 @@ function RuleForm({owner, repo, rules}: {owner: string; repo: string; rules: Bra
     setSaved(null);
     const problem = patternError(trimmed);
     if (problem !== null) return setFormError(problem);
-    if (!approvalsValid) return setFormError('Số lượt duyệt là số nguyên từ 0 đến 100.');
+    if (!approvalsValid) return setFormError(t('settings.branches.approvalsInvalid'));
     save.mutate(
       {pattern: trimmed, requirePullRequest: requirePR, requiredApprovals: approvalsNumber},
       {
         onSuccess: () => {
-          setSaved(`Đã lưu quy tắc cho ${trimmed}.`);
+          setSaved(t('settings.branches.savedFor', {pattern: trimmed}));
           setPattern('');
         },
-        onError: error => setFormError(error instanceof ApiError ? error.message : 'Lưu quy tắc thất bại.'),
+        onError: error => setFormError(apiErrorText(error, t('settings.branches.saveFailed'))),
       },
     );
   }
@@ -130,7 +132,7 @@ function RuleForm({owner, repo, rules}: {owner: string; repo: string; rules: Bra
   return (
     <Box sx={{mb: 4, p: 3, border: 1, borderColor: 'border.default', borderRadius: 2}}>
       <Heading as="h3" sx={{fontSize: 1, mb: 2}}>
-        Thêm hoặc sửa quy tắc
+        {t('settings.branches.formHeading')}
       </Heading>
       {formError !== null ? (
         <Flash variant="danger" sx={{mb: 3}} role="alert">
@@ -143,23 +145,23 @@ function RuleForm({owner, repo, rules}: {owner: string; repo: string; rules: Bra
         </Flash>
       ) : null}
       <FormControl sx={{mb: 3}}>
-        <FormControl.Label>Mẫu nhánh</FormControl.Label>
+        <FormControl.Label>{t('settings.branches.pattern')}</FormControl.Label>
         <TextInput
           value={pattern}
           onChange={event => setPattern(event.target.value)}
-          placeholder="main hoặc release/*"
+          placeholder={t('settings.branches.patternPlaceholder')}
           sx={{width: '100%', maxWidth: '360px'}}
         />
         <FormControl.Caption>
-          Tên đầy đủ hoặc mẫu kết thúc bằng *. Đang có {rules.length} quy tắc.
+          {t('settings.branches.patternCaption', {count: rules.length})}
         </FormControl.Caption>
       </FormControl>
       <FormControl sx={{mb: 3}}>
         <Checkbox checked={requirePR} onChange={event => setRequirePR(event.target.checked)} />
-        <FormControl.Label>Chỉ cho cập nhật qua pull request (chặn push trực tiếp và xóa nhánh)</FormControl.Label>
+        <FormControl.Label>{t('settings.branches.requirePr')}</FormControl.Label>
       </FormControl>
       <FormControl sx={{mb: 3}}>
-        <FormControl.Label>Số lượt duyệt tối thiểu</FormControl.Label>
+        <FormControl.Label>{t('settings.branches.approvals')}</FormControl.Label>
         <TextInput
           type="number"
           value={approvals}
@@ -169,11 +171,11 @@ function RuleForm({owner, repo, rules}: {owner: string; repo: string; rules: Bra
           sx={{width: '120px'}}
         />
         <FormControl.Caption>
-          Tính năng duyệt pull request chưa có. Khi lớn hơn 0, nhánh này không merge được cho đến khi có tính năng duyệt.
+          {t('settings.branches.approvalsCaption')}
         </FormControl.Caption>
       </FormControl>
       <Button variant="primary" onClick={submit} disabled={save.isPending} loading={save.isPending}>
-        Lưu quy tắc
+        {t('settings.shared.saveRule')}
       </Button>
     </Box>
   );
@@ -188,14 +190,15 @@ function RuleList({
   repo: string;
   query: ReturnType<typeof useBranchProtections>;
 }) {
+  const t = useT();
   const remove = useDeleteBranchProtection(owner, repo);
   const [error, setError] = useState<string | null>(null);
 
-  if (query.isLoading) return <LoadingState label="Đang tải quy tắc…" />;
+  if (query.isLoading) return <LoadingState label={t('settings.shared.loadingRules')} />;
   if (query.isError) {
     return (
       <ErrorState
-        message="Không tải được quy tắc bảo vệ nhánh."
+        message={t('settings.branches.loadFailed')}
         onRetry={() => {
           void query.refetch();
         }}
@@ -204,7 +207,7 @@ function RuleList({
   }
   const rules = query.data ?? [];
   if (rules.length === 0) {
-    return <EmptyState title="Chưa có quy tắc bảo vệ nào" description="Nhánh chưa được bảo vệ." />;
+    return <EmptyState title={t('settings.branches.empty')} description={t('settings.branches.emptyDescription')} />;
   }
   return (
     <Box>
@@ -224,9 +227,9 @@ function RuleList({
             sx={{p: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', borderBottom: '1px solid var(--borderColor-default)', '&:last-child': {borderBottom: 0}}}
           >
             <Text sx={{fontWeight: '600', fontFamily: 'mono'}}>{rule.pattern}</Text>
-            {rule.requirePullRequest ? <Label variant="success" size="small">Chỉ qua pull request</Label> : null}
+            {rule.requirePullRequest ? <Label variant="success" size="small">{t('settings.branches.onlyPr')}</Label> : null}
             {rule.requiredApprovals > 0 ? (
-              <Label variant="attention" size="small">Cần {rule.requiredApprovals} lượt duyệt</Label>
+              <Label variant="attention" size="small">{t('settings.branches.needApprovals', {count: rule.requiredApprovals})}</Label>
             ) : null}
             <Box sx={{flexGrow: 1}} />
             <Button
@@ -236,11 +239,11 @@ function RuleList({
               onClick={() => {
                 setError(null);
                 remove.mutate(rule.pattern, {
-                  onError: err => setError(err instanceof ApiError ? err.message : 'Bỏ quy tắc thất bại.'),
+                  onError: err => setError(apiErrorText(err, t('settings.branches.removeFailed'))),
                 });
               }}
             >
-              Bỏ quy tắc
+              {t('settings.branches.remove')}
             </Button>
           </Box>
         ))}

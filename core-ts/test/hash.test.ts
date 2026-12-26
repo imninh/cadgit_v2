@@ -5,7 +5,7 @@ import { canonicalize, hashObject } from '../src/index.js';
 /**
  * 9 giá trị chuẩn ở `spec/format.md` §9.2–§9.3.
  *
- * Chúng được tính bằng một bản cài đặt độc lập nhỏ của PM, nên đây là chốt
+ * Chúng được tính bằng một bản cài đặt độc lập nhỏ, nên đây là chốt
  * chặn thật cho `core-ts`. Thân body và mã băm đều GÕ CỨNG ở đây.
  */
 

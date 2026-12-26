@@ -17,7 +17,7 @@ public sealed class RemoteConfig
 }
 
 /// <summary>
-/// `config.json` của kho (docs/plan/plan.md §6.4):
+/// `config.json` của kho:
 /// remote, `trackedLayers`, `units`, `autoSave`, `format: 1`.
 /// </summary>
 public sealed class RepoConfig

@@ -8,7 +8,7 @@ using Xunit;
 namespace CadGit.Dxf.Tests;
 
 /// <summary>
-/// `DxfWorkingTree.ImportFrom` (P4-04): nhập DXF do AutoCAD lưu, không sửa
+/// `DxfWorkingTree.ImportFrom`: nhập DXF do AutoCAD lưu, không sửa
 /// file nguồn, chỉ chép object được hỗ trợ ở model space.
 /// </summary>
 public class DxfImportTests : DxfTestBase

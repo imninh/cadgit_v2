@@ -145,6 +145,67 @@ export function useResolveImpactFlag(owner: string, repo: string) {
   });
 }
 
+/** Đã xem mọi cờ đang mở có cùng object nguồn và commit nguồn. */
+export function useResolveImpactGroup(owner: string, repo: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (group: {sourceOid: string; sourceCommit: string}) =>
+      api<{resolved: number}>(`${base(owner, repo)}/impact-flags/resolve-group`, {method: 'POST', body: group}),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({queryKey: ['impact-flags', ...keyOf(owner, repo)]});
+    },
+  });
+}
+
+/** Số object khác nhau có cờ: một object có thể mang nhiều cờ từ nhiều nguồn. */
+export function countFlaggedObjects(flags: readonly ImpactFlag[]): number {
+  return new Set(flags.map(flag => flag.targetOid)).size;
+}
+
+/** Một nhóm cờ cùng nguyên nhân: cùng object nguồn ở cùng commit nguồn. */
+export interface ImpactGroup {
+  key: string;
+  sourceOid: string;
+  sourceCommit: string;
+  sourceLayer: string | null;
+  /** Mọi cờ của nhóm, gần nhất trước. */
+  flags: ImpactFlag[];
+  nearest: number;
+}
+
+/**
+ * Gộp cờ theo (sourceOid, sourceCommit). Nhóm nhiều object nhất lên trước; bằng
+ * nhau thì nhóm có khoảng cách nhỏ nhất lên trước; vẫn bằng thì theo oid nguồn.
+ */
+export function groupImpactFlags(flags: readonly ImpactFlag[]): ImpactGroup[] {
+  const groups = new Map<string, ImpactGroup>();
+  for (const flag of flags) {
+    const key = `${flag.sourceOid}|${flag.sourceCommit}`;
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, {
+        key,
+        sourceOid: flag.sourceOid,
+        sourceCommit: flag.sourceCommit,
+        sourceLayer: flag.sourceLayer,
+        flags: [flag],
+        nearest: flag.distance,
+      });
+    } else {
+      group.flags.push(flag);
+      group.nearest = Math.min(group.nearest, flag.distance);
+    }
+  }
+  const out = [...groups.values()];
+  for (const group of out) group.flags.sort((a, b) => a.distance - b.distance || a.id - b.id);
+  return out.sort(
+    (a, b) =>
+      b.flags.length - a.flags.length ||
+      a.nearest - b.nearest ||
+      (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+  );
+}
+
 /** Dự báo ảnh hưởng nếu merge PR (tính khi mở trang, không lưu cờ). */
 export function usePullImpact(owner: string, repo: string, number: number, enabled = true) {
   return useQuery({

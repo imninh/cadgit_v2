@@ -5,7 +5,7 @@ using Xunit;
 namespace CadGit.Dxf.Tests;
 
 /// <summary>
-/// CLI `import` và `remote set` (P4-04): nhập DXF ngoài rồi commit; gắn remote
+/// CLI `import` và `remote set`: nhập DXF ngoài rồi commit; gắn remote
 /// thay cho sửa `config.json` tay. Chạy trong tiến trình như `CliDxfTests`.
 /// </summary>
 [Collection("cli-env")]

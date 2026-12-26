@@ -23,7 +23,7 @@ const CHANGES: Change[] = [
 ];
 
 describe('ChangeList', () => {
-  it('nhom theo layer, du icon + nhan chu 4 loai', () => {
+  it('nhom theo label, du icon + nhan chu 4 loai', () => {
     renderWithProviders(
       <ChangeList changes={CHANGES} layers={LAYERS} owner='o' repo='r' selection={null} onSelect={() => {}} />,
       '/x/y/commit/h',
@@ -33,7 +33,7 @@ describe('ChangeList', () => {
     expect(screen.getByText('Thêm')).toBeInTheDocument();
     expect(screen.getByText('Sửa')).toBeInTheDocument();
     expect(screen.getByText('Xóa')).toBeInTheDocument();
-    expect(screen.getByText('Đổi layer')).toBeInTheDocument();
+    expect(screen.getByText('Đổi label')).toBeInTheDocument();
   });
 
   it('Enter tren dong chon dung oid', async () => {

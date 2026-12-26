@@ -188,7 +188,7 @@ internal static class DxfConvert
     // ---------------------------------------------------------------- sync
 
     /// <summary>
-    /// Đọc điểm đồng bộ trong XData `CADGIT` của layer `0` (D37):
+    /// Đọc điểm đồng bộ trong XData `CADGIT` của layer `0`:
     /// đúng một nhóm `1000` giá trị `sync:&lt;64 hex&gt;`; không có thì `null`.
     /// </summary>
     public static string? ReadSyncCommit(Layer layerZero)
@@ -239,6 +239,18 @@ internal static class DxfConvert
 
     private static double Deg(double radians) => radians * 180.0 / Math.PI;
 
+    /// <summary>
+    /// netDxf giữ đầu cung ellipse bằng góc cực (độ, đo từ trục lớn), còn kho và nhóm 41, 42 của DXF
+    /// dùng tham số ellipse (radian): tan(góc) = tỉ lệ trục · tan(tham số), cùng góc phần tư.
+    /// </summary>
+    private static double EllipseAngle(double param, double ratio) =>
+        Deg(Turn(Math.Atan2(ratio * Math.Sin(param), Math.Cos(param))));
+
+    private static double EllipseParam(double angle, double ratio) =>
+        Turn(Math.Atan2(Math.Sin(Rad(angle)), ratio * Math.Cos(Rad(angle))));
+
+    private static double Turn(double radians) => radians < 0.0 ? radians + 2.0 * Math.PI : radians;
+
     private static JArray Pt(Vector3 p) => new JArray(p.X, p.Y, p.Z);
 
     private static Vector3 ToVector3(JToken token, string what)
@@ -256,12 +268,21 @@ internal static class DxfConvert
         throw DxfErrors.BadSchema(what + " phai la so");
     }
 
-    private static JObject PropsOf(EntityObject entity) => new JObject
+    // Các hàm `*Of`, `*Geom` dưới đây chép giá trị ngay lúc gọi và trả hàm dựng JSON: `WtEntity`
+    // giữ hàm đó thay cho cả cây JSON, và entity bị sửa sau đó không làm đổi ảnh chụp.
+
+    private static Func<JObject> PropsOf(EntityObject entity)
     {
-        ["color"] = ColorToSpec(entity.Color),
-        ["linetype"] = LinetypeToSpec(entity.Linetype),
-        ["lineweight"] = LineweightToSpec(entity.Lineweight),
-    };
+        var color = ColorToSpec(entity.Color);
+        var linetype = LinetypeToSpec(entity.Linetype);
+        var lineweight = LineweightToSpec(entity.Lineweight);
+        return () => new JObject
+        {
+            ["color"] = color,
+            ["linetype"] = linetype,
+            ["lineweight"] = lineweight,
+        };
+    }
 
     private static void ApplyProps(DxfDocument doc, EntityObject entity, JObject props)
     {
@@ -298,33 +319,25 @@ internal static class DxfConvert
         string? oid = ReadOid(entity.XData);
         var props = PropsOf(entity);
         string type;
-        JObject? geom;
+        Func<JObject>? geom;
         bool supported = true;
         switch (entity)
         {
             case Line line:
                 type = "Line";
-                geom = new JObject { ["start"] = Pt(line.StartPoint), ["end"] = Pt(line.EndPoint) };
+                geom = LineGeom(line.StartPoint, line.EndPoint);
                 break;
             case Point point:
                 type = "Point";
-                geom = new JObject { ["position"] = Pt(point.Position) };
+                geom = PointGeom(point.Position);
                 break;
             case Circle circle:
                 type = "Circle";
-                geom = new JObject { ["center"] = Pt(circle.Center), ["radius"] = circle.Radius };
-                AddNormal(geom, circle.Normal);
+                geom = CircleGeom(circle.Center, circle.Radius, circle.Normal);
                 break;
             case Arc arc:
                 type = "Arc";
-                geom = new JObject
-                {
-                    ["center"] = Pt(arc.Center),
-                    ["radius"] = arc.Radius,
-                    ["startAngle"] = Rad(arc.StartAngle),
-                    ["endAngle"] = Rad(arc.EndAngle),
-                };
-                AddNormal(geom, arc.Normal);
+                geom = ArcGeom(arc.Center, arc.Radius, arc.StartAngle, arc.EndAngle, arc.Normal);
                 break;
             case Ellipse ellipse:
                 if (ellipse.MajorAxis <= 0.0 || ellipse.MinorAxis < 0.0)
@@ -343,24 +356,9 @@ internal static class DxfConvert
                     supported = false;
                     break;
                 }
-                double rot = Rad(ellipse.Rotation);
-                geom = new JObject
-                {
-                    ["center"] = Pt(ellipse.Center),
-                    ["majorAxis"] = new JArray(
-                        semiMajor * Math.Cos(rot),
-                        semiMajor * Math.Sin(rot),
-                        0.0),
-                    ["radiusRatio"] = ellipse.MinorAxis / ellipse.MajorAxis,
-                };
-                if (ellipse.IsFullEllipse)
-                    geom["closed"] = true;
-                else
-                {
-                    geom["startParam"] = Rad(ellipse.StartAngle);
-                    geom["endParam"] = Rad(ellipse.EndAngle);
-                }
-                AddNormal(geom, ellipse.Normal);
+                geom = EllipseGeom(ellipse.Center, semiMajor, Rad(ellipse.Rotation),
+                    ellipse.MinorAxis / ellipse.MajorAxis, ellipse.IsFullEllipse,
+                    ellipse.StartAngle, ellipse.EndAngle, ellipse.Normal);
                 break;
             case Polyline2D poly2d:
                 if (poly2d.SmoothType != PolylineSmoothType.NoSmooth)
@@ -371,8 +369,7 @@ internal static class DxfConvert
                     break;
                 }
                 type = "LWPolyline";
-                geom = LwGeom(poly2d.Vertexes, poly2d.IsClosed, poly2d.Elevation);
-                AddNormal(geom, poly2d.Normal);
+                geom = LwGeom(poly2d.Vertexes, poly2d.IsClosed, poly2d.Elevation, poly2d.Normal);
                 break;
             case Polyline3D poly3d:
                 if (poly3d.SmoothType != PolylineSmoothType.NoSmooth)
@@ -383,11 +380,7 @@ internal static class DxfConvert
                     break;
                 }
                 type = "Polyline3d";
-                var vertices = new JArray();
-                foreach (var position in poly3d.Vertexes)
-                    vertices.Add(Pt(position));
-                geom = new JObject { ["vertices"] = vertices };
-                if (poly3d.IsClosed) geom["closed"] = true;
+                geom = Polyline3dGeom(poly3d.Vertexes, poly3d.IsClosed);
                 break;
             case Text text:
                 if (text.Alignment != TextAlignment.BaselineLeft)
@@ -399,31 +392,14 @@ internal static class DxfConvert
                     break;
                 }
                 type = "Text";
-                geom = new JObject
-                {
-                    ["position"] = Pt(text.Position),
-                    ["height"] = text.Height,
-                    ["rotation"] = Rad(text.Rotation),
-                    ["contents"] = text.Value,
-                    ["style"] = Names.LowerAscii(text.Style.Name),
-                    ["widthFactor"] = text.WidthFactor,
-                    ["oblique"] = text.ObliqueAngle,
-                };
-                AddNormal(geom, text.Normal);
+                geom = TextGeom(text.Position, text.Height, text.Rotation, text.Value,
+                    Names.LowerAscii(text.Style.Name), text.WidthFactor, text.ObliqueAngle,
+                    text.IsBackward, text.IsUpsideDown, text.Normal);
                 break;
             case MText mtext:
                 type = "MText";
-                geom = new JObject
-                {
-                    ["location"] = Pt(mtext.Position),
-                    ["height"] = mtext.Height,
-                    ["rotation"] = Rad(mtext.Rotation),
-                    ["contents"] = mtext.Value,
-                    ["style"] = Names.LowerAscii(mtext.Style.Name),
-                    ["width"] = mtext.RectangleWidth,
-                    ["attachment"] = (int)mtext.AttachmentPoint,
-                };
-                AddNormal(geom, mtext.Normal);
+                geom = MTextGeom(mtext.Position, mtext.Height, mtext.Rotation, mtext.Value,
+                    Names.LowerAscii(mtext.Style.Name), mtext.RectangleWidth, (int)mtext.AttachmentPoint, mtext.Normal);
                 break;
             default:
                 type = entity.Type.ToString().ToUpperInvariant();
@@ -431,7 +407,9 @@ internal static class DxfConvert
                 supported = false;
                 break;
         }
-        return new WtEntity(entity.Handle, layerKey, oid, type, geom, props, !supported);
+        return supported && geom != null
+            ? new WtEntity(entity.Handle, layerKey, oid, type, geom, props)
+            : new WtEntity(entity.Handle, layerKey, oid, type, null, props(), true);
     }
 
     private static void AddNormal(JObject geom, Vector3 normal)
@@ -440,20 +418,123 @@ internal static class DxfConvert
         if (token != null) geom["normal"] = token["normal"];
     }
 
-    private static JObject LwGeom(IList<Polyline2DVertex> vertexes, bool closed, double elevation)
+    private static JObject WithNormal(JObject geom, Vector3 normal)
     {
-        var vertices = new JArray();
-        foreach (var vertex in vertexes)
-        {
-            vertices.Add(new JArray(
-                vertex.Position.X, vertex.Position.Y,
-                vertex.Bulge, vertex.StartWidth, vertex.EndWidth));
-        }
-        var geom = new JObject { ["vertices"] = vertices };
-        if (closed) geom["closed"] = true;
-        if (elevation != 0.0) geom["elevation"] = elevation;
+        AddNormal(geom, normal);
         return geom;
     }
+
+    private static Func<JObject> LineGeom(Vector3 start, Vector3 end) =>
+        () => new JObject { ["start"] = Pt(start), ["end"] = Pt(end) };
+
+    private static Func<JObject> PointGeom(Vector3 position) =>
+        () => new JObject { ["position"] = Pt(position) };
+
+    private static Func<JObject> CircleGeom(Vector3 center, double radius, Vector3 normal) =>
+        () => WithNormal(new JObject { ["center"] = Pt(center), ["radius"] = radius }, normal);
+
+    private static Func<JObject> ArcGeom(Vector3 center, double radius, double startAngle, double endAngle, Vector3 normal) =>
+        () => WithNormal(new JObject
+        {
+            ["center"] = Pt(center),
+            ["radius"] = radius,
+            ["startAngle"] = Rad(startAngle),
+            ["endAngle"] = Rad(endAngle),
+        }, normal);
+
+    private static Func<JObject> EllipseGeom(
+        Vector3 center, double semiMajor, double rotation, double radiusRatio, bool full,
+        double startAngle, double endAngle, Vector3 normal) => () =>
+    {
+        var geom = new JObject
+        {
+            ["center"] = Pt(center),
+            ["majorAxis"] = new JArray(
+                semiMajor * Math.Cos(rotation),
+                semiMajor * Math.Sin(rotation),
+                0.0),
+            ["radiusRatio"] = radiusRatio,
+        };
+        if (full)
+            geom["closed"] = true;
+        else
+        {
+            geom["startParam"] = EllipseParam(startAngle, radiusRatio);
+            geom["endParam"] = EllipseParam(endAngle, radiusRatio);
+        }
+        return WithNormal(geom, normal);
+    };
+
+    private static Func<JObject> LwGeom(IList<Polyline2DVertex> vertexes, bool closed, double elevation, Vector3 normal)
+    {
+        var values = new double[vertexes.Count * 5];
+        int next = 0;
+        foreach (var vertex in vertexes)
+        {
+            values[next++] = vertex.Position.X;
+            values[next++] = vertex.Position.Y;
+            values[next++] = vertex.Bulge;
+            values[next++] = vertex.StartWidth;
+            values[next++] = vertex.EndWidth;
+        }
+        return () =>
+        {
+            var vertices = new JArray();
+            for (int i = 0; i < values.Length; i += 5)
+                vertices.Add(new JArray(values[i], values[i + 1], values[i + 2], values[i + 3], values[i + 4]));
+            var geom = new JObject { ["vertices"] = vertices };
+            if (closed) geom["closed"] = true;
+            if (elevation != 0.0) geom["elevation"] = elevation;
+            return WithNormal(geom, normal);
+        };
+    }
+
+    private static Func<JObject> Polyline3dGeom(IList<Vector3> vertexes, bool closed)
+    {
+        var positions = new List<Vector3>(vertexes);
+        return () =>
+        {
+            var vertices = new JArray();
+            foreach (var position in positions)
+                vertices.Add(Pt(position));
+            var geom = new JObject { ["vertices"] = vertices };
+            if (closed) geom["closed"] = true;
+            return geom;
+        };
+    }
+
+    private static Func<JObject> TextGeom(
+        Vector3 position, double height, double rotation, string contents, string style,
+        double widthFactor, double oblique, bool mirrorX, bool mirrorY, Vector3 normal) => () =>
+    {
+        var geom = new JObject
+        {
+            ["position"] = Pt(position),
+            ["height"] = height,
+            ["rotation"] = Rad(rotation),
+            ["contents"] = contents,
+            ["style"] = style,
+            ["widthFactor"] = widthFactor,
+            // netDxf giữ góc nghiêng bằng độ như tệp DXF (nhóm 51); blob dùng radian như AutoCAD.
+            ["oblique"] = Rad(oblique),
+        };
+        if (mirrorX) geom["mirrorX"] = true;
+        if (mirrorY) geom["mirrorY"] = true;
+        return WithNormal(geom, normal);
+    };
+
+    private static Func<JObject> MTextGeom(
+        Vector3 location, double height, double rotation, string contents, string style,
+        double width, int attachment, Vector3 normal) => () => WithNormal(new JObject
+    {
+        ["location"] = Pt(location),
+        ["height"] = height,
+        ["rotation"] = Rad(rotation),
+        ["contents"] = contents,
+        ["style"] = style,
+        ["width"] = width,
+        ["attachment"] = attachment,
+    }, normal);
 
     /// <summary>Tạo entity netDxf mới từ thao tác `Create` (đích đã kiểm tra hợp lệ ở core).</summary>
     public static EntityObject CreateEntity(DxfDocument doc, Layer layer, string type, JObject geom, JObject props)
@@ -572,8 +653,8 @@ internal static class DxfConvert
         }
         else
         {
-            ellipse.StartAngle = Deg(ToDouble(geom["startParam"]!, "startParam"));
-            ellipse.EndAngle = Deg(ToDouble(geom["endParam"]!, "endParam"));
+            ellipse.StartAngle = EllipseAngle(ToDouble(geom["startParam"]!, "startParam"), ratio);
+            ellipse.EndAngle = EllipseAngle(ToDouble(geom["endParam"]!, "endParam"), ratio);
         }
         ApplyNormal(ellipse, geom["normal"]);
         return ellipse;
@@ -582,7 +663,8 @@ internal static class DxfConvert
     private static void ApplyEllipse(Ellipse ellipse, JObject geom)
     {
         var major = ToVector3(geom["majorAxis"]!, "majorAxis");
-        double length = Math.Sqrt(major.X * major.X + major.Y * major.Y);
+        // netDxf luu truong truc day du (duong kinh), nhu NewEllipse.
+        double length = 2.0 * Math.Sqrt(major.X * major.X + major.Y * major.Y);
         if (length <= 0.0)
             throw DxfErrors.BadSchema("majorAxis phai co do dai duong");
         double ratio = ToDouble(geom["radiusRatio"]!, "radiusRatio");
@@ -598,8 +680,8 @@ internal static class DxfConvert
         }
         else
         {
-            ellipse.StartAngle = Deg(ToDouble(geom["startParam"]!, "startParam"));
-            ellipse.EndAngle = Deg(ToDouble(geom["endParam"]!, "endParam"));
+            ellipse.StartAngle = EllipseAngle(ToDouble(geom["startParam"]!, "startParam"), ratio);
+            ellipse.EndAngle = EllipseAngle(ToDouble(geom["endParam"]!, "endParam"), ratio);
         }
     }
 
@@ -674,7 +756,7 @@ internal static class DxfConvert
         text.Rotation = Deg(ToDouble(geom["rotation"]!, "rotation"));
         text.Style = FindOrCreateStyle(doc, RequireString(geom, "style"));
         if (geom["widthFactor"] != null) text.WidthFactor = ToDouble(geom["widthFactor"]!, "widthFactor");
-        if (geom["oblique"] != null) text.ObliqueAngle = ToDouble(geom["oblique"]!, "oblique");
+        if (geom["oblique"] != null) text.ObliqueAngle = Deg(ToDouble(geom["oblique"]!, "oblique"));
         if (IsTrue(geom["mirrorX"])) text.IsBackward = true;
         if (IsTrue(geom["mirrorY"])) text.IsUpsideDown = true;
         ApplyNormal(text, geom["normal"]);
@@ -692,7 +774,7 @@ internal static class DxfConvert
         text.Value = RequireContents(geom);
         text.Style = FindOrCreateStyle(doc, RequireString(geom, "style"));
         text.WidthFactor = geom["widthFactor"] != null ? ToDouble(geom["widthFactor"]!, "widthFactor") : 1.0;
-        text.ObliqueAngle = geom["oblique"] != null ? ToDouble(geom["oblique"]!, "oblique") : 0.0;
+        text.ObliqueAngle = geom["oblique"] != null ? Deg(ToDouble(geom["oblique"]!, "oblique")) : 0.0;
         text.IsBackward = IsTrue(geom["mirrorX"]);
         text.IsUpsideDown = IsTrue(geom["mirrorY"]);
     }

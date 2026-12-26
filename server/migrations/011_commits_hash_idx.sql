@@ -1,4 +1,4 @@
--- 011_commits_hash_idx.sql — chỉ mục tra commit theo mã băm (P6-10a).
+-- 011_commits_hash_idx.sql — chỉ mục tra commit theo mã băm.
 --
 -- `ANCESTORS_CTE_*` đi ngược cha bằng `JOIN commits c ON c.hash = a.hash`.
 -- Khoá chính là (repo_id, hash), nhưng khi repo_id là tham số và hash đến từ

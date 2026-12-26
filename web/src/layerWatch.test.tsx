@@ -44,7 +44,7 @@ function renderList() {
   );
 }
 
-describe('mau theo doi layer', () => {
+describe('mau theo doi label', () => {
   it('chuan hoa va khop giong server', () => {
     expect(normalizeWatchPattern(' hien_trang_* ')).toBe('HIEN_TRANG_*');
     expect(normalizeWatchPattern('')).toBeNull();
@@ -56,7 +56,7 @@ describe('mau theo doi layer', () => {
   });
 });
 
-describe('chu thong bao theo layer (P7-06)', () => {
+describe('chu thong bao theo label', () => {
   it('layer_watch ghi so them, sua, xoa va link toi compare', () => {
     const view = describeNotification(
       item({
@@ -69,7 +69,7 @@ describe('chu thong bao theo layer (P7-06)', () => {
         },
       }),
     );
-    expect(view.title).toBe('an đã đổi 1 layer bạn theo dõi: HIEN_TRANG_NHA');
+    expect(view.title).toBe('an đã đổi 1 label bạn theo dõi: HIEN_TRANG_NHA');
     expect(view.detail).toBe('1 thêm, 3 sửa, 2 xóa');
     expect(view.to).toBe(`/mo/dr/compare/${'a'.repeat(64)}...${'b'.repeat(64)}`);
   });
@@ -78,29 +78,29 @@ describe('chu thong bao theo layer (P7-06)', () => {
     const foreign = describeNotification(
       item({kind: 'layer_foreign', data: {from: 'a', to: 'b', layers: [{layer: 'THIET_KE'}], editors: ['An']}}),
     );
-    expect(foreign.title).toBe('An đã sửa layer THIET_KE của đội bạn');
+    expect(foreign.title).toBe('An đã sửa label THIET_KE của đội bạn');
     expect(foreign.to).toBe('/mo/dr/compare/a...b');
     const impact = describeNotification(
       item({kind: 'impact_review', data: {to: 'abcdef1234', count: 4, layers: [{layer: 'THIET_KE', count: 4}]}}),
     );
     expect(impact.title).toBe('4 object cần xem lại do commit abcdef1');
-    expect(impact.detail).toBe('Layer: THIET_KE');
+    expect(impact.detail).toBe('Label: THIET_KE');
   });
 
   it('du lieu hong khong gay loi', () => {
-    expect(describeNotification(item({data: {layers: 'x', totals: null}})).title).toContain('0 layer');
+    expect(describeNotification(item({data: {layers: 'x', totals: null}})).title).toContain('0 label');
   });
 });
 
-describe('nut theo doi o danh sach layer', () => {
+describe('nut theo doi o danh sach label', () => {
   it('chua dang nhap thi khong co nut theo doi', async () => {
     mockFetch([{match: (u: string) => u.endsWith('/api/v1/me'), status: 401, body: {error: {code: 'unauthenticated', message: 'x'}}}]);
     renderList();
     expect(await screen.findByText('HIEN_TRANG_NHA')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /Theo dõi layer/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Theo dõi label/})).not.toBeInTheDocument();
   });
 
-  it('theo doi mot layer goi PUT; layer da duoc mau * bao thi chi ghi chu', async () => {
+  it('theo doi mot label goi PUT; label da duoc mau * bao thi chi ghi chu', async () => {
     let patterns: Array<{pattern: string; createdAt: string}> = [{pattern: 'HIEN_*', createdAt: '2026-11-25T00:00:00Z'}];
     const calls = mockFetch([
       ME,
@@ -117,11 +117,11 @@ describe('nut theo doi o danh sach layer', () => {
     ]);
     renderList();
     expect(await screen.findByText('Theo dõi qua HIEN_*')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', {name: 'Theo dõi layer THIET_KE'}));
+    await user.click(await screen.findByRole('button', {name: 'Theo dõi label THIET_KE'}));
     await waitFor(() => {
       expect(calls).toContain(`PUT ${SUBS}/THIET_KE`);
     });
-    expect(await screen.findByRole('button', {name: 'Bỏ theo dõi layer THIET_KE'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Bỏ theo dõi label THIET_KE'})).toBeInTheDocument();
   });
 });
 
@@ -133,8 +133,8 @@ describe('LayerWatchPanel', () => {
       {method: 'PUT', match: (u: string) => u.endsWith(`${SUBS}/HIEN_TRANG_*`), status: 200, body: {pattern: 'HIEN_TRANG_*', createdAt: '2026-11-25T00:00:00Z'}},
     ]);
     renderWithProviders(<LayerWatchPanel owner="mo" repo="dr" />);
-    expect(await screen.findByText('Bạn chưa theo dõi layer nào.')).toBeInTheDocument();
-    const input = screen.getByLabelText('Tên layer hoặc mẫu cần theo dõi');
+    expect(await screen.findByText('Bạn chưa theo dõi label nào.')).toBeInTheDocument();
+    const input = screen.getByLabelText('Tên label hoặc mẫu cần theo dõi');
     await user.type(input, 'a*b');
     await user.click(screen.getByRole('button', {name: 'Theo dõi'}));
     expect(await screen.findByRole('alert')).toHaveTextContent('Mẫu không hợp lệ');

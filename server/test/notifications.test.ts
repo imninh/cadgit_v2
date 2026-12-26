@@ -1,5 +1,5 @@
 /**
- * P7-04: bình luận pull request, theo dõi repo, thông báo. DB thật (cadgit_test).
+ * bình luận pull request, theo dõi repo, thông báo. DB thật (cadgit_test).
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -151,7 +151,7 @@ function commentsUrl(number: number, id?: number): string {
   return `/api/v1/repos/chu/repo/pulls/${number}/comments${id === undefined ? '' : `/${id}`}`;
 }
 
-describe('thong bao khi push (P7-04)', () => {
+describe('thong bao khi push', () => {
   it('push nhanh mac dinh: nguoi co Write nhan, nguoi gay ra va nguoi chi Read khong nhan; mot push mot thong bao', async () => {
     const c0 = await createCommit([], 'goc', [[OID_1, blobAt(1)]]);
     await setRef('refs/heads/main', c0, null);
@@ -189,7 +189,7 @@ describe('thong bao khi push (P7-04)', () => {
   });
 });
 
-describe('theo doi repo (P7-04)', () => {
+describe('theo doi repo', () => {
   it('GET/PUT/DELETE subscription: mac dinh theo quyen, nguoi Read theo doi duoc, nguoi Write bo theo doi duoc', async () => {
     const get = async (who: string) =>
       request(app).get('/api/v1/repos/chu/repo/subscription').set('Cookie', cookies[who] as string);
@@ -213,7 +213,7 @@ describe('theo doi repo (P7-04)', () => {
   });
 });
 
-describe('binh luan pull request (P7-04)', () => {
+describe('binh luan pull request', () => {
   it('PR mo, binh luan, merge: dung nguoi nhan cho tung loai su kien', async () => {
     await baseAndFeature();
     await pool.query('DELETE FROM notifications');
@@ -328,7 +328,7 @@ describe('binh luan pull request (P7-04)', () => {
   });
 });
 
-describe('API thong bao (P7-04)', () => {
+describe('API thong bao', () => {
   it('danh dau da doc chi tac dong thong bao cua chinh minh; loc unread va phan trang', async () => {
     const c0 = await createCommit([], 'goc', [[OID_1, blobAt(1)]]);
     await setRef('refs/heads/main', c0, null);

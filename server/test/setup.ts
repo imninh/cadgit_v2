@@ -7,6 +7,9 @@
  * `cadgit_test`.
  */
 
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { Pool } from 'pg';
 
 import { loadEnvFiles } from '../src/config.js';
@@ -51,6 +54,7 @@ export async function setup(): Promise<void> {
     {
       port: base.port,
       nodeEnv: 'test',
+      secureCookie: false,
       db: { ...base, name: TEST_DB_NAME },
       sessionSecret: TEST_SESSION_SECRET,
       corsOrigin: 'http://localhost:5180',
@@ -61,6 +65,7 @@ export async function setup(): Promise<void> {
       publicUrl: 'http://localhost:3400',
       anonRateLimitPerMinute: 1000000,
       newAccountRepoLimit: 20,
+      rasterCache: { dir: join(tmpdir(), 'cadgit-raster-test-setup'), maxBytes: 1024 * 1024 },
     },
     TEST_DB_NAME,
   );

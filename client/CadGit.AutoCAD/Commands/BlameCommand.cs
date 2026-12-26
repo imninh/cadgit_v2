@@ -48,8 +48,8 @@ namespace CadGit.AutoCAD.Commands
                     return;
                 }
                 var repo = LocalRepo.Open(repoDir);
-                var settings = PluginSettings.Load();
-                string token = CredentialStore.LoadToken() ?? string.Empty;
+                string serverUrl = RepoServer.UrlOf(repo);
+                string token = RepoServer.TokenFor(serverUrl);
                 string? owner = repo.Config.Remote != null ? repo.Config.Remote.Owner : null;
                 string? repoName = repo.Config.Remote != null ? repo.Config.Remote.Repo : null;
                 if (owner == null || repoName == null || string.IsNullOrEmpty(token))
@@ -60,7 +60,7 @@ namespace CadGit.AutoCAD.Commands
                 AsyncRunner.RunWithToken<IReadOnlyList<BlameRow>>(
                     doc,
                     "cadgit - Lịch sử object",
-                    settings.ServerUrl,
+                    serverUrl,
                     token,
                     async (client, ct, progress) =>
                     {
@@ -69,7 +69,7 @@ namespace CadGit.AutoCAD.Commands
                             var history = await client.GetObjectHistoryAsync(owner, repoName, oid, ct).ConfigureAwait(false);
                             return ToRows(history);
                         }
-                        catch (CadGitApiException)
+                        catch (CadGitApiException ex) when (!AsyncRunner.IsCancelled(ex))
                         {
                             // Rớt mạng / object chưa từng push: lịch sử cục bộ.
                             return LocalRows(repo, oid);
@@ -94,7 +94,8 @@ namespace CadGit.AutoCAD.Commands
             ShowDialog(rows, false);
         }
 
-        private static List<BlameRow> LocalRows(LocalRepo repo, string oid)
+        /// <summary>Bảng lịch sử cục bộ (quét log HEAD); `CG_SELFTEST` dùng chung.</summary>
+        internal static List<BlameRow> LocalRows(LocalRepo repo, string oid)
         {
             var rows = new List<BlameRow>();
             var head = repo.Refs.ReadHead().Hash;
@@ -102,7 +103,11 @@ namespace CadGit.AutoCAD.Commands
             string? lastBlob = null;
             string? lastLayer = null;
             bool seen = false;
-            foreach (var hash in repo.Log(head, 200))
+            // `Log` trả mới trước; phải duyệt từ cũ tới mới thì commit đầu
+            // tiên có object mới là "Thêm" (trước đây nhãn Thêm/Sửa bị đảo).
+            var history = new List<string>(repo.Log(head, 200));
+            history.Reverse();
+            foreach (var hash in history)
             {
                 var snapshot = repo.LoadSnapshot(hash);
                 if (!snapshot.Objects.TryGetValue(oid, out CadGit.Core.SnapshotObject? obj) || obj == null)
@@ -130,10 +135,12 @@ namespace CadGit.AutoCAD.Commands
                 lastBlob = obj.Blob;
                 lastLayer = obj.Layer;
             }
+            rows.Reverse();
             return rows;
         }
 
-        private static List<BlameRow> ToRows(IReadOnlyList<ObjectHistoryEntry> history)
+        /// <summary>Bảng lịch sử từ API server; `CG_SELFTEST` dùng chung.</summary>
+        internal static List<BlameRow> ToRows(IReadOnlyList<ObjectHistoryEntry> history)
         {
             var rows = new List<BlameRow>();
             foreach (var entry in history)
@@ -155,7 +162,7 @@ namespace CadGit.AutoCAD.Commands
             }
         }
 
-        private sealed class BlameRow
+        internal sealed class BlameRow
         {
             public string Hash { get; }
             public string Message { get; }
@@ -201,6 +208,18 @@ namespace CadGit.AutoCAD.Commands
                 list.Columns.Add("Tác giả", 100);
                 list.Columns.Add("Loại", 80);
                 list.Columns.Add("Lời nhắn", 280);
+                // Cột theo tỉ lệ bề rộng danh sách: ListView không tự co giãn cột theo DPI.
+                System.EventHandler fitColumns = (s, e) =>
+                {
+                    int total = list.ClientSize.Width;
+                    if (total <= 0) return;
+                    list.Columns[0].Width = total * 14 / 100;
+                    list.Columns[1].Width = total * 22 / 100;
+                    list.Columns[2].Width = total * 12 / 100;
+                    list.Columns[3].Width = total - list.Columns[0].Width - list.Columns[1].Width - list.Columns[2].Width;
+                };
+                list.Resize += fitColumns;
+                list.HandleCreated += fitColumns;
                 if (rows.Count == 0)
                 {
                     list.Items.Add(new ListViewItem(new[] { "-", "-", "-", "Object chưa từng được push (không có lịch sử)." }));

@@ -1,9 +1,9 @@
 /**
- * Ghi cờ "cần xem lại" khi nhánh mặc định đổi (P7-07).
+ * Ghi cờ "cần xem lại" khi nhánh mặc định đổi.
  *
  * Chọn tính **trong cùng transaction** với việc đổi ref (`updateRef`): cờ và ref
  * luôn khớp nhau, không có khoảng hở mà người khác đã thấy commit mới nhưng chưa
- * thấy cờ. Chi phí đo được ở `docs/report/P7-07.md`; khi repo không có quy tắc
+ * thấy cờ. Chi phí đo được ở báo cáo đo của dự án; khi repo không có quy tắc
  * và không có cờ mở thì hàm thoát sau hai truy vấn nhỏ. Lỗi tính cờ nằm trong
  * SAVEPOINT: nó không bao giờ làm hỏng một lần push.
  */
@@ -85,6 +85,25 @@ async function causingCommits(
   return new Map(result.rows.map((row) => [row.oid, row.commit_hash]));
 }
 
+/**
+ * Object nguồn được thêm mới vào layer mà commit cũ chưa có object nào: đó là
+ * nhập liệu lần đầu của layer, không phải thay đổi cần ai xem lại.
+ */
+function firstImportSources(
+  oldSnapshot: { readonly objects: Readonly<Record<string, { readonly layer: string }>> },
+  changes: readonly Change[],
+): Set<string> {
+  const oldLayers = new Set<string>();
+  for (const entry of Object.values(oldSnapshot.objects)) oldLayers.add(entry.layer);
+  const skip = new Set<string>();
+  for (const change of changes) {
+    if (change.change === 'add' && change.newLayer !== null && !oldLayers.has(change.newLayer)) {
+      skip.add(change.oid);
+    }
+  }
+  return skip;
+}
+
 /** Kết quả ghi cờ (dùng cho test và đo). */
 export interface ImpactRecord {
   readonly created: number;
@@ -136,7 +155,15 @@ export async function recordImpact(
   // 2. Cờ mới.
   if (rules.length === 0) return { created: 0, resolved };
   const snapshot = flatten(roots.newRoot, load);
-  const pairs = await findImpacts(client, repoId, rules, changes, new Map(Object.entries(snapshot.objects)));
+  const skipSources = firstImportSources(flatten(roots.oldRoot, load), changes);
+  const pairs = await findImpacts(
+    client,
+    repoId,
+    rules,
+    changes,
+    new Map(Object.entries(snapshot.objects)),
+    skipSources,
+  );
   if (pairs.length === 0) return { created: 0, resolved };
 
   const sourceOids = [...new Set(pairs.map((pair) => pair.sourceOid))];

@@ -299,7 +299,7 @@ const wtTextGeom = z.object({
 }).refine(
   (value) => {
     // Working tree: can le khac trai thi phai co alignPoint. Can trai thi
-    // alignPoint thua van duoc bo khi ghi blob (quy tac 3 cua PM, 22/10/2026).
+    // alignPoint thua van duoc bo khi ghi blob.
     const aligned =
       (value.hAlign !== undefined && value.hAlign !== 0) ||
       (value.vAlign !== undefined && value.vAlign !== 0);

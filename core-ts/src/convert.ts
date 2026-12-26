@@ -218,7 +218,7 @@ function toBlobGeom(entity: WtEntity): Record<string, unknown> {
         }
         out.alignPoint = q6Point(alignPoint);
       }
-      // Can trai thi alignPoint thua duoc bo han (quy tac 3 cua PM, 22/10/2026).
+      // Can trai thi alignPoint thua duoc bo han.
       if (g.mirrorX === true) out.mirrorX = true;
       if (g.mirrorY === true) out.mirrorY = true;
       const normal = blobNormalField(g.normal);

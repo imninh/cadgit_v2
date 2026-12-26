@@ -1,5 +1,5 @@
 /**
- * P7-03: bảo vệ nhánh. Dùng DB thật (cadgit_test), không mock.
+ * bảo vệ nhánh. Dùng DB thật (cadgit_test), không mock.
  * Phần thuần (khớp mẫu, chọn quy tắc) là đơn vị nhỏ nằm trong cùng file.
  */
 
@@ -110,7 +110,7 @@ async function updateRef(body: Record<string, unknown>, c: string) {
   return request(app).post('/api/v1/repos/chu/repo/git/refs/update').set('Cookie', c).send(body);
 }
 
-describe('API bao ve nhanh (P7-03)', () => {
+describe('API bao ve nhanh', () => {
   it('Admin dat, doc, sua va bo quy tac; quyen Read xem duoc', async () => {
     const owner = await loginOf('chu');
     const put = await putRule('release/*', { requirePullRequest: true, requiredApprovals: 1 }, owner);
@@ -160,7 +160,7 @@ describe('API bao ve nhanh (P7-03)', () => {
   });
 });
 
-describe('push vao nhanh duoc bao ve (P7-03)', () => {
+describe('push vao nhanh duoc bao ve', () => {
   it('cap nhat va xoa nhanh bao ve: 403 protected_branch; tao nhanh moi van duoc; site admin khong duoc mien', async () => {
     const owner = await loginOf('chu');
     const c0 = await createCommit(app, owner, { authorId: ownerId, parents: [], message: 'goc' });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTree,
   diffSnapshots,
+  diffTreeLayers,
   diffTrees,
   flatten,
   type LoadedObject,
@@ -252,6 +253,28 @@ describe('diffTrees (spec/protocol.md §7, tang dan)', () => {
         diffSnapshots(before, after),
       );
     }
+  });
+
+  it('diffTreeLayers bang layerChanges cua diffTrees va khong nap bucket', () => {
+    const RED_A = { name: 'A', props: { ...LAYER_A.props, color: 'aci:1', description: 'duong' } };
+    const before: Snapshot = {
+      layers: { A: LAYER_A, C: { ...LAYER_A, name: 'C' } },
+      objects: { [OID_1]: { layer: 'A', blob: BLOB_A }, [OID_2]: { layer: 'C', blob: BLOB_B } },
+    };
+    const after: Snapshot = {
+      layers: { A: RED_A, B: LAYER_B },
+      objects: { [OID_1]: { layer: 'A', blob: BLOB_C }, [OID_3]: { layer: 'B', blob: BLOB_A } },
+    };
+    const from = buildTree(before).root;
+    const to = buildTree(after).root;
+    for (const [old, next] of [[from, to], [to, from], [null, to], [to, to]] as const) {
+      const store = storeFor([before, after]);
+      const layers = diffTreeLayers(old, next, store.load);
+      const kinds = store.loads.map((hash) => (JSON.parse(store.load(hash)?.body ?? '{}') as { t: string }).t);
+      expect(kinds).not.toContain('bucket');
+      expect(layers).toEqual(diffTrees(old, next, store.load).layerChanges);
+    }
+    expect(diffTreeLayers(from, to, storeFor([before, after]).load).map((item) => item.change)).toEqual(['modify', 'add']);
   });
 
   it('sua 1 object trong cay 10.000 object chi nap vai object', () => {

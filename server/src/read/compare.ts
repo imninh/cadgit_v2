@@ -1,5 +1,5 @@
 /**
- * So sánh hai nhánh / hai commit — `GET …/compare/{range}` (P3-08).
+ * So sánh hai nhánh / hai commit — `GET …/compare/{range}`.
  *
  * `mergeBase` dùng hàm của `core-ts` (`spec/protocol.md` §6.7): trong tập tổ
  * tiên chung chọn phần tử có `generation` **lớn nhất**, hòa thì **hash nhỏ nhất
@@ -11,7 +11,7 @@ import type { Pool } from 'pg';
 
 import { diffTrees, mergeBase, type Change, type CommitGraph, type LayerChange } from '@cadgit/core';
 
-import { loadTreeObjects, loaderOf } from '../git/treeObjects.js';
+import { loadDifferingTrees, loaderOf } from '../git/treeObjects.js';
 import { foreignLayersByCommit } from '../layers/owners.js';
 
 import { resolveRef } from './resolveRef.js';
@@ -38,7 +38,10 @@ export interface CompareOut {
   readonly layerChanges: LayerChange[];
 }
 
-/** So sánh hai vế của một khoảng `base...head`. */
+/**
+ * So sánh hai vế của một khoảng `base...head`. `changes` là **toàn bộ** thay đổi:
+ * nơi trả ra API tự cắt trang bằng `pageOf`, cảnh báo ảnh hưởng thì cần đủ.
+ */
 export async function compareRefs(
   pool: Pool,
   repoId: number,
@@ -97,11 +100,7 @@ export async function compareRefs(
   // Khong co merge base thi base la snapshot rong, nhung cay cua head van can nap.
   const mergeBaseTree =
     mergeBaseHash === null ? null : (ancestors.get(mergeBaseHash)?.tree ?? null);
-  const store = await loadTreeObjects(
-    pool,
-    repoId,
-    mergeBaseTree === null ? [head.tree] : [mergeBaseTree, head.tree],
-  );
+  const store = await loadDifferingTrees(pool, repoId, mergeBaseTree, head.tree, 'buckets');
   const diff = diffTrees(mergeBaseTree, head.tree, loaderOf(store));
 
   return {

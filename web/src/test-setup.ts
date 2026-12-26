@@ -3,10 +3,15 @@ import {afterEach, beforeAll, vi} from 'vitest';
 
 import '@testing-library/jest-dom/vitest';
 
+import {LOCALE_STORAGE_KEY, resetLocale} from './i18n/LocaleContext';
+
 // Vitest chạy không globals nên Testing Library không tự dọn DOM sau mỗi
 // test: dọn tay để các test trong một file không nhìn thấy nhau.
 afterEach(() => {
   cleanup();
+  // Ngôn ngữ: mỗi test bắt đầu ở mặc định tiếng Việt.
+  window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+  resetLocale();
 });
 
 // jsdom không có window.matchMedia (Primer dùng cho overlay/menu):

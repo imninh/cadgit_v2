@@ -1,14 +1,14 @@
 /**
- * Thông báo theo layer (P7-06, D48). Chạy khi ref **nhánh mặc định** đổi (push hoặc
+ * Thông báo theo layer. Chạy khi ref **nhánh mặc định** đổi (push hoặc
  * merge PR; cả hai đều đi qua `updateRef`), một lần cho cả khoảng (cũ, mới]:
  *
  * - `layer_watch`: người theo dõi mẫu layer nhận số object thêm, sửa, xóa của từng
  *   layer khớp. Đếm trên **diff ròng** giữa hai cây gốc (cùng cách `compare`), nên
  *   push 5 commit là một thông báo và object sửa hai lần chỉ tính một.
  * - `layer_foreign`: chủ layer nhận "X đã sửa layer Y của đội bạn", theo
- *   `commit_layer_flags` (P7-05) của các commit trong khoảng.
+ *   `commit_layer_flags` của các commit trong khoảng.
  * - `impact_review`: người theo dõi layer phụ thuộc nhận "N object cần xem lại",
- *   theo `impact_flags` (P7-07) vừa được ghi trong cùng transaction.
+ *   theo `impact_flags` vừa được ghi trong cùng transaction.
  *
  * Không báo cho người gây ra thay đổi; người đã mất quyền Read không nhận
  * (`notifyUsers`). Tạo nhánh mặc định lần đầu là nhập liệu ban đầu: không thông báo.

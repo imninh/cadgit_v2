@@ -34,8 +34,22 @@ namespace CadGit.AutoCAD.Ui
             _view.CloseClicked += (s, e) =>
             {
                 _paletteSet.Visible = false;
-                Closed?.Invoke(this, EventArgs.Empty);
+                RaiseClosed();
             };
+            // nút X của khung cũng là đóng palette, như ResolvePalette.
+            _paletteSet.StateChanged += (s, e) =>
+            {
+                if (e.NewState == StateEventIndex.Hide) RaiseClosed();
+            };
+        }
+
+        private bool _closedRaised;
+
+        private void RaiseClosed()
+        {
+            if (_disposed || _closedRaised) return;
+            _closedRaised = true;
+            Closed?.Invoke(this, EventArgs.Empty);
         }
 
         public void Show(IReadOnlyList<StatusGroup> groups, IReadOnlyList<string> warnings, string unsupportedSummary)
@@ -54,12 +68,23 @@ namespace CadGit.AutoCAD.Ui
             _view.Dispose();
         }
 
+        /// <summary>Chỉ cho `CG_SELFTEST`: đọc nội dung palette như người dùng thấy.</summary>
+        internal Control ViewForTest => _view;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: palette còn đang hiện.</summary>
+        internal bool ShownForTest => !_disposed && _paletteSet.Visible;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: ẩn khung palette như khi người dùng bấm X của khung.</summary>
+        internal void HideFrameForTest()
+        {
+            if (!_disposed) _paletteSet.Visible = false;
+        }
+
         private sealed class StatusView : UserControl
         {
-            private readonly ListView _list;
+            private readonly ChangeList _list;
             private readonly Label _warningsLabel;
             private readonly Button _refreshButton;
-            private readonly Dictionary<int, string> _handles = new Dictionary<int, string>();
 
             public event EventHandler? RefreshClicked;
             public event EventHandler<string>? RowActivated;
@@ -76,25 +101,12 @@ namespace CadGit.AutoCAD.Ui
                     Height = 44,
                     ForeColor = Color.FromArgb(150, 80, 0),
                 };
-                _list = new ListView
-                {
-                    Dock = DockStyle.Fill,
-                    View = View.Details,
-                    FullRowSelect = true,
-                    MultiSelect = false,
-                    HideSelection = false,
-                };
+                _list = new ChangeList { Dock = DockStyle.Fill };
                 _list.Columns.Add("Trạng thái", 90);
                 _list.Columns.Add("Kiểu", 90);
                 _list.Columns.Add("Oid", 80);
                 _list.Columns.Add("Mô tả", 220);
-                _list.DoubleClick += (s, e) =>
-                {
-                    if (_list.SelectedItems.Count == 0) return;
-                    int index = _list.SelectedItems[0].Index;
-                    if (_handles.TryGetValue(index, out string? handle) && handle != null)
-                        RowActivated?.Invoke(this, handle);
-                };
+                _list.RowActivated += (s, handle) => RowActivated?.Invoke(this, handle);
                 var bottom = new Panel { Dock = DockStyle.Bottom, Height = 40 };
                 _refreshButton = new Button { Text = "Làm mới", Location = new Point(8, 6), Size = new Size(96, 28) };
                 _refreshButton.Click += (s, e) => RefreshClicked?.Invoke(this, EventArgs.Empty);
@@ -110,24 +122,18 @@ namespace CadGit.AutoCAD.Ui
 
             public void ShowData(IReadOnlyList<StatusGroup> groups, IReadOnlyList<string> warnings, string unsupportedSummary)
             {
-                _list.BeginUpdate();
-                _list.Groups.Clear();
-                _list.Items.Clear();
-                _handles.Clear();
-                int row = 0;
+                var rows = new List<ChangeListRow>();
                 foreach (var group in groups)
                 {
-                    var listGroup = new ListViewGroup(group.LayerName + " (" + group.Rows.Count + ")");
-                    _list.Groups.Add(listGroup);
+                    string title = group.LayerName + " (" + group.Rows.Count + ")";
                     foreach (var item in group.Rows)
                     {
-                        var viewItem = new ListViewItem(new[] { item.KindText, item.Type ?? "?", item.OidShort, item.Description }, listGroup);
-                        _list.Items.Add(viewItem);
-                        _handles[row] = item.Handle ?? string.Empty;
-                        row++;
+                        rows.Add(new ChangeListRow(
+                            new[] { item.KindText, item.Type ?? "?", item.OidShort, item.Description },
+                            title, item.Handle ?? string.Empty));
                     }
                 }
-                _list.EndUpdate();
+                _list.ShowRows(rows);
                 var lines = new List<string>(warnings);
                 if (unsupportedSummary.Length > 0) lines.Add(unsupportedSummary);
                 _warningsLabel.Text = string.Join(Environment.NewLine, lines);

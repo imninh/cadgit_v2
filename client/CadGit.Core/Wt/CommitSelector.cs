@@ -5,13 +5,37 @@ namespace CadGit.Core.Wt;
 
 /// <summary>
 /// Chọn thay đổi để commit: cây mới = cây HEAD + chỉ các thay đổi được tick
-/// (docs/plan/plan.md §6.6, spec/protocol.md §8). Thay đổi không tick ở lại bản vẽ.
+///. Thay đổi không tick ở lại bản vẽ.
 ///
 /// Xóa ghi theo oid ở HEAD (không phụ thuộc layer đang active). Object mới được
 /// tick mà chưa có `oid` (hoặc `oid` đã có chủ) thì nhận `oid` mới.
 /// </summary>
 public static class CommitSelector
 {
+    /// <summary>
+    /// Object được chọn nằm trên layer mới mà dòng của layer đó không được chọn:
+    /// commit như vậy có object trỏ tới layer không tồn tại. Trả câu nói rõ cần chọn thêm gì;
+    /// null khi không có.
+    /// </summary>
+    public static string? UntickedNewLayers(IEnumerable<StatusItem> items, ICollection<string> selectedIds)
+    {
+        var unticked = new Dictionary<string, string>();
+        foreach (var item in items)
+        {
+            if (item.Kind == StatusKind.LayerModified && item.OldLayerInfo == null && !selectedIds.Contains(item.Id))
+                unticked[item.Layer!] = item.NewLayerInfo?.Name ?? item.Layer!;
+        }
+        if (unticked.Count == 0) return null;
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            if (item.Kind == StatusKind.LayerModified || item.Kind == StatusKind.Deleted) continue;
+            if (item.Layer != null && selectedIds.Contains(item.Id) && unticked.TryGetValue(item.Layer, out var name)) names.Add(name);
+        }
+        return names.Count == 0 ? null
+            : "Hãy tick cả dòng layer mới " + string.Join(", ", names) + " (có object của layer đó được chọn).";
+    }
+
     /// <summary>
     /// Dựng snapshot mới từ HEAD và các mục được chọn (`selectedIds` theo
     /// `StatusItem.Id`). Hàm thuần: không sửa HEAD hay danh sách mục.
@@ -27,6 +51,10 @@ public static class CommitSelector
             if (!byId.ContainsKey(id))
                 throw TreeErrors.InvalidSnapshot("mục được chọn không tồn tại: " + id);
         }
+
+        var untickedLayers = UntickedNewLayers(items, selected);
+        if (untickedLayers != null)
+            throw TreeErrors.InvalidSnapshot(untickedLayers);
 
         var layers = new SortedDictionary<string, LayerInfo>(Utf8StringComparer.Instance);
         foreach (var pair in head.Layers) layers[pair.Key] = pair.Value;
@@ -80,6 +108,8 @@ public static class CommitSelector
             }
         }
 
-        return SnapshotValidator.Validate(SnapshotValidator.ToJObject(new Snapshot(layers, objects)));
+        var result = new Snapshot(layers, objects);
+        SnapshotValidator.Check(result);
+        return result;
     }
 }

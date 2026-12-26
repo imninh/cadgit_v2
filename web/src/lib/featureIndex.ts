@@ -1,6 +1,8 @@
 import type Feature from 'ol/Feature';
 import type {Geometry} from 'ol/geom';
-import type LineString from 'ol/geom/LineString';
+import SimpleGeometry from 'ol/geom/SimpleGeometry';
+
+import {comparePicks, flatArea, isPicked, measurePick, type FlatShape, type PickHit} from '../../../core-ts/src/pick';
 
 /** Một feature kèm giá trị phân loại (layer, kind diff…). */
 export interface IndexItem<T> {
@@ -12,7 +14,24 @@ export interface IndexItem<T> {
 
 export interface ClosestHit<T> {
   item: IndexItem<T>;
+  /** Khoảng cách tới object; 0 khi con trỏ nằm trong vùng kín. */
   distance: number;
+  /** Con trỏ sát nét của hình, không phải chỉ trúng phần nền. */
+  onStroke: boolean;
+}
+
+/** Hình phẳng để đo; `null` với tập hình (máy chủ không trả loại này). */
+function flatShapeOf(geometry: Geometry, closed: boolean): FlatShape | null {
+  if (!(geometry instanceof SimpleGeometry)) return null;
+  const coordinates = geometry.getFlatCoordinates();
+  const ends = (geometry as SimpleGeometry & {getEnds?: () => number[]}).getEnds?.() ?? [coordinates.length];
+  return {coordinates, ends, stride: geometry.getStride(), filled: closed || geometry.getType() === 'Polygon'};
+}
+
+/** Diện tích của vùng kín (0 với hình hở), để vẽ vùng lớn trước. */
+export function geometryArea(geometry: Geometry | undefined, closed: boolean): number {
+  const shape = geometry === undefined ? null : flatShapeOf(geometry, closed);
+  return shape === null ? 0 : flatArea(shape);
 }
 
 const DEFAULT_CELLS = 48;
@@ -112,7 +131,8 @@ export class FeatureIndex<T> {
   }
 
   /**
-   * Feature gần con trỏ nhất trong bán kính `maxDistance` (đơn vị bản vẽ).
+   * Feature được chọn tại con trỏ với dung sai `maxDistance` (đơn vị bản vẽ):
+   * nét gần nhất trước, rồi nền của vùng nhỏ nhất (`core-ts/src/pick.ts`).
    * `accept` cho phép bỏ feature của layer đang ẩn trước khi so khoảng cách.
    */
   closest(
@@ -122,44 +142,20 @@ export class FeatureIndex<T> {
   ): ClosestHit<T> | null {
     const x = coordinate[0] ?? 0;
     const y = coordinate[1] ?? 0;
-    let best: ClosestHit<T> | null = null;
+    let best: {readonly item: IndexItem<T>; readonly hit: PickHit} | null = null;
     for (const item of this.candidates(coordinate)) {
       if (accept !== undefined && !accept(item)) continue;
       const geometry = item.feature.getGeometry();
-      if (geometry === undefined) continue;
-      let distance: number;
-      if (
-        geometry.intersectsCoordinate(coordinate) ||
-        (item.closed === true && insideClosedLine(geometry, x, y))
-      ) {
-        distance = 0;
-      } else {
-        const closest = geometry.getClosestPoint(coordinate);
-        distance = Math.hypot((closest[0] ?? 0) - x, (closest[1] ?? 0) - y);
-      }
-      if (distance > maxDistance) continue;
-      // Cùng khoảng cách: feature thêm sau (layer trên) thắng, khớp thứ tự vẽ.
-      if (best === null || distance <= best.distance) best = {item, distance};
+      const shape = geometry === undefined ? null : flatShapeOf(geometry, item.closed === true);
+      if (shape === null) continue;
+      const measured = measurePick(shape, x, y);
+      if (!isPicked(measured, maxDistance)) continue;
+      const hit: PickHit = {...measured, area: measured.stroke <= maxDistance ? 0 : flatArea(shape)};
+      // Ngang nhau: feature thêm sau (layer trên) thắng, khớp thứ tự vẽ.
+      if (best === null || comparePicks(hit, best.hit, maxDistance) <= 0) best = {item, hit};
     }
-    return best;
+    if (best === null) return null;
+    const {inside, stroke} = best.hit;
+    return {item: best.item, distance: inside ? 0 : stroke, onStroke: stroke <= maxDistance};
   }
-}
-
-/** Ray casting cho LineString khép kín (server giữ LWPolyline kín ở dạng LineString). */
-function insideClosedLine(geometry: Geometry, x: number, y: number): boolean {
-  if (geometry.getType() !== 'LineString') return false;
-  const coordinates = (geometry as LineString).getCoordinates();
-  let inside = false;
-  for (let index = 0, previous = coordinates.length - 1; index < coordinates.length; previous = index++) {
-    const a = coordinates[index];
-    const b = coordinates[previous];
-    if (a === undefined || b === undefined) continue;
-    const ax = a[0] ?? 0;
-    const ay = a[1] ?? 0;
-    const bx = b[0] ?? 0;
-    const by = b[1] ?? 0;
-    const crosses = ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax;
-    if (crosses) inside = !inside;
-  }
-  return inside;
 }

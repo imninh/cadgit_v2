@@ -3,14 +3,13 @@ import type {FormEvent} from 'react';
 import {CheckIcon, CopyIcon, KeyIcon, TrashIcon} from '@primer/octicons-react';
 import {Box, Button, Dialog, Flash, FormControl, Heading, Text, TextInput} from '@primer/react';
 
-import {ApiError} from '../api/client';
 import {useCreateToken, useRevokeToken, useTokens} from '../api/queries';
 import {Breadcrumb} from '../components/Breadcrumb';
 import {ConfirmDialog} from '../components/ConfirmDialog';
 import {EmptyState, ErrorState, LoadingState} from '../components/states';
 import {copyText} from '../lib/clipboard';
 import {useRef} from 'react';
-import {RelativeTime} from '@primer/react';
+import {apiErrorText, RelativeTime, useT} from '../i18n';
 
 /**
  * Trang token cá nhân (`/settings/tokens`, cần đăng nhập): tạo token, hiện
@@ -18,6 +17,7 @@ import {RelativeTime} from '@primer/react';
  * chỉ lưu bản băm), danh sách + thu hồi có xác nhận.
  */
 export function TokensPage() {
+  const t = useT();
   const tokensQuery = useTokens();
   const createMutation = useCreateToken();
   const revokeMutation = useRevokeToken();
@@ -35,11 +35,11 @@ export function TokensPage() {
     event.preventDefault();
     const trimmed = name.trim();
     if (trimmed === '') {
-      setFormError('Tên token không được để trống (tối đa 100 ký tự).');
+      setFormError(t('account.tokens.nameEmpty'));
       return;
     }
     if (trimmed.length > 100) {
-      setFormError('Tên token tối đa 100 ký tự.');
+      setFormError(t('account.tokens.nameTooLong'));
       return;
     }
     setFormError(null);
@@ -49,7 +49,7 @@ export function TokensPage() {
       setCopied(false);
       setRevealed({id: created.id, name: created.name, token: created.token});
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Tạo token thất bại.');
+      setFormError(apiErrorText(error, t('account.tokens.createFailed')));
     }
   }
 
@@ -61,13 +61,15 @@ export function TokensPage() {
 
   return (
     <Box sx={{maxWidth: '720px'}}>
-      <Breadcrumb items={[{label: 'Trang chủ', to: '/'}, {label: 'Tokens'}]} />
+      <Breadcrumb items={[{label: t('account.home'), to: '/'}, {label: t('account.tokens.breadcrumb')}]} />
       <Heading as="h1" sx={{fontSize: 4, fontWeight: '600', mb: 1}}>
-        Access tokens
+        {t('account.tokens.title')}
       </Heading>
       <Text sx={{color: 'fg.muted', display: 'block', mb: 3}}>
-        Dùng token này cho plugin AutoCAD (<Text className="mono">CG_LOGIN</Text>) hoặc CLI (
-        <Text className="mono">cadgit login --token</Text>).
+        {t.rich('account.tokens.intro', {
+          login: <Text className="mono">CG_LOGIN</Text>,
+          cli: <Text className="mono">cadgit login --token</Text>,
+        })}
       </Text>
       {formError !== null ? (
         <Flash variant="danger" sx={{mb: 3}} role="alert">
@@ -83,7 +85,7 @@ export function TokensPage() {
       >
         <Box sx={{flexGrow: 1}}>
           <FormControl required id="token-name">
-            <FormControl.Label>Tên token mới</FormControl.Label>
+            <FormControl.Label>{t('account.tokens.nameLabel')}</FormControl.Label>
             <TextInput
               value={name}
               onChange={e => {
@@ -91,26 +93,26 @@ export function TokensPage() {
                 setFormError(null);
               }}
               placeholder="may-tram-ve"
-              aria-label="Tên token mới"
+              aria-label={t('account.tokens.nameLabel')}
               block
             />
           </FormControl>
         </Box>
         <Button type="submit" variant="primary" disabled={createMutation.isPending}>
-          {createMutation.isPending ? 'Đang tạo…' : 'Tạo token'}
+          {createMutation.isPending ? t('account.tokens.creating') : t('account.tokens.create')}
         </Button>
       </Box>
       {tokensQuery.isLoading ? (
-        <LoadingState label="Đang tải token…" />
+        <LoadingState label={t('account.tokens.loading')} />
       ) : tokensQuery.isError ? (
         <ErrorState
-          message="Không tải được danh sách token."
+          message={t('account.tokens.loadFailed')}
           onRetry={() => {
             void tokensQuery.refetch();
           }}
         />
       ) : tokens.length === 0 ? (
-        <EmptyState title="Chưa có token nào" />
+        <EmptyState title={t('account.tokens.empty')} />
       ) : (
         <Box
           as="ul"
@@ -139,14 +141,14 @@ export function TokensPage() {
               </Box>
               <Box sx={{flexGrow: 1}} />
               <Text sx={{color: 'fg.muted', fontSize: 1}}>
-                Tạo <RelativeTime datetime={token.createdAt} />
+                {t('account.tokens.created')} <RelativeTime datetime={token.createdAt} />
                 {token.lastUsedAt !== undefined && token.lastUsedAt !== null
                   ? (
                     <>
-                      {' '}· dùng lần cuối <RelativeTime datetime={token.lastUsedAt} />
+                      {' '}· {t('account.tokens.lastUsed')} <RelativeTime datetime={token.lastUsedAt} />
                     </>
                   )
-                  : ' · chưa dùng lần nào'}
+                  : t('account.tokens.neverUsed')}
               </Text>
               <Button
                 size="small"
@@ -158,7 +160,7 @@ export function TokensPage() {
                   setRevokeId(token.id);
                 }}
               >
-                Thu hồi
+                {t('account.tokens.revoke')}
               </Button>
             </Box>
           ))}
@@ -166,14 +168,14 @@ export function TokensPage() {
       )}
       {revealed !== null ? (
         <Dialog
-          title="Sao chép token ngay"
+          title={t('account.tokens.copyNow')}
           onClose={() => {
             setRevealed(null);
           }}
-          footerButtons={[{content: 'Đã lưu xong', onClick: () => setRevealed(null)}]}
+          footerButtons={[{content: t('account.tokens.savedDone'), onClick: () => setRevealed(null)}]}
         >
           <Flash variant="warning" sx={{mb: 2}}>
-            Giá trị này chỉ hiện một lần — tải lại trang là mất vì server chỉ lưu bản băm.
+            {t('account.tokens.onlyOnce')}
           </Flash>
           <Box
             sx={{
@@ -198,17 +200,17 @@ export function TokensPage() {
               }}
               aria-live="polite"
             >
-              {copied ? 'Đã sao chép' : 'Sao chép'}
+              {copied ? t('account.tokens.copied') : t('account.tokens.copy')}
             </Button>
           </Box>
         </Dialog>
       ) : null}
       {revokeId !== null ? (
         <ConfirmDialog
-          title="Thu hồi token?"
-          description="Token mất hiệu lực ngay với plugin và CLI. Không hoàn tác được."
+          title={t('account.tokens.revokeTitle')}
+          description={t('account.tokens.revokeDescription')}
           expected={String(revokeId)}
-          confirmLabel="Thu hồi"
+          confirmLabel={t('account.tokens.revoke')}
           triggerRef={revokeTrigger}
           onConfirm={() => {
             const id = revokeId;

@@ -10,7 +10,7 @@
   <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0" SeriesMax="R24.3" />
   <Components Description="AutoCAD 2021-2024 (.NET Framework 4.8)">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0" SeriesMax="R24.3" />
-    <ComponentEntry AppName="CadGit" Version="0.1.0" ModuleName="./Contents/CadGit.AutoCAD.dll" AppDescription="Lenh CG_* cua cadgit" PerDocument="False" LoadOnCommandInvocation="True">
+    <ComponentEntry AppName="CadGit" Version="0.1.0" ModuleName="./Contents/CadGit.AutoCAD.dll" AppDescription="Lenh CG_* cua cadgit" PerDocument="False" LoadOnAutoCADStartup="True" LoadOnCommandInvocation="True">
       <Commands GroupName="CADGIT">
         <Command Global="CG_CONFIG" Local="CG_CONFIG" />
         <Command Global="CG_LOGIN" Local="CG_LOGIN" />

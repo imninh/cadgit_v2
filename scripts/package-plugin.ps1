@@ -1,8 +1,8 @@
-﻿# Đóng gói plugin cadgit thành `.bundle` để cài một lần (P5-06).
+﻿# Đóng gói plugin cadgit thành `.bundle` để cài một lần.
 #
 # Lấy DLL từ bản Release đã build, chép vào <gói>/Contents + PackageContents.xml
 # ở gốc gói; kiểm tra KHÔNG có DLL của Autodesk trong gói. Không cần quyền quản trị
-# khi chép gói vào %APPDATA%\Autodesk\ApplicationPlugins (xem docs/manual/cai-plugin.md).
+# khi chép gói vào %APPDATA%\Autodesk\ApplicationPlugins.
 param(
     [string]$OutDir = "dist",
     [switch]$Zip
@@ -21,6 +21,7 @@ $ContentsDir = Join-Path $BundleDir 'Contents'
 New-Item -ItemType Directory -Force $ContentsDir | Out-Null
 Copy-Item (Join-Path $BinDir 'CadGit.AutoCAD.dll') $ContentsDir -Force
 Copy-Item (Join-Path $BinDir 'CadGit.Core.dll') $ContentsDir -Force
+Copy-Item (Join-Path $BinDir 'CadGit.AutoCAD.Mapping.dll') $ContentsDir -Force
 Copy-Item (Join-Path $BinDir 'Newtonsoft.Json.dll') $ContentsDir -Force
 Copy-Item (Join-Path $Root 'client\CadGit.AutoCAD\PackageContents.xml') $BundleDir -Force
 

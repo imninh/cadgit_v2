@@ -93,7 +93,7 @@ export async function existingHashes(
 }
 
 /**
- * Loại của nhiều object trong **một** truy vấn (P4-04b). Dùng để nạp trước
+ * Loại của nhiều object trong **một** truy vấn. Dùng để nạp trước
  * `known` cho `checkReferences`, tránh một query cho mỗi tham chiếu (bucket
  * của bản vẽ lớn tham chiếu hàng nghìn blob).
  */
@@ -130,7 +130,7 @@ export async function storeObject(
 }
 
 /**
- * Ghi nhiều blob trong ít lệnh SQL (P4-04a).
+ * Ghi nhiều blob trong ít lệnh SQL.
  *
  * Push lần đầu bản vẽ lớn gửi hàng chục nghìn blob; ghi từng dòng làm một
  * query/dòng nên phí chủ yếu là round-trip, không phải dữ liệu. Blob không có

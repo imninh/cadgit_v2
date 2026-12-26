@@ -9,24 +9,27 @@ import {useAuth} from '../auth/AuthContext';
 import {Breadcrumb} from '../components/Breadcrumb';
 import {ErrorState, LoadingState, PageHeading} from '../components/states';
 import {validateDescription, validateRepoName} from '../lib/validate';
+import {apiErrorText, translate, useT} from '../i18n';
 
 const UNITS = ['mm', 'cm', 'm', 'km', 'in', 'ft'] as const;
 
 function friendlyCreateError(error: unknown): {field: 'name' | 'owner' | 'form'; message: string} {
   if (error instanceof ApiError) {
-    if (error.status === 409) return {field: 'name', message: 'Tên kho bản vẽ đã tồn tại với chủ sở hữu này.'};
+    if (error.status === 409) return {field: 'name', message: translate('account.newRepo.nameExists')};
     if (error.status === 403)
-      return {field: 'owner', message: 'Bạn không có quyền tạo kho bản vẽ cho chủ sở hữu này.'};
-    if (error.status === 422) return {field: 'form', message: error.message};
-    if (error.code === 'network_error') return {field: 'form', message: error.message};
-    return {field: 'form', message: error.message};
+      return {field: 'owner', message: translate('account.newRepo.ownerForbidden')};
+    const fallback = translate('account.newRepo.failed');
+    if (error.status === 422) return {field: 'form', message: apiErrorText(error, fallback)};
+    if (error.code === 'network_error') return {field: 'form', message: apiErrorText(error, fallback)};
+    return {field: 'form', message: apiErrorText(error, fallback)};
   }
-  return {field: 'form', message: 'Tạo kho bản vẽ thất bại. Hãy thử lại.'};
+  return {field: 'form', message: translate('account.newRepo.failed')};
 }
 
 /** Trang tạo repo: chọn chủ sở hữu, tên, mô tả, visibility, đơn vị bản vẽ. */
 export function NewRepoPage() {
   const {me} = useAuth();
+  const t = useT();
   const orgsQuery = useMyOrgs();
   const createMutation = useCreateRepo();
   const navigate = useNavigate();
@@ -40,11 +43,11 @@ export function NewRepoPage() {
   const [ownerError, setOwnerError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  if (orgsQuery.isLoading) return <LoadingState label="Đang tải danh sách chủ sở hữu…" />;
+  if (orgsQuery.isLoading) return <LoadingState label={t('account.newRepo.loadingOwners')} />;
   if (orgsQuery.isError) {
     return (
       <ErrorState
-        message="Không tải được danh sách tổ chức."
+        message={t('account.newRepo.loadOrgsFailed')}
         onRetry={() => {
           void orgsQuery.refetch();
         }}
@@ -54,8 +57,8 @@ export function NewRepoPage() {
 
   const ownedOrgs = (orgsQuery.data ?? []).filter(org => org.myRole === 'owner');
   const ownerOptions = [
-    ...(me !== null ? [{login: me.login, label: `${me.login} (cá nhân)`}] : []),
-    ...ownedOrgs.map(org => ({login: org.login, label: `${org.login} (tổ chức)`})),
+    ...(me !== null ? [{login: me.login, label: t('account.newRepo.personal', {login: me.login})}] : []),
+    ...ownedOrgs.map(org => ({login: org.login, label: t('account.newRepo.organization', {login: org.login})})),
   ];
   const effectiveOwner = owner !== '' ? owner : (ownerOptions[0]?.login ?? '');
   // Email chưa xác thực thì server chặn tạo repo (403) — vô hiệu nút kèm lý do.
@@ -66,7 +69,7 @@ export function NewRepoPage() {
     const badName = validateRepoName(name);
     const badDescription = validateDescription(description);
     setNameError(badName);
-    setOwnerError(effectiveOwner === '' ? 'Hãy chọn chủ sở hữu.' : null);
+    setOwnerError(effectiveOwner === '' ? t('account.newRepo.chooseOwner') : null);
     setFormError(badDescription);
     if (badName !== null || badDescription !== null || effectiveOwner === '') return;
     setFormError(null);
@@ -89,8 +92,8 @@ export function NewRepoPage() {
 
   return (
     <Box sx={{maxWidth: '640px'}}>
-      <Breadcrumb items={[{label: 'Trang chủ', to: '/'}, {label: 'Kho bản vẽ mới'}]} />
-      <PageHeading title="Tạo kho bản vẽ mới" description="Mỗi kho bản vẽ giữ toàn bộ lịch sử của một bản vẽ, quản lý phiên bản theo từng object." />
+      <Breadcrumb items={[{label: t('account.home'), to: '/'}, {label: t('account.newRepo.breadcrumb')}]} />
+      <PageHeading title={t('account.newRepo.title')} description={t('account.newRepo.description')} />
       <Box
         as="form"
         onSubmit={e => {
@@ -103,7 +106,7 @@ export function NewRepoPage() {
           </Flash>
         ) : null}
         <FormControl id="new-owner">
-          <FormControl.Label>Chủ sở hữu</FormControl.Label>
+          <FormControl.Label>{t('account.newRepo.owner')}</FormControl.Label>
           <Select
             value={effectiveOwner}
             onChange={e => {
@@ -127,7 +130,7 @@ export function NewRepoPage() {
         </FormControl>
         <Box sx={{mt: 3}}>
           <FormControl required id="new-name">
-            <FormControl.Label>Tên kho bản vẽ</FormControl.Label>
+            <FormControl.Label>{t('account.newRepo.name')}</FormControl.Label>
             <TextInput
               value={name}
               onChange={e => {
@@ -144,13 +147,13 @@ export function NewRepoPage() {
                 {nameError}
               </FormControl.Validation>
             ) : (
-              <FormControl.Caption>Chữ cái, số và . _ - , tối đa 100 ký tự.</FormControl.Caption>
+              <FormControl.Caption>{t('account.newRepo.nameHint')}</FormControl.Caption>
             )}
           </FormControl>
         </Box>
         <Box sx={{mt: 3}}>
           <FormControl id="new-description">
-            <FormControl.Label>Mô tả (không bắt buộc)</FormControl.Label>
+            <FormControl.Label>{t('account.newRepo.descriptionLabel')}</FormControl.Label>
             <TextInput
               value={description}
               onChange={e => {
@@ -164,20 +167,20 @@ export function NewRepoPage() {
           <RadioGroup name="visibility" onChange={selected => {
             if (selected === 'public' || selected === 'private') setVisibility(selected);
           }}>
-            <RadioGroup.Label>Quyền xem</RadioGroup.Label>
+            <RadioGroup.Label>{t('account.newRepo.visibility')}</RadioGroup.Label>
             <FormControl>
               <Radio value="private" defaultChecked />
-              <FormControl.Label>Private — chỉ người có quyền mới thấy</FormControl.Label>
+              <FormControl.Label>{t('account.newRepo.privateOption')}</FormControl.Label>
             </FormControl>
             <FormControl>
               <Radio value="public" />
-              <FormControl.Label>Public — ai cũng xem được</FormControl.Label>
+              <FormControl.Label>{t('account.newRepo.publicOption')}</FormControl.Label>
             </FormControl>
           </RadioGroup>
         </Box>
         <Box sx={{mt: 3}}>
           <FormControl id="new-units">
-            <FormControl.Label>Đơn vị bản vẽ</FormControl.Label>
+            <FormControl.Label>{t('account.newRepo.units')}</FormControl.Label>
             <Select
               value={units}
               onChange={e => {
@@ -191,13 +194,12 @@ export function NewRepoPage() {
                 </Select.Option>
               ))}
             </Select>
-            <FormControl.Caption>Đơn vị chốt lúc tạo kho bản vẽ và không đổi được.</FormControl.Caption>
+            <FormControl.Caption>{t('account.newRepo.unitsHint')}</FormControl.Caption>
           </FormControl>
         </Box>
         {emailBlocked ? (
           <Flash variant="warning" sx={{mb: 3}}>
-            Hãy xác thực email trước khi tạo kho bản vẽ (kiểm tra hộp thư hoặc bấm Gửi lại ở băng
-            trên đầu trang).
+            {t('account.newRepo.verifyFirst')}
           </Flash>
         ) : null}
         <Button
@@ -206,7 +208,7 @@ export function NewRepoPage() {
           disabled={createMutation.isPending || emailBlocked}
           sx={{mt: 3}}
         >
-          {createMutation.isPending ? 'Đang tạo…' : 'Tạo kho bản vẽ'}
+          {createMutation.isPending ? t('account.newRepo.submitting') : t('account.newRepo.submit')}
         </Button>
       </Box>
     </Box>

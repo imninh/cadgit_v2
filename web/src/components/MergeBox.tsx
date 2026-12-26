@@ -7,6 +7,8 @@ import {ApiError, type Pull} from '../api/client';
 import {useMergePull, usePatchPull} from '../api/pullQueries';
 import {useBranchProtections} from '../api/protectionQueries';
 import {ruleFor} from '../lib/branchProtection';
+import {apiErrorText, useT} from '../i18n';
+import {objectHistoryPath} from '../lib/objectHistoryPath';
 
 export interface ConflictItem {
   oid: string | null;
@@ -40,7 +42,7 @@ export function conflictListOf(
 }
 
 /**
- * Khối trạng thái merge của PR (DESIGN_SYSTEM §7.2, §7.4). Nút Merge chỉ bật khi
+ * Khối trạng thái merge của PR. Nút Merge chỉ bật khi
  * server báo `mergeable = true` và người dùng có quyền Write; có hộp xác nhận,
  * chống bấm đúp, và chỉ báo thành công khi server trả 200.
  */
@@ -57,13 +59,14 @@ export function MergeBox({
   canWrite: boolean;
   canClose: boolean;
 }) {
+  const t = useT();
   const [confirming, setConfirming] = useState(false);
   const merge = useMergePull(owner, repo, pull.number);
   const patch = usePatchPull(owner, repo, pull.number);
   const mergeConflict = conflictsOf(merge.error);
   const conflicts = conflictListOf(pull, merge.error);
   const pending = merge.isPending || patch.isPending;
-  // Nhánh đích yêu cầu lượt duyệt: tính năng duyệt chưa có, nên không merge được (P7-03).
+  // Nhánh đích yêu cầu lượt duyệt: tính năng duyệt chưa có, nên không merge được.
   const rulesQuery = useBranchProtections(owner, repo);
   const approvalsNeeded = ruleFor(rulesQuery.data ?? [], pull.base)?.requiredApprovals ?? 0;
 
@@ -71,19 +74,19 @@ export function MergeBox({
     return (
       <Box sx={{borderWidth: 1, borderStyle: 'solid', borderColor: 'border.default', borderRadius: 2, p: 3, mb: 3}}>
         <Heading as="h3" sx={{fontSize: 1, mb: 1, display: 'flex', gap: 2, alignItems: 'center'}}>
-          <GitMergeIcon aria-hidden="true" /> Pull request đã merge
+          <GitMergeIcon aria-hidden="true" /> {t('pulls.merge.mergedTitle')}
         </Heading>
         <Text as="p" sx={{m: 0, fontSize: 1}}>
-          Đã merge vào <span className="mono">{pull.base}</span>
-          {pull.mergeCommit ? (
-            <>
-              {' '}tại commit{' '}
-              <RouterLink to={`/${owner}/${repo}/commit/${pull.mergeCommit}`} className="mono">
-                {pull.mergeCommit.slice(0, 8)}
-              </RouterLink>
-            </>
-          ) : null}
-          .
+          {pull.mergeCommit
+            ? t.rich('pulls.merge.mergedIntoAt', {
+                base: <span className="mono">{pull.base}</span>,
+                commit: (
+                  <RouterLink to={`/${owner}/${repo}/commit/${pull.mergeCommit}`} className="mono">
+                    {pull.mergeCommit.slice(0, 8)}
+                  </RouterLink>
+                ),
+              })
+            : t.rich('pulls.merge.mergedInto', {base: <span className="mono">{pull.base}</span>})}
         </Text>
       </Box>
     );
@@ -93,10 +96,10 @@ export function MergeBox({
     return (
       <Box sx={{borderWidth: 1, borderStyle: 'solid', borderColor: 'border.default', borderRadius: 2, p: 3, mb: 3}}>
         <Heading as="h3" sx={{fontSize: 1, mb: 1, display: 'flex', gap: 2, alignItems: 'center'}}>
-          <XCircleIcon aria-hidden="true" /> Pull request đã đóng
+          <XCircleIcon aria-hidden="true" /> {t('pulls.merge.closedTitle')}
         </Heading>
         <Text as="p" sx={{m: 0, fontSize: 1, color: 'fg.muted'}}>
-          Không merge được pull request đã đóng. Mở lại để tiếp tục.
+          {t('pulls.merge.closedBody')}
         </Text>
         {canClose ? (
           <Box sx={{mt: 3}}>
@@ -107,7 +110,7 @@ export function MergeBox({
                 patch.mutate({state: 'open'});
               }}
             >
-              Mở lại pull request
+              {t('pulls.merge.reopen')}
             </Button>
           </Box>
         ) : null}
@@ -124,65 +127,65 @@ export function MergeBox({
     <Box sx={{borderWidth: 1, borderStyle: 'solid', borderColor: 'border.default', borderRadius: 2, p: 3, mb: 3}}>
       {mergeable === true ? (
         <Heading as="h3" sx={{fontSize: 1, mb: 1, display: 'flex', gap: 2, alignItems: 'center'}}>
-          <CheckCircleIcon aria-hidden="true" /> Có thể merge
+          <CheckCircleIcon aria-hidden="true" /> {t('pulls.merge.mergeableTitle')}
         </Heading>
       ) : mergeable === false ? (
         <Heading as="h3" sx={{fontSize: 1, mb: 1, display: 'flex', gap: 2, alignItems: 'center'}}>
-          <XCircleIcon aria-hidden="true" /> Có xung đột
+          <XCircleIcon aria-hidden="true" /> {t('pulls.merge.conflictTitle')}
         </Heading>
       ) : (
         <Heading as="h3" sx={{fontSize: 1, mb: 1, display: 'flex', gap: 2, alignItems: 'center'}}>
-          <QuestionIcon aria-hidden="true" /> Chưa xác định có merge được không
+          <QuestionIcon aria-hidden="true" /> {t('pulls.merge.unknownTitle')}
         </Heading>
       )}
 
       <Text as="p" sx={{m: 0, fontSize: 1, color: 'fg.muted'}}>
         {mergeable === true
-          ? `Nhánh ${pull.head} có thể merge vào ${pull.base} mà không xung đột.`
+          ? t('pulls.merge.mergeableBody', {head: pull.head, base: pull.base})
           : mergeable === false
-            ? 'Có xung đột — hãy pull về và giải bằng lệnh CG_PULL trong AutoCAD. Web chưa giải xung đột.'
-            : 'Không đọc được trạng thái merge của nhánh (có thể nhánh đã bị xóa). Không merge được cho đến khi xác định được.'}
+            ? t('pulls.merge.conflictBody')
+            : t('pulls.merge.unknownBody')}
       </Text>
 
       {conflicts.items.length > 0 ? (
-        <Box as="ul" sx={{mt: 2, mb: 0, pl: 3, fontSize: 1}} aria-label="Object xung đột">
+        <Box as="ul" sx={{mt: 2, mb: 0, pl: 3, fontSize: 1}} aria-label={t('pulls.merge.conflictList')}>
           {conflicts.items.slice(0, 50).map((item, index) => (
             <Box as="li" key={`${item.oid ?? 'layer'}-${index}`}>
               {item.oid !== null ? (
-                <RouterLink to={`/${owner}/${repo}/object/${item.oid}`} className="mono">
+                <RouterLink to={objectHistoryPath(owner, repo, item.oid, pull.head)} className="mono">
                   {item.oid}
                 </RouterLink>
               ) : (
-                <span>Xung đột thuộc tính layer</span>
+                <span>{t('pulls.merge.layerConflict')}</span>
               )}
-              {item.layer ? ` · layer ${item.layer}` : ''}
+              {item.layer ? t('pulls.merge.conflictLayer', {layer: item.layer}) : ''}
             </Box>
           ))}
-          {conflicts.count > 50 ? <li>và {conflicts.count - 50} object khác</li> : null}
+          {conflicts.count > 50 ? <li>{t('pulls.merge.moreConflicts', {count: conflicts.count - 50})}</li> : null}
         </Box>
       ) : null}
 
       {approvalsNeeded > 0 ? (
         <Text as="p" sx={{mt: 2, mb: 0, fontSize: 1, color: 'fg.muted'}}>
-          Nhánh {pull.base} cần {approvalsNeeded} lượt duyệt trước khi merge. Tính năng duyệt pull request chưa có, nên chưa merge được.
+          {t('pulls.merge.approvalsNeeded', {base: pull.base, count: approvalsNeeded})}
         </Text>
       ) : null}
 
       {!canWrite ? (
         <Text as="p" sx={{mt: 2, mb: 0, fontSize: 1, color: 'fg.muted'}}>
-          Cần quyền Write để merge pull request này.
+          {t('pulls.merge.needWrite')}
         </Text>
       ) : null}
 
       {merge.isError && mergeConflict === null ? <ErrorFlash error={merge.error} /> : null}
       {merge.isError && mergeConflict !== null ? (
         <Flash variant="danger" sx={{mt: 3}} role="alert">
-          Merge thất bại vì có xung đột. Không có thay đổi nào được ghi.
+          {t('pulls.merge.conflictFailed')}
         </Flash>
       ) : null}
       {merge.isSuccess ? (
         <Flash variant="success" sx={{mt: 3}} role="status">
-          Đã merge pull request.
+          {t('pulls.merge.success')}
         </Flash>
       ) : null}
       {patch.isError ? <ErrorFlash error={patch.error} /> : null}
@@ -197,7 +200,7 @@ export function MergeBox({
             setConfirming(true);
           }}
         >
-          Merge pull request
+          {t('pulls.merge.mergeButton')}
         </Button>
         {canClose ? (
           <Button
@@ -207,21 +210,21 @@ export function MergeBox({
               patch.mutate({state: 'closed'});
             }}
           >
-            Đóng pull request
+            {t('pulls.merge.closeButton')}
           </Button>
         ) : null}
       </Box>
 
       {confirming ? (
         <Dialog
-          title={`Merge pull request #${pull.number}?`}
+          title={t('pulls.merge.confirmTitle', {number: pull.number})}
           onClose={() => {
             setConfirming(false);
           }}
           footerButtons={[
-            {content: 'Hủy', onClick: () => setConfirming(false)},
+            {content: t('common.actions.cancel'), onClick: () => setConfirming(false)},
             {
-              content: 'Merge pull request',
+              content: t('pulls.merge.mergeButton'),
               buttonType: 'primary',
               onClick: () => {
                 setConfirming(false);
@@ -231,8 +234,10 @@ export function MergeBox({
           ]}
         >
           <Text as="p" sx={{mt: 0}}>
-            Nhánh <span className="mono">{pull.base}</span> sẽ nhận các commit của{' '}
-            <span className="mono">{pull.head}</span>. Thao tác này ghi vào nhánh đích và không hoàn tác bằng nút trên web.
+            {t.rich('pulls.merge.confirmBody', {
+              base: <span className="mono">{pull.base}</span>,
+              head: <span className="mono">{pull.head}</span>,
+            })}
           </Text>
         </Dialog>
       ) : null}
@@ -241,7 +246,8 @@ export function MergeBox({
 }
 
 function ErrorFlash({error}: {error: unknown}) {
-  const message = error instanceof ApiError ? error.message : 'Có lỗi không xác định. Hãy thử lại.';
+  const t = useT();
+  const message = apiErrorText(error, t('pulls.merge.unknownError'));
   return (
     <Flash variant="danger" sx={{mt: 3}} role="alert">
       {message}

@@ -1,5 +1,5 @@
 /**
- * Theo dõi layer (P7-06): mỗi người theo dõi các mẫu layer của một kho. Chỉ chủ
+ * Theo dõi layer: mỗi người theo dõi các mẫu layer của một kho. Chỉ chủ
  * tài khoản đọc và ghi mẫu của mình; cần quyền Read vào kho.
  */
 

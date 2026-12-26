@@ -1,5 +1,5 @@
 /**
- * Đọc công khai khi chưa đăng nhập (D31, P3-13).
+ * Đọc công khai khi chưa đăng nhập.
  *
  * Repo public: mọi trang đọc + clone/fetch được, không cần đăng nhập.
  * Repo private: 404 ở MỌI route (kể cả fetch và route công khai), không 401

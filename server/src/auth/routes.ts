@@ -1,7 +1,7 @@
 /**
  * Route xác thực: đăng nhập, đăng xuất, `/me`, access token.
  *
- * **Không có đăng ký công khai** (D19): site admin tạo tài khoản.
+ * **Không có đăng ký công khai**: site admin tạo tài khoản.
  */
 
 import { Router, type Request, type Response } from 'express';
@@ -15,7 +15,7 @@ import { parseOrThrow } from '../http/validate.js';
 
 import { authenticate, clientIp, readCookie, type AuthenticatedRequest } from './middleware.js';
 import { dummyVerify, verifyPassword } from './password.js';
-import { clearFailures, recordFailure } from './rateLimit.js';
+import { assertLoginAllowed, clearFailures, recordFailure } from './rateLimit.js';
 import { createSession, deleteSession, SESSION_COOKIE } from './sessions.js';
 import { createAccessToken, listAccessTokens, revokeAccessToken } from './tokens.js';
 
@@ -95,6 +95,8 @@ export function authRoutes(pool: Pool, secureCookie: boolean): Router {
     const ip = clientIp(req);
 
     const user = await findUserByLogin(pool, body.username);
+    // Không có `await` nào từ đây tới lúc ghi nhận lần sai, nên nhiều yêu cầu gửi cùng lúc cũng không vượt được giới hạn.
+    assertLoginAllowed(body.username, ip);
     if (user === undefined) {
       // Vẫn băm để thời gian trả lời không khác hẳn khi sai mật khẩu.
       dummyVerify();

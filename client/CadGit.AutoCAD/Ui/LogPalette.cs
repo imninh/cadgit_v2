@@ -60,8 +60,22 @@ namespace CadGit.AutoCAD.Ui
             _view.CloseClicked += (s, e) =>
             {
                 _paletteSet.Visible = false;
-                Closed?.Invoke(this, EventArgs.Empty);
+                RaiseClosed();
             };
+            // nút X của khung cũng là đóng palette, như ResolvePalette.
+            _paletteSet.StateChanged += (s, e) =>
+            {
+                if (e.NewState == StateEventIndex.Hide) RaiseClosed();
+            };
+        }
+
+        private bool _closedRaised;
+
+        private void RaiseClosed()
+        {
+            if (_disposed || _closedRaised) return;
+            _closedRaised = true;
+            Closed?.Invoke(this, EventArgs.Empty);
         }
 
         public void Show(IReadOnlyList<LogEntry> entries)
@@ -71,6 +85,9 @@ namespace CadGit.AutoCAD.Ui
             _paletteSet.Visible = true;
             _paletteSet.Activate(0);
         }
+
+        /// <summary>Commit đang chọn; null khi chưa chọn dòng nào.</summary>
+        public LogEntry? Selected => _disposed ? null : _view.Selected;
 
         public void ShowChanges(IReadOnlyList<CommitRow> rows)
         {
@@ -84,6 +101,18 @@ namespace CadGit.AutoCAD.Ui
             _disposed = true;
             _paletteSet.Dispose();
             _view.Dispose();
+        }
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: đọc nội dung palette như người dùng thấy.</summary>
+        internal Control ViewForTest => _view;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: palette còn đang hiện.</summary>
+        internal bool ShownForTest => !_disposed && _paletteSet.Visible;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: ẩn khung palette như khi người dùng bấm X của khung.</summary>
+        internal void HideFrameForTest()
+        {
+            if (!_disposed) _paletteSet.Visible = false;
         }
 
         private sealed class LogView : UserControl
@@ -119,10 +148,8 @@ namespace CadGit.AutoCAD.Ui
                 _commits.Columns.Add("Lời nhắn", 260);
                 _commits.SelectedIndexChanged += (s, e) =>
                 {
-                    if (_commits.SelectedItems.Count == 0) return;
-                    int index = _commits.SelectedItems[0].Index;
-                    if (_entries.TryGetValue(index, out LogEntry? entry) && entry != null)
-                        EntrySelected?.Invoke(this, entry);
+                    var entry = Selected;
+                    if (entry != null) EntrySelected?.Invoke(this, entry);
                 };
                 _changes = new ListView
                 {
@@ -160,6 +187,9 @@ namespace CadGit.AutoCAD.Ui
                 Controls.Add(bottom);
                 Controls.Add(_commits);
             }
+
+            public LogEntry? Selected =>
+                _commits.SelectedIndices.Count > 0 && _entries.TryGetValue(_commits.SelectedIndices[0], out LogEntry? entry) ? entry : null;
 
             public void ShowEntries(IReadOnlyList<LogEntry> entries)
             {

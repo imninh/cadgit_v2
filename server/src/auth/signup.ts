@@ -1,5 +1,5 @@
 /**
- * Đăng ký công khai, xác thực email, quên/đặt lại mật khẩu (D31, P3-11).
+ * Đăng ký công khai, xác thực email, quên/đặt lại mật khẩu.
  *
  * Luồng: `POST /auth/signup` (kiểm tra điều khoản + mật khẩu, tạo tài khoản
  * chưa xác thực, gửi mail) → `POST /auth/email/verify` (kích hoạt) →
@@ -215,6 +215,8 @@ export function signupRoutes(pool: Pool, config: Config, secureCookie: boolean):
     const user = req.user;
     if (user === undefined) throw new ApiError(401, 'unauthenticated', 'Cần đăng nhập.');
     const body = parseOrThrow(changeEmailBodySchema, req.body);
+    // Trước khi so mật khẩu: giới hạn cả số mail gửi đi lẫn số lần thử mật khẩu.
+    enforceRateLimit(`change-email:${user.accountId}`, 5, 60 * 60 * 1000, 'Đổi email quá nhiều lần. Hãy thử lại sau.');
     const account = await findUserById(pool, user.accountId);
     if (account === undefined) throw new ApiError(401, 'unauthenticated', 'Cần đăng nhập.');
     if (account.passwordHash === null || !verifyPassword(body.password, account.passwordHash)) {
@@ -230,7 +232,14 @@ export function signupRoutes(pool: Pool, config: Config, secureCookie: boolean):
       throw new ApiError(409, 'conflict', 'Email đã được dùng.', { field: 'email' });
     }
     const { token } = await createEmailToken(pool, account.id, 'verify', email);
-    await sendMail(mailSettingsOf(config), verifyEmailMail(email, verifyLink(config.publicUrl, token)));
+    try {
+      await sendMail(mailSettingsOf(config), verifyEmailMail(email, verifyLink(config.publicUrl, token)));
+    } catch (error) {
+      // Khác lúc đăng ký: chưa có gì được lưu để gửi lại sau, nên phải báo cho người dùng.
+      const failure = new ApiError(503, 'internal', 'Chưa gửi được mail xác thực nên email chưa đổi. Hãy thử lại sau.');
+      failure.cause = error;
+      throw failure;
+    }
     res.status(202).json({ message: 'Mail xác thực đã được gửi tới địa chỉ mới. Email cũ vẫn dùng tới khi xác thực xong.' });
   });
 

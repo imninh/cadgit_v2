@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import {App} from './App';
+import {LocaleProvider} from './i18n';
 import {ColorModeProvider} from './theme/ColorMode';
 import '@primer/primitives/dist/css/functional/themes/light.css';
 import '@primer/primitives/dist/css/functional/themes/dark.css';
@@ -29,9 +30,11 @@ if (rootElement === null) throw new Error('Thiếu phần tử #root trong index
 createRoot(rootElement).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <ColorModeProvider>
-        <App />
-      </ColorModeProvider>
+      <LocaleProvider>
+        <ColorModeProvider>
+          <App />
+        </ColorModeProvider>
+      </LocaleProvider>
     </QueryClientProvider>
   </React.StrictMode>,
 );

@@ -37,7 +37,7 @@ public sealed class PushResult
     public string Head { get; }
 
     /// <summary>
-    /// Thời gian từng pha (ms), chỉ để chẩn đoán hiệu năng (P4-04a): `collect`,
+    /// Thời gian từng pha (ms), chỉ để chẩn đoán hiệu năng: `collect`,
     /// `has`, `upload`, `refs`, `total`. Rỗng khi không bật `CADGIT_TIMING`.
     /// </summary>
     public IReadOnlyDictionary<string, long> Timings { get; }
@@ -52,19 +52,58 @@ public sealed class PushResult
     }
 }
 
+/// <summary>Chỗ gắn lại kho cho một bản vẽ (`SyncService.AttachFetchAsync`).</summary>
+public sealed class AttachPoint
+{
+    public string Owner { get; }
+    public string RepoName { get; }
+
+    /// <summary>Nhánh cục bộ sẽ đứng.</summary>
+    public string Branch { get; }
+
+    /// <summary>Commit mà HEAD và `sync.json` sẽ trỏ tới.</summary>
+    public string Commit { get; }
+
+    /// <summary>Commit mới nhất của nhánh trên máy chủ.</summary>
+    public string RemoteHead { get; }
+
+    /// <summary>
+    /// Tìm thấy commit của bản vẽ trong lịch sử. False thì `Commit` là commit mới nhất của nhánh mặc
+    /// định: gắn vào đó thì mọi chỗ bản vẽ khác nó đều thành thay đổi của người dùng, nên phải hỏi.
+    /// </summary>
+    public bool Found { get; }
+
+    public AttachPoint(string owner, string repoName, string branch, string commit, string remoteHead, bool found)
+    {
+        Owner = owner;
+        RepoName = repoName;
+        Branch = branch;
+        Commit = commit;
+        RemoteHead = remoteHead;
+        Found = found;
+    }
+}
+
 /// <summary>
-/// Phiên merge đang dở (sống trong `MERGE_HEAD` + `conflicts.json` nên CLI
-/// gọi nhiều tiến trình vẫn tiếp tục được). Tải lại bằng `MergeSession.Load`.
+/// Phiên merge đang dở (sống trong `MERGE_HEAD` + `conflicts.json` +
+/// `resolutions.json` nên CLI gọi nhiều tiến trình vẫn tiếp tục được). Tải lại bằng `MergeSession.Load`.
 /// </summary>
 public sealed class MergeSession
 {
     public string Base { get; }
     public string Head { get; }
     public string Theirs { get; }
+
+    /// <summary>Xung đột CÒN LẠI (chưa có lựa chọn nào được áp).</summary>
     public IReadOnlyList<Conflict> Conflicts { get; }
 
-    public MergeSession(string @base, string head, string theirs, IReadOnlyList<Conflict> conflicts)
+    /// <summary>Lựa chọn đã áp, để mở lại thì điền sẵn.</summary>
+    public IReadOnlyList<Repo.MergeResolution> Resolutions { get; }
+
+    public MergeSession(string @base, string head, string theirs, IReadOnlyList<Conflict> conflicts,
+        IReadOnlyList<Repo.MergeResolution>? resolutions = null)
     {
+        Resolutions = resolutions ?? new List<Repo.MergeResolution>();
         Base = @base;
         Head = head;
         Theirs = theirs;
@@ -87,8 +126,19 @@ public sealed class MergeSession
             mergeBase ?? EmptySnapshotRoot(repo),
             headHash,
             theirs,
-            repo.ReadConflicts());
+            repo.ReadConflicts(),
+            ProgressOf(repo, headHash, theirs)?.Resolutions);
     }
+
+    /// <summary>`resolutions.json` của đúng lần merge này; tệp của lần khác coi như không có.</summary>
+    internal static Repo.MergeProgress? ProgressOf(Repo.LocalRepo repo, string head, string theirs)
+    {
+        var progress = repo.ReadMergeProgress();
+        return progress != null && progress.Head == head && progress.Theirs == theirs ? progress : null;
+    }
+
+    /// <summary>Khóa lựa chọn của một xung đột: `oid`, hoặc `layer:KEY`.</summary>
+    public static string KeyOf(Conflict conflict) => conflict.Oid ?? ("layer:" + conflict.Layer);
 
     private static string EmptySnapshotRoot(Repo.LocalRepo repo)
     {

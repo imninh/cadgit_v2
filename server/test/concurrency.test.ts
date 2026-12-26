@@ -9,7 +9,7 @@ import { findUserByLogin } from '../src/accounts/repository.js';
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { createCommit, refLogOf } from './git.js';
 
-describe('ref dong thoi (P3-06)', () => {
+describe('ref dong thoi', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

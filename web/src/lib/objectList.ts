@@ -21,6 +21,38 @@ export interface LayerGroup {
   objects: ObjectRow[];
 }
 
+/**
+ * Danh sách object của một layer ở chế độ tile: chỉ tải khi mở layer,
+ * và chỉ với layer không quá lớn.
+ */
+export type LazyLayerState =
+  | {status: 'loading'}
+  | {status: 'ready'; rows: ObjectRow[]}
+  | {status: 'tooMany'}
+  | {status: 'error'};
+
+/**
+ * Nhóm cho cây object ở chế độ tile: mọi layer có object (số lấy từ bảng
+ * layer), dòng object chỉ có ở layer đã tải.
+ */
+export function lazyLayerGroups(
+  layers: readonly LayerSummary[],
+  state: ReadonlyMap<string, LazyLayerState>,
+): LayerGroup[] {
+  return layers
+    .filter(layer => layer.objectCount > 0)
+    .map(layer => {
+      const entry = state.get(layer.key);
+      return {
+        key: layer.key,
+        name: layer.name,
+        objectCount: layer.objectCount,
+        objects: entry?.status === 'ready' ? entry.rows : [],
+      };
+    })
+    .sort((left, right) => right.objectCount - left.objectCount || left.name.localeCompare(right.name));
+}
+
 /** Số dòng hiện mỗi lần của một layer (phân trang; 24.000 object vẫn nhẹ). */
 export const OBJECT_PAGE_SIZE = 50;
 

@@ -8,7 +8,7 @@ function matched(path: string): Array<string | undefined> {
   return matches.map(match => (match.route as {path?: string}).path);
 }
 
-describe('thu tu route (P6-11): /:owner khong de route co dinh)', () => {
+describe('thu tu route: /:owner khong de route co dinh)', () => {
   it.each(['/login', '/signup', '/new', '/terms', '/privacy', '/orgs/new', '/settings/tokens', '/admin/users'])(
     'route co dinh %s thang truoc /:owner',
     path => {

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {FIT_MAX_ZOOM, MIN_FIT_SPAN, fitTargetOf} from './modelProjection';
 
-describe('fitTargetOf (P7-02a)', () => {
+describe('fitTargetOf', () => {
   it('khung một điểm (kích thước 0) được nới tới MIN_FIT_SPAN và luôn có maxZoom', () => {
     const target = fitTargetOf({minX: 10, minY: 20, maxX: 10, maxY: 20});
     const [minX, minY, maxX, maxY] = target.extent;

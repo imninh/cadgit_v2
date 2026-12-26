@@ -7,7 +7,7 @@ using Xunit;
 namespace CadGit.E2E.Scenarios;
 
 /// <summary>
-/// Nhập DXF ngoài rồi commit, push (P4-04, E2E-Dxf): ba lệnh đưa bản vẽ thật
+/// Nhập DXF ngoài rồi commit, push (E2E-Dxf): ba lệnh đưa bản vẽ thật
 /// của AutoCAD lên server, không cần script ngoài.
 /// </summary>
 [Collection("e2e")]

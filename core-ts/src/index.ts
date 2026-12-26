@@ -22,3 +22,7 @@ export * from './diff.js';
 export * from './graph.js';
 export * from './merge.js';
 export * from './geometry.js';
+export * from './aciPalette.js';
+export * from './displayStyle.js';
+export * from './pick.js';
+export * from './textDisplay.js';

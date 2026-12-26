@@ -1,5 +1,5 @@
 /**
- * Truy vấn `pull_requests` (P7-01).
+ * Truy vấn `pull_requests`.
  *
  * `number` được cấp bằng một dòng đếm riêng (`pull_numbers`) trong cùng
  * transaction với câu INSERT, không dùng `MAX()+1`.
@@ -50,10 +50,11 @@ export interface PullBody {
   ahead?: number;
   behind?: number;
   changes?: readonly unknown[];
+  totalChanges?: number;
   conflicts?: readonly PullConflict[];
 }
 
-/** Một object (hoặc thuộc tính layer) xung đột, dạng trả về của API (P7-02a). */
+/** Một object (hoặc thuộc tính layer) xung đột, dạng trả về của API. */
 export interface PullConflict {
   readonly oid: string | null;
   readonly layer: string | null;
@@ -65,7 +66,9 @@ export interface PullExtra {
   mergeable?: boolean | null;
   ahead?: number;
   behind?: number;
+  /** Tối đa 500 dòng đầu; phần còn lại đọc qua `/compare`. */
   changes?: readonly unknown[];
+  totalChanges?: number;
   conflicts?: readonly PullConflict[];
 }
 
@@ -90,21 +93,25 @@ export function toPullBody(row: PullRow, extra: PullExtra = {}): PullBody {
   if (extra.ahead !== undefined) body.ahead = extra.ahead;
   if (extra.behind !== undefined) body.behind = extra.behind;
   if (extra.changes !== undefined) body.changes = extra.changes;
+  if (extra.totalChanges !== undefined) body.totalChanges = extra.totalChanges;
   if (extra.conflicts !== undefined) body.conflicts = extra.conflicts;
   return body;
 }
 
-/** Danh sách PR của một repo, mới nhất trước. */
+/** Một trang PR của một repo, mới nhất trước; `before` = chỉ lấy số nhỏ hơn. */
 export async function listPulls(
   pool: Pool | PoolClient,
   repoId: number,
-  state: PullState | 'all',
+  options: { readonly state: PullState | 'all'; readonly before?: number | undefined; readonly limit: number },
 ): Promise<PullRow[]> {
-  const where = state === 'all' ? '' : ' AND p.state = $2';
-  const values: unknown[] = state === 'all' ? [repoId] : [repoId, state];
   const result = await pool.query<PullRow>(
-    `${PULL_SELECT} WHERE p.repo_id = $1${where} ORDER BY p.number DESC`,
-    values,
+    `${PULL_SELECT}
+      WHERE p.repo_id = $1
+        AND ($2::text = 'all' OR p.state = $2)
+        AND ($3::int IS NULL OR p.number < $3)
+      ORDER BY p.number DESC
+      LIMIT $4`,
+    [repoId, options.state, options.before ?? null, options.limit],
   );
   return result.rows;
 }

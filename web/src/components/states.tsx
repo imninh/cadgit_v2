@@ -2,7 +2,9 @@ import {AlertIcon, SearchIcon} from '@primer/octicons-react';
 import {Box, Button, Flash, Heading, Link, Spinner, Text} from '@primer/react';
 import type {ReactNode} from 'react';
 
-/** Trạng thái đang tải: spinner + nhãn, giữ gần nội dung (DESIGN_SYSTEM.md §9). */
+import {useT} from '../i18n';
+
+/** Trạng thái đang tải: spinner + nhãn, giữ gần nội dung. */
 export function LoadingState({label}: {label: string}) {
   return (
     <Box sx={{display: 'flex', alignItems: 'center', gap: 2, py: 4, justifyContent: 'center'}}>
@@ -57,16 +59,18 @@ export function EmptyState({
 }
 
 export function NoResultsState({query}: {query: string}) {
+  const t = useT();
   return (
     <EmptyState
-      title="Không tìm thấy kết quả nào"
-      description={`Không có mục nào khớp với "${query}".`}
+      title={t('common.states.noResultsTitle')}
+      description={t('common.states.noResultsDescription', {query})}
     />
   );
 }
 
-/** Trạng thái lỗi: Flash + nút Thử lại (DESIGN_SYSTEM.md §9). */
+/** Trạng thái lỗi: Flash + nút Thử lại. */
 export function ErrorState({message, onRetry}: {message: string; onRetry?: () => void}) {
+  const t = useT();
   return (
     <Box sx={{py: 3}}>
       <Flash variant="danger">
@@ -74,7 +78,7 @@ export function ErrorState({message, onRetry}: {message: string; onRetry?: () =>
       </Flash>
       {onRetry !== undefined ? (
         <Box sx={{mt: 2}}>
-          <Button onClick={onRetry}>Thử lại</Button>
+          <Button onClick={onRetry}>{t('common.actions.retry')}</Button>
         </Box>
       ) : null}
     </Box>
@@ -83,6 +87,7 @@ export function ErrorState({message, onRetry}: {message: string; onRetry?: () =>
 
 /** Không có quyền / không tồn tại: repo private trả 404 (không phải 403). */
 export function NoAccessState({title, hint}: {title: string; hint?: ReactNode}) {
+  const t = useT();
   return (
     <Box
       sx={{
@@ -105,8 +110,8 @@ export function NoAccessState({title, hint}: {title: string; hint?: ReactNode}) 
       <Text sx={{color: 'fg.muted'}}>
         {hint ?? (
           <>
-            Trang này không tồn tại hoặc bạn không có quyền xem.{' '}
-            <Link href="/login">Đăng nhập</Link> bằng tài khoản khác rồi thử lại.
+            {t('common.states.noAccessHint')}{' '}
+            <Link href="/login">{t('common.states.noAccessLogin')}</Link> {t('common.states.noAccessAfterLogin')}
           </>
         )}
       </Text>

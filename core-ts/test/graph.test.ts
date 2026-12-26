@@ -108,3 +108,117 @@ describe('mergeBase (spec/protocol.md §6.7)', () => {
     expect(mergeBase('b', 'y', graph)).toBeNull();
   });
 });
+
+/** Lịch sử thẳng `c0 → c1 → …`, đếm số lần gọi hàm nạp cha. */
+function linearHistory(): { graph: CommitGraph; loads: () => number } {
+  let count = 0;
+  const graph: CommitGraph = {
+    parents: (hash) => {
+      count += 1;
+      const index = Number(hash.slice(1));
+      return index === 0 ? [] : [`c${index - 1}`];
+    },
+  };
+  return { graph, loads: () => count };
+}
+
+describe('so lan nap commit', () => {
+  it('mergeBase nap moi commit dung mot lan', () => {
+    const { graph, loads } = linearHistory();
+    expect(mergeBase('c1999', 'c1998', graph)).toBe('c1998');
+    expect(loads()).toBe(2000);
+  });
+
+  it('isAncestor nap moi commit toi da mot lan', () => {
+    const { graph, loads } = linearHistory();
+    expect(isAncestor('c0', 'c1999', graph)).toBe(true);
+    expect(loads()).toBe(1999);
+  });
+
+  it('generation nap moi commit dung mot lan', () => {
+    const { graph, loads } = linearHistory();
+    expect(generation('c1999', graph)).toBe(1999);
+    expect(loads()).toBe(2000);
+  });
+});
+
+describe('lich su dai', () => {
+  it('10.000 commit thang khong tran ngan xep', () => {
+    const { graph } = linearHistory();
+    expect(generation('c9999', graph)).toBe(9999);
+    expect(isAncestor('c0', 'c9999', graph)).toBe(true);
+    expect(isAncestor('c9999', 'c0', graph)).toBe(false);
+    expect(mergeBase('c9999', 'c9998', graph)).toBe('c9998');
+  });
+});
+
+/**
+ * Đồ thị ngẫu nhiên có nhánh và merge (hạt giống cố định). Cha luôn đứng trước
+ * con nên không có chu trình; hash ngẫu nhiên để luật hòa theo byte được dùng.
+ */
+function randomHistory(seed: number): { hashes: string[]; parents: Map<string, string[]> } {
+  let state = seed;
+  const next = (bound: number): number => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return (state >>> 8) % bound;
+  };
+  const hashes: string[] = [];
+  const parents = new Map<string, string[]>();
+  const size = 2 + next(40);
+  for (let index = 0; index < size; index += 1) {
+    const hash = `${next(1 << 20).toString(16).padStart(5, '0')}-${index}`;
+    const chosen = new Set<string>();
+    // Thỉnh thoảng thêm commit gốc mới để có lịch sử không liên quan.
+    if (index > 0 && next(10) !== 0) {
+      const wanted = next(4) === 0 ? 2 : 1;
+      for (let i = 0; i < wanted; i += 1) {
+        const parent = hashes[index - 1 - next(Math.min(index, 6))];
+        if (parent !== undefined) chosen.add(parent);
+      }
+    }
+    hashes.push(hash);
+    parents.set(hash, [...chosen]);
+  }
+  return { hashes, parents };
+}
+
+describe('doi chieu voi cach tinh cu tren do thi ngau nhien', () => {
+  it('mergeBase, isAncestor va generation khong doi', () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const { hashes, parents } = randomHistory(seed);
+      const graph: CommitGraph = { parents: (hash) => parents.get(hash) ?? [] };
+
+      // Cách cũ: tính lại từ đầu cho từng commit, không chia sẻ gì.
+      const slowGeneration = (hash: string): number =>
+        Math.max(0, ...graph.parents(hash).map((parent) => slowGeneration(parent) + 1));
+      const generations = new Map(hashes.map((hash) => [hash, 0]));
+      for (const hash of hashes) {
+        for (const parent of graph.parents(hash)) {
+          generations.set(
+            hash,
+            Math.max(generations.get(hash) ?? 0, (generations.get(parent) ?? 0) + 1),
+          );
+        }
+      }
+
+      for (const a of hashes) {
+        const ancestorsA = ancestors(a, graph);
+        for (const b of hashes) {
+          const ancestorsB = ancestors(b, graph);
+          const common = [...ancestorsA]
+            .filter((hash) => ancestorsB.has(hash))
+            .sort(
+              (x, y) =>
+                (generations.get(y) ?? 0) - (generations.get(x) ?? 0) || (x < y ? -1 : 1),
+            );
+          const label = `seed ${seed}: ${a} ${b}`;
+          expect(mergeBase(a, b, graph), label).toBe(common[0] ?? null);
+          expect(isAncestor(a, b, graph), label).toBe(ancestorsB.has(a));
+        }
+      }
+      const tip = hashes[hashes.length - 1] ?? '';
+      if (hashes.length <= 20) expect(generation(tip, graph)).toBe(slowGeneration(tip));
+      expect(generation(tip, graph)).toBe(generations.get(tip));
+    }
+  }, 60_000);
+});

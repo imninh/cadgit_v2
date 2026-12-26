@@ -1,245 +1,126 @@
-import {useMemo, useState} from 'react';
-import {OrganizationIcon, RepoIcon, SearchIcon} from '@primer/octicons-react';
-import {Box, Button, Heading, Label, Link, RelativeTime, Text, TextInput} from '@primer/react';
-import {Link as RouterLink} from 'react-router-dom';
-import {useFeed, useMyOrgs, useMyRepos} from '../api/queries';
-import {useAuth} from '../auth/AuthContext';
-import {Avatar} from '../components/Avatar';
-import {EmptyState, ErrorState, LoadingState, NoResultsState, PageHeading} from '../components/states';
-import {feedSegments} from '../lib/feedText';
+import {Box} from '@primer/react';
 
-/** Một dòng hoạt động: avatar, câu kiểu GitHub, thời gian tương đối (di chuột thấy giờ đầy đủ). */
-function FeedRow({event}: {event: Parameters<typeof feedSegments>[0] & {id: number; at: string}}) {
-  const segments = feedSegments(event);
-  return (
-    <Box sx={{display: 'flex', alignItems: 'baseline', gap: 2, flexWrap: 'wrap'}}>
-      <Avatar login={event.actor?.login ?? event.actor?.name ?? 'he-thong'} kind="user" size={20} />
-      <Text sx={{fontSize: 1}}>
-        {segments.map((segment, index) =>
-          segment.to !== undefined ? (
-            <Link key={index} as={RouterLink} to={segment.to}>
-              {segment.text}
-            </Link>
-          ) : (
-            <span key={index}>{segment.text}</span>
-          ),
-        )}
-      </Text>
-      <Text sx={{color: 'fg.muted', fontSize: 1}} title={new Date(event.at).toLocaleString('vi-VN')}>
-        <RelativeTime datetime={event.at} />
-      </Text>
-    </Box>
-  );
-}
+import {useDashboard, useMyRepos} from '../api/queries';
+import {useAuth} from '../auth/AuthContext';
+import {EmptyState, ErrorState, LoadingState, PageHeading} from '../components/states';
+import {useT} from '../i18n';
+
+import {ActivityFeed} from './dashboard/ActivityFeed';
+import {AttentionBox} from './dashboard/AttentionBox';
+import {DrawingsHeading, RecentDrawings} from './dashboard/RecentDrawings';
+import {OrgNav, Sidebar} from './dashboard/Sidebar';
+
+/** Vùng nội dung khi không có ba cột: trang này không có lề của `PageShell`. */
+const plainSx = {width: '100%', maxWidth: '1280px', mx: 'auto', px: [3, 4, 5], py: 4} as const;
+const mainSx = {width: '100%', maxWidth: '1080px', mx: 'auto', minWidth: 0} as const;
 
 /**
- * Dashboard ba cột kiểu GitHub (P6-11): trái là repo (lọc, nút Mới, tối đa 10,
- * "Xem thêm"), giữa là hoạt động gần đây (câu kiểu GitHub, "Tải thêm"), phải
- * là tổ chức + liên kết. Khổ hẹp xếp một cột: hoạt động, repo, tổ chức.
+ * Trang chủ, trang duy nhất dùng hết bề ngang.
+ * Thứ tự trong mã là thứ tự ở khổ hẹp: bản vẽ, việc cần xử lý, hoạt động, kho;
+ * từ khổ lớn trở lên lưới đưa kho sang trái và việc cần xử lý sang phải.
  */
 export function DashboardPage() {
   const {me} = useAuth();
+  const t = useT();
   const reposQuery = useMyRepos();
-  const orgsQuery = useMyOrgs();
-  const feedQuery = useFeed();
-  const [filter, setFilter] = useState('');
-  const [showAllRepos, setShowAllRepos] = useState(false);
+  const dashboardQuery = useDashboard();
 
-  const needle = filter.trim().toLowerCase();
-  const filteredRepos = useMemo(() => {
-    const repos = reposQuery.data ?? [];
-    if (needle === '') return repos;
-    return repos.filter(repo => `${repo.owner.login}/${repo.name}`.toLowerCase().includes(needle));
-  }, [filter, reposQuery.data, needle]);
-  const listedRepos = showAllRepos ? filteredRepos : filteredRepos.slice(0, 10);
-
-  const feedItems = useMemo(
-    () => (feedQuery.data?.pages ?? []).flatMap(page => page.items),
-    [feedQuery.data],
-  );
-
-  if (reposQuery.isLoading || orgsQuery.isLoading) {
-    return <LoadingState label="Đang tải dashboard…" />;
-  }
-  if (reposQuery.isError || orgsQuery.isError) {
+  if (reposQuery.isLoading) {
     return (
-      <ErrorState
-        message="Không tải được dashboard. Hãy kiểm tra mạng rồi thử lại."
-        onRetry={() => {
-          void reposQuery.refetch();
-          void orgsQuery.refetch();
-        }}
-      />
+      <Box sx={plainSx}>
+        <LoadingState label={t('account.dashboard.loading')} />
+      </Box>
+    );
+  }
+  if (reposQuery.data === undefined) {
+    return (
+      <Box sx={plainSx}>
+        <ErrorState
+          message={t('account.dashboard.loadFailed')}
+          onRetry={() => {
+            void reposQuery.refetch();
+            void dashboardQuery.refetch();
+          }}
+        />
+      </Box>
     );
   }
 
-  const repos = reposQuery.data ?? [];
-  const orgs = orgsQuery.data ?? [];
-
-  return (
-    <Box>
-      <PageHeading
-        title={`Chào ${me?.displayName ?? me?.login ?? 'bạn'}!`}
-        description="Kho bản vẽ bạn thấy được và tổ chức của bạn."
-      />
-      {repos.length === 0 ? (
-        <EmptyState
-          title="Chưa có kho bản vẽ nào"
-          description="Tạo kho bản vẽ đầu tiên để quản lý bản vẽ theo phiên bản, rồi tải plugin AutoCAD hoặc CLI để đẩy bản vẽ lên."
-          action={{label: 'Tạo kho bản vẽ', href: '/new'}}
+  const repos = reposQuery.data;
+  if (repos.length === 0) {
+    return (
+      <Box sx={plainSx}>
+        <PageHeading
+          title={t('account.dashboard.greeting', {name: me?.displayName ?? me?.login ?? t('account.dashboard.greetingFallback')})}
+          description={t('account.dashboard.description')}
         />
-      ) : null}
+        <EmptyState
+          title={t('account.dashboard.emptyTitle')}
+          description={t('account.dashboard.emptyDescription')}
+          action={{label: t('account.dashboard.createRepo'), href: '/new'}}
+        />
+        <Box sx={{mt: 4}}>
+          <OrgNav />
+        </Box>
+      </Box>
+    );
+  }
+
+  const dashboard = dashboardQuery.data;
+  const retry = () => {
+    void dashboardQuery.refetch();
+  };
+  return (
+    <Box
+      sx={{
+        flexGrow: 1,
+        display: 'grid',
+        gridTemplateColumns: ['minmax(0, 1fr)', null, null, '296px minmax(0, 1fr)', '296px minmax(0, 1fr) 312px'],
+        gridTemplateRows: ['auto', null, null, 'auto auto 1fr', 'auto 1fr'],
+        gridTemplateAreas: [
+          '"drawings" "attention" "activity" "sidebar"',
+          null,
+          null,
+          '"sidebar drawings" "sidebar attention" "sidebar activity"',
+          '"sidebar drawings attention" "sidebar activity attention"',
+        ],
+      }}
+    >
+      <Box sx={{gridArea: 'drawings', minWidth: 0, px: [3, 4], pt: 4}}>
+        <Box as="section" aria-label={t('account.dashboard.drawings')} sx={mainSx}>
+          <DrawingsHeading />
+          {dashboard !== undefined ? (
+            <RecentDrawings dashboard={dashboard} />
+          ) : dashboardQuery.isError ? (
+            <ErrorState message={t('account.dashboard.drawingsFailed')} onRetry={retry} />
+          ) : (
+            <LoadingState label={t('account.dashboard.loadingDrawings')} />
+          )}
+        </Box>
+      </Box>
+      <Box sx={{gridArea: 'attention', minWidth: 0, px: [3, 4], pt: 4, pl: [3, 4, 4, 4, 0], pr: [3, 4, 4, 4, 4]}}>
+        <Box sx={mainSx}>
+          <AttentionBox attention={dashboard?.attention} failed={dashboardQuery.isError} onRetry={retry} />
+        </Box>
+      </Box>
+      <Box sx={{gridArea: 'activity', minWidth: 0, px: [3, 4], py: 4}}>
+        <Box sx={mainSx}>
+          <ActivityFeed repos={repos.map(repo => `${repo.owner.login}/${repo.name}`)} />
+        </Box>
+      </Box>
       <Box
         sx={{
-          display: 'flex',
-          flexDirection: ['column', 'column', 'row'],
-          gap: 4,
-          alignItems: 'flex-start',
+          gridArea: 'sidebar',
+          minWidth: 0,
+          bg: 'canvas.subtle',
+          borderColor: 'border.default',
+          borderStyle: 'solid',
+          borderWidth: ['1px 0 0 0', null, null, '0 1px 0 0'],
+          px: 3,
+          py: 4,
         }}
       >
-        <Box sx={{width: ['100%', '100%', '25%'], minWidth: 0, order: [2, 2, 1]}}>
-          <Box sx={{display: 'flex', alignItems: 'center', gap: 2, mb: 2}}>
-            <Heading as="h2" sx={{fontSize: 2}}>
-              Kho bản vẽ của bạn
-            </Heading>
-            <Box sx={{flexGrow: 1}} />
-            <Button as={RouterLink} to="/new" variant="primary" size="small">
-              Mới
-            </Button>
-          </Box>
-          <Box sx={{mb: 2}}>
-            <TextInput
-              leadingVisual={SearchIcon}
-              aria-label="Lọc kho bản vẽ theo tên"
-              placeholder="Lọc theo tên…"
-              value={filter}
-              onChange={e => {
-                setFilter(e.target.value);
-              }}
-              block
-            />
-          </Box>
-          {repos.length === 0 && needle === '' ? (
-            <Text sx={{color: 'fg.muted', fontSize: 1}}>Tạo kho bản vẽ đầu tiên ở trên để bắt đầu.</Text>
-          ) : filteredRepos.length === 0 ? (
-            <NoResultsState query={filter.trim()} />
-          ) : (
-            <Box as="ul" sx={{listStyle: 'none', m: 0, p: 0, border: 1, borderColor: 'border.default', borderRadius: 2}}>
-              {listedRepos.map(repo => (
-                <Box
-                  as="li"
-                  key={`${repo.owner.login}/${repo.name}`}
-                  sx={{p: 2, display: 'flex', alignItems: 'center', gap: 2, borderBottom: '1px solid var(--borderColor-default)', '&:last-child': {borderBottom: 0}}}
-                >
-                  <Avatar login={repo.owner.login} kind={repo.owner.kind === 'org' ? 'org' : 'user'} size={20} />
-                  <Box sx={{minWidth: 0}}>
-                    <Link as={RouterLink} to={`/${repo.owner.login}/${repo.name}`} sx={{fontWeight: '600', fontSize: 1}}>
-                      {repo.owner.login}/{repo.name}
-                    </Link>
-                    {repo.description !== undefined && repo.description !== null && repo.description !== '' ? (
-                      <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block'}}>{repo.description}</Text>
-                    ) : null}
-                  </Box>
-                  <Box sx={{flexGrow: 1}} />
-                  <Label variant={repo.visibility === 'private' ? 'accent' : 'success'} size="small">
-                    {repo.visibility === 'private' ? 'Private' : 'Public'}
-                  </Label>
-                </Box>
-              ))}
-            </Box>
-          )}
-          {filteredRepos.length > 10 ? (
-            <Button
-              variant="invisible"
-              size="small"
-              sx={{mt: 1}}
-              onClick={() => {
-                setShowAllRepos(shown => !shown);
-              }}
-            >
-              {showAllRepos ? 'Thu gọn' : `Xem thêm (${filteredRepos.length - 10})`}
-            </Button>
-          ) : null}
-        </Box>
-        <Box sx={{width: ['100%', '100%', '50%'], minWidth: 0, order: [1, 1, 2]}}>
-          <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-            Hoạt động gần đây
-          </Heading>
-          {feedQuery.isLoading ? (
-            <LoadingState label="Đang tải hoạt động…" />
-          ) : feedQuery.isError ? (
-            <ErrorState
-              message="Không tải được hoạt động."
-              onRetry={() => {
-                void feedQuery.refetch();
-              }}
-            />
-          ) : feedItems.length === 0 ? (
-            <Text sx={{color: 'fg.muted', fontSize: 1}}>Chưa có hoạt động nào ở kho bản vẽ bạn thấy được.</Text>
-          ) : (
-            <Box
-              as="ul"
-              sx={{listStyle: 'none', m: 0, p: 0, border: 1, borderColor: 'border.default', borderRadius: 2}}
-            >
-              {feedItems.map(event => (
-                <Box
-                  as="li"
-                  key={event.id}
-                  sx={{p: 2, borderBottom: '1px solid var(--borderColor-default)', '&:last-child': {borderBottom: 0}}}
-                >
-                  <FeedRow event={event} />
-                </Box>
-              ))}
-            </Box>
-          )}
-          {feedQuery.hasNextPage === true ? (
-            <Button
-              variant="invisible"
-              size="small"
-              sx={{mt: 1}}
-              disabled={feedQuery.isFetchingNextPage}
-              onClick={() => {
-                void feedQuery.fetchNextPage();
-              }}
-            >
-              {feedQuery.isFetchingNextPage ? 'Đang tải…' : 'Tải thêm'}
-            </Button>
-          ) : null}
-        </Box>
-        <Box sx={{width: ['100%', '100%', '25%'], minWidth: 0, order: [3, 3, 3]}}>
-          <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-            Tổ chức của bạn
-          </Heading>
-          {orgs.length === 0 ? (
-            <Text sx={{color: 'fg.muted'}}>Bạn chưa tham gia tổ chức nào.</Text>
-          ) : (
-            <Box as="ul" sx={{listStyle: 'none', m: 0, p: 0, border: 1, borderColor: 'border.default', borderRadius: 2, mb: 2}}>
-              {orgs.map(org => (
-                <Box
-                  as="li"
-                  key={org.login}
-                  sx={{p: 2, display: 'flex', alignItems: 'center', gap: 2, borderBottom: '1px solid var(--borderColor-default)', '&:last-child': {borderBottom: 0}}}
-                >
-                  <Avatar login={org.login} kind="org" size={20} />
-                  <Box>
-                    <Link as={RouterLink} to={`/${org.login}`} sx={{fontWeight: '600', display: 'block'}}>
-                      {org.displayName ?? org.login}
-                    </Link>
-                    <Text sx={{color: 'fg.muted', fontSize: 1}}>{org.login}</Text>
-                  </Box>
-                </Box>
-              ))}
-            </Box>
-          )}
-          <Box sx={{display: 'flex', flexDirection: 'column', gap: 1}}>
-            <Link as={RouterLink} to="/orgs/new" sx={{fontSize: 1}}>
-              Tạo tổ chức mới
-            </Link>
-            <Link as={RouterLink} to="/settings/tokens" sx={{fontSize: 1}}>
-              Tokens
-            </Link>
-          </Box>
-        </Box>
+        <Sidebar repos={repos} />
       </Box>
     </Box>
   );

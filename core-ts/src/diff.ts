@@ -16,6 +16,7 @@
 
 import { compareCodePoints } from './canonical.js';
 import { flatten, readBucket, readLayer, readRoot, type ObjectLoader } from './tree.js';
+import type { LayerBody } from './treeSchema.js';
 import type { LayerInfo, Snapshot } from './snapshot.js';
 
 /** Loại thay đổi của một object. */
@@ -68,6 +69,19 @@ function layerInfoFrom(name: string, props: Readonly<Record<string, string>>): L
   return description === undefined
     ? { name, props: base }
     : { name, props: { ...base, description } };
+}
+
+/** Thay đổi của một layer có mặt ở cây mới; `undefined` khi thông tin không đổi. */
+function classifyLayer(
+  key: string,
+  oldLayer: LayerBody | undefined,
+  newLayer: LayerBody,
+): LayerChange | undefined {
+  const newInfo = layerInfoFrom(newLayer.name, newLayer.props);
+  if (oldLayer === undefined) return { layer: key, change: 'add', old: null, new: newInfo };
+  const oldInfo = layerInfoFrom(oldLayer.name, oldLayer.props);
+  if (sameLayerInfo(oldInfo, newInfo)) return undefined;
+  return { layer: key, change: 'modify', old: oldInfo, new: newInfo };
 }
 
 function classify(
@@ -189,15 +203,8 @@ export function diffTrees(from: string | null, to: string, load: ObjectLoader): 
     const nextLayer = nextHash !== undefined ? readLayer(nextHash, load) : undefined;
 
     if (nextLayer !== undefined) {
-      const newInfo = layerInfoFrom(nextLayer.name, nextLayer.props);
-      if (parentLayer === undefined) {
-        layerChanges.push({ layer: key, change: 'add', old: null, new: newInfo });
-      } else {
-        const oldInfo = layerInfoFrom(parentLayer.name, parentLayer.props);
-        if (!sameLayerInfo(oldInfo, newInfo)) {
-          layerChanges.push({ layer: key, change: 'modify', old: oldInfo, new: newInfo });
-        }
-      }
+      const layerChange = classifyLayer(key, parentLayer, nextLayer);
+      if (layerChange !== undefined) layerChanges.push(layerChange);
     }
 
     const parentBuckets = new Map((parentLayer?.buckets ?? []).map(([k, h]) => [k, h]));
@@ -230,4 +237,25 @@ export function diffTrees(from: string | null, to: string, load: ObjectLoader): 
   }
 
   return { changes, layerChanges: layerChanges.sort((a, b) => compareCodePoints(a.layer, b.layer)) };
+}
+
+/**
+ * Chỉ phần `layerChanges` của `diffTrees`, không nạp bucket hay blob: dùng khi
+ * `changes` đã có sẵn (bảng `commit_changes` của server).
+ */
+export function diffTreeLayers(from: string | null, to: string, load: ObjectLoader): LayerChange[] {
+  if (from === to) return [];
+  const oldLayers = new Map(from === null ? [] : readRoot(from, load).layers.map(([key, hash]) => [key, hash]));
+  const layerChanges: LayerChange[] = [];
+  for (const [key, hash] of readRoot(to, load).layers) {
+    const oldHash = oldLayers.get(key);
+    if (oldHash === hash) continue;
+    const layerChange = classifyLayer(
+      key,
+      oldHash === undefined ? undefined : readLayer(oldHash, load),
+      readLayer(hash, load),
+    );
+    if (layerChange !== undefined) layerChanges.push(layerChange);
+  }
+  return layerChanges.sort((a, b) => compareCodePoints(a.layer, b.layer));
 }

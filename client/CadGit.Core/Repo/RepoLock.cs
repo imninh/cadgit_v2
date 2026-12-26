@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Threading;
 
 namespace CadGit.Core.Repo;
@@ -8,20 +9,30 @@ namespace CadGit.Core.Repo;
 /// Mọi tệp trong kho đều ghi bằng cách này (không có tệp nào ghi trực tiếp).</summary>
 internal static class AtomicFile
 {
-    private const int MaxAttempts = 3;
+    private const int MaxAttempts = 6;
     private const int RetryDelayMs = 20;
+    private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
-    /// <summary>Ghi đè (hoặc tạo mới) một tệp: file tạm + đổi tên nguyên tử.</summary>
-    public static void WriteAllText(string path, string content)
+    /// <summary>
+    /// Ghi đè (hoặc tạo mới) một tệp: file tạm + đổi tên nguyên tử. `flush` đẩy dữ liệu xuống
+    /// đĩa trước khi đổi tên: thiếu bước này, mất điện ngay sau đó có thể để lại tệp đúng tên
+    /// mà nội dung rỗng (hệ thống tệp ghi việc đổi tên trước dữ liệu).
+    /// </summary>
+    public static void WriteAllText(string path, string content, bool flush = true)
     {
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
         var temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
-        File.WriteAllText(temp, content);
         try
         {
-            MoveOver(temp, path);
+            var bytes = Utf8.GetBytes(content);
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                if (flush) stream.Flush(true);
+            }
+            Retry(() => MoveOver(temp, path));
         }
         catch
         {
@@ -32,25 +43,30 @@ internal static class AtomicFile
 
     private static void MoveOver(string temp, string path)
     {
-        IOException? last = null;
-        for (int attempt = 0; attempt < MaxAttempts; attempt++)
+        if (File.Exists(path))
+            File.Replace(temp, path, null);
+        else
+            File.Move(temp, path);
+    }
+
+    /// <summary>
+    /// Windows: đổi tên đè tệp đang được trình diệt virus hay bộ đánh chỉ mục mở thì thất bại,
+    /// lúc là lỗi vào ra, lúc là từ chối truy cập. Thử lại, chờ gấp đôi mỗi lần (tổng 0,6 giây).
+    /// </summary>
+    internal static void Retry(Action action)
+    {
+        for (int attempt = 1; ; attempt++)
         {
             try
             {
-                // Windows: đổi tên đè tệp đang mở có thể thất bại — thử lại ngắn.
-                if (File.Exists(path))
-                    File.Replace(temp, path, null);
-                else
-                    File.Move(temp, path);
+                action();
                 return;
             }
-            catch (IOException ex)
+            catch (Exception ex) when (attempt < MaxAttempts && (ex is IOException || ex is UnauthorizedAccessException))
             {
-                last = ex;
-                Thread.Sleep(RetryDelayMs);
+                Thread.Sleep(RetryDelayMs << (attempt - 1));
             }
         }
-        throw last!;
     }
 
     public static string ReadAllText(string path)
@@ -64,7 +80,7 @@ internal static class AtomicFile
         {
             if (File.Exists(path)) File.Delete(path);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
         {
             // File tạm sót lại vô hại (P2-06/CLI có thể dọn sau).
         }
@@ -110,10 +126,16 @@ public sealed class RepoLock : IDisposable
         return new RepoLock(mutex);
     }
 
-    /// <summary>Tên mutex chỉ gồm hex nên hợp lệ trên mọi đường dẫn, kể cả dấu cách và tiếng Việt.</summary>
+    /// <summary>
+    /// Tên mutex chỉ gồm hex nên hợp lệ trên mọi đường dẫn, kể cả dấu cách và tiếng Việt. Windows
+    /// không phân biệt hoa thường trong đường dẫn, nên gấp về chữ hoa trước khi băm. Trên Linux hai
+    /// kho chỉ khác hoa thường dùng chung khóa: chỉ phải chờ nhau, không sai.
+    /// </summary>
     internal static string MutexName(string repoDir)
     {
-        var full = Path.GetFullPath(repoDir);
+        var full = Path.GetFullPath(repoDir)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .ToUpperInvariant();
         using var sha = System.Security.Cryptography.SHA256.Create();
         var bytes = System.Text.Encoding.UTF8.GetBytes(full);
         var hash = sha.ComputeHash(bytes);

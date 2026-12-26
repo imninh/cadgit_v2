@@ -31,6 +31,7 @@ namespace CadGit.AutoCAD.Commands
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);
+                if (CommandHelpers.RefuseWhileMerging(doc, repo, "CG_SWITCH")) return;
                 string current = repo.Refs.ReadHead().Branch ?? string.Empty;
                 using (var dialog = new BranchPickerDialog(repo, "cadgit - Chọn nhánh để chuyển", current))
                 {
@@ -40,7 +41,10 @@ namespace CadGit.AutoCAD.Commands
                     var tree = new AcadWorkingTree(doc.Database);
                     var service = new SyncService(null!, NullSyncUi.Instance);
                     // SwitchAsync cục bộ (AwaitLocal như CG_COMMIT).
+                    bool remoteOnly = repo.Refs.ReadBranch(target) == null;
                     string head = AsyncRunner.AwaitLocal(service.SwitchAsync(repo, tree, target, default(System.Threading.CancellationToken)));
+                    tree.WriteBranch(target);
+                    if (remoteOnly) ed.WriteMessage("\nĐã tạo nhánh cục bộ " + target + " từ origin/" + target + ".\n");
                     ed.WriteMessage("\nĐã chuyển sang " + target + " (" + head.Substring(0, 8) + ").\n");
                     CadGitLog.Info("CG_SWITCH: " + target);
                     if (PluginSettings.Load().AutoSaveQsave) CommandHelpers.Qsave(doc);
@@ -69,6 +73,7 @@ namespace CadGit.AutoCAD.Commands
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);
+                if (CommandHelpers.RefuseWhileMerging(doc, repo, "CG_MERGE")) return;
                 string current = repo.Refs.ReadHead().Branch ?? string.Empty;
                 using (var dialog = new BranchPickerDialog(repo, "cadgit - Chọn nhánh để gộp vào " + current, current))
                 {
@@ -80,15 +85,16 @@ namespace CadGit.AutoCAD.Commands
                     }
                     string branch = dialog.Selected;
                     var tree = new AcadWorkingTree(doc.Database);
-                    var settings = PluginSettings.Load();
-                    if (settings.AuthorId <= 0 || string.IsNullOrEmpty(settings.AuthorName))
+                    var author = RepoServer.AuthorFor(repo);
+                    if (author == null)
                     {
                         ed.WriteMessage("\nChưa đăng nhập lần nào (chạy CG_LOGIN trước).\n");
                         return;
                     }
-                    var author = new CommitAuthor(settings.AuthorId, settings.AuthorName);
                     var service = new SyncService(null!, NullSyncUi.Instance);
+                    bool remoteOnly = repo.Refs.ReadBranch(branch) == null;
                     PullResult result = AsyncRunner.AwaitLocal(service.MergeAsync(repo, tree, branch, author, null, default(System.Threading.CancellationToken)));
+                    if (remoteOnly) ed.WriteMessage("\nĐã tạo nhánh cục bộ " + branch + " từ origin/" + branch + ".\n");
                     if (result.Outcome == PullOutcome.UpToDate)
                         ed.WriteMessage("\nĐã mới nhất, không cần gộp.\n");
                     else if (result.Outcome == PullOutcome.FastForward)
@@ -135,16 +141,21 @@ namespace CadGit.AutoCAD.Commands
                 AutoScaleMode = AutoScaleMode.Dpi;
 
                 _listBox = new ListBox { Location = new Point(16, 16), Size = new Size(348, 200) };
-                foreach (var name in repo.Refs.ListBranches())
+                var names = repo.Refs.ListBranches();
+                foreach (var name in names)
                     _listBox.Items.Add(name + (name == current ? " (hiện tại)" : string.Empty));
+                foreach (var name in SyncService.RemoteOnlyBranches(repo))
+                {
+                    names.Add(name);
+                    _listBox.Items.Add(name + " (origin, chưa có ở máy này)");
+                }
                 if (_listBox.Items.Count > 0) _listBox.SelectedIndex = 0;
                 var okButton = new Button { Text = "Chọn", DialogResult = DialogResult.OK, Location = new Point(188, 232), Size = new Size(96, 28) };
                 var cancelButton = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel, Location = new Point(292, 232), Size = new Size(72, 28) };
                 okButton.Click += (s, e) =>
                 {
-                    if (_listBox.SelectedItem == null) { DialogResult = DialogResult.None; return; }
-                    string text = _listBox.SelectedItem.ToString() ?? string.Empty;
-                    Selected = text.EndsWith(" (hiện tại)", StringComparison.Ordinal) ? text.Substring(0, text.Length - 11) : text;
+                    if (_listBox.SelectedIndex < 0) { DialogResult = DialogResult.None; return; }
+                    Selected = names[_listBox.SelectedIndex];
                 };
 
                 Controls.Add(_listBox);

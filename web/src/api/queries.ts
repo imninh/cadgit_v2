@@ -1,6 +1,7 @@
 import {useInfiniteQuery, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {api, ApiError, type AccessToken, type Account, type Branch, type CommitDetail, type CommitSummary, type Compare, type DiffGeoJSON, type EventItem, type FeatureCollection, type FeedEvent, type LayerSummary, type Me, type ObjectHistoryEntry, type Org, type OrgMember, type PermissionInfo, type Pull, type Repo, type RepoStats, type Team} from './client';
+import {api, ApiError, type AccessToken, type Account, type Branch, type CommitDetail, type CommitSummary, type Compare, type Dashboard, type DiffGeoJSON, type EventItem, type FeatureCollection, type FeedEvent, type LayerSummary, type MapInfo, type Me, type ObjectHistoryEntry, type Org, type OrgMember, type PermissionInfo, type Pull, type Repo, type RepoStats, type Team} from './client';
+import {translate} from '../i18n/LocaleContext';
 
 export const queryKeys = {
   me: ['me'] as const,
@@ -29,6 +30,8 @@ export function useLogin() {
     mutationFn: (input: {username: string; password: string}) =>
       api<Me>('/auth/login', {method: 'POST', body: input}),
     onSuccess: me => {
+      // Phiên trước có thể hết hạn mà chưa bấm đăng xuất.
+      queryClient.clear();
       queryClient.setQueryData(queryKeys.me, me);
     },
   });
@@ -38,9 +41,10 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => api<unknown>('/auth/logout', {method: 'POST'}),
-    onSuccess: () => {
+    // Kể cả khi máy chủ báo lỗi: dữ liệu của người vừa thoát không được ở lại trong bộ nhớ.
+    onSettled: () => {
+      queryClient.clear();
       queryClient.setQueryData(queryKeys.me, null);
-      void queryClient.invalidateQueries();
     },
   });
 }
@@ -218,20 +222,33 @@ export interface FeedPage {
   nextBefore: number | null;
 }
 
-/** Luồng hoạt động cho dashboard (P6-11): mới nhất trước, "Tải thêm" bằng `before`. */
-export function useFeed(enabled = true) {
+const FEED_PAGE = 30;
+
+/** Bản vẽ gần đây và việc cần xử lý của trang chủ; mở lại trang thì hỏi lại. */
+export function useDashboard() {
+  return useQuery({
+    queryKey: ['dashboard'],
+    queryFn: () => api<Dashboard>('/me/dashboard'),
+    staleTime: 0,
+  });
+}
+
+/**
+ * Luồng hoạt động cho dashboard: mới nhất trước, "Tải thêm" bằng
+ * `before`. `repo` dạng `owner/name`, rỗng là mọi kho.
+ */
+export function useFeed(repo = '') {
   return useInfiniteQuery({
-    queryKey: ['feed'],
+    queryKey: ['feed', repo],
     queryFn: async ({pageParam}: {pageParam?: number}): Promise<FeedPage> => {
       const items = await api<FeedEvent[]>('/me/events', {
-        query: {before: pageParam, limit: 10},
+        query: {before: pageParam, limit: FEED_PAGE, repo: repo === '' ? undefined : repo},
       });
-      return {items, nextBefore: items.length === 10 ? (items[items.length - 1]?.id ?? null) : null};
+      return {items, nextBefore: items.length === FEED_PAGE ? (items[items.length - 1]?.id ?? null) : null};
     },
     initialPageParam: undefined as number | undefined,
     getNextPageParam: last => last.nextBefore ?? undefined,
     retry: false,
-    enabled,
   });
 }
 
@@ -257,7 +274,7 @@ export function useCreateRepo() {
     mutationFn: (input: NewRepoInput) => {
       const {owner, ...body} = input;
       if (owner === '') {
-        throw new Error('Thiếu chủ sở hữu.');
+        throw new Error(translate('errors.missingOwner'));
       }
       const me = queryClient.getQueryData<Me | null>(queryKeys.me);
       if (me !== null && me !== undefined && owner.toLowerCase() === me.login.toLowerCase()) {
@@ -289,7 +306,7 @@ export function useBranches(owner: string, repo: string, enabled = true) {
   });
 }
 
-/** Số liệu repo cho cột "Giới thiệu" của tab "Bản vẽ" (P6-10). */
+/** Số liệu repo cho cột "Giới thiệu" của tab "Bản vẽ". */
 export function useStats(owner: string, repo: string, ref?: string, enabled = true) {
   return useQuery({
     queryKey: ['stats', owner.toLowerCase(), repo.toLowerCase(), ref ?? ''],
@@ -316,13 +333,29 @@ export function useLayers(owner: string, repo: string, ref: string, enabled = tr
   });
 }
 
+/**
+ * Cách vẽ một ref ở chế độ tile. `place` là vị trí địa lý của kho dưới
+ * dạng chuỗi: đổi vị trí thì `cacheKey` và mức chuyển lớp đổi, phải hỏi lại.
+ */
+export function useMapInfo(owner: string, repo: string, ref: string, geographic: boolean, place: string) {
+  return useQuery({
+    queryKey: ['map-info', owner.toLowerCase(), repo.toLowerCase(), ref, geographic, place] as const,
+    queryFn: () =>
+      api<MapInfo>(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/map-info`, {
+        query: {ref, crs: geographic ? 'EPSG:4326' : undefined},
+      }),
+    retry: false,
+  });
+}
+
 export function useFeatures(owner: string, repo: string, ref: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.features(owner, repo, ref),
-    queryFn: () =>
+    // Có signal: rời trang hay đổi nhánh thì hủy, vì phản hồi có thể rất lớn.
+    queryFn: ({signal}) =>
       api<FeatureCollection>(
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/features`,
-        {query: {ref}},
+        {query: {ref}, signal},
       ),
     retry: false,
     enabled,
@@ -358,43 +391,102 @@ export function useCommits(owner: string, repo: string, filter: CommitsFilter, e
   });
 }
 
-export function useCommitDetail(owner: string, repo: string, hash: string, enabled = true) {
+/** Chi tiết commit kèm trang thay đổi đầu; `limit` = 1 khi chỉ cần thông tin commit. */
+export function useCommitDetail(owner: string, repo: string, hash: string, enabled = true, limit?: number) {
   return useQuery({
-    queryKey: ['commit', owner.toLowerCase(), repo.toLowerCase(), hash.toLowerCase()],
+    queryKey: ['commit', owner.toLowerCase(), repo.toLowerCase(), hash.toLowerCase(), limit ?? null],
     queryFn: () =>
       api<CommitDetail>(
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(hash)}`,
+        {query: {limit}},
       ),
     retry: false,
     enabled,
   });
 }
 
-export function useCommitDiff(owner: string, repo: string, hash: string, enabled = true) {
+/** Nơi lấy thay đổi: một commit (so với cha thứ nhất) hoặc một khoảng `base...head`. */
+export type ChangeSource = {kind: 'commit'; hash: string} | {kind: 'compare'; range: string};
+
+/** Khoảng của một phép so, ghi bằng mã băm hai đầu: không đổi khi nhánh đi tiếp. */
+export function commitRange(compare: Pick<Compare, 'base' | 'head'>): string {
+  return `${compare.base}...${compare.head}`;
+}
+
+/** Trên số này máy chủ không trả hình của diff (409 `diff_too_large`), nên web không hỏi. */
+export const MAX_DIFF_CHANGES = 20_000;
+
+export function isDiffTooLarge(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'diff_too_large';
+}
+
+export function sourceKey(source: ChangeSource): string {
+  return source.kind === 'commit' ? source.hash.toLowerCase() : source.range;
+}
+
+function sourcePath(owner: string, repo: string, source: ChangeSource): string {
+  const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  return source.kind === 'commit'
+    ? `${base}/commits/${encodeURIComponent(source.hash)}`
+    : `${base}/compare/${encodeURIComponent(source.range)}`;
+}
+
+/** Hình của các thay đổi (GeoJSON năm tập), theo tọa độ bản vẽ hoặc WGS 84. */
+export function fetchDiff(
+  owner: string,
+  repo: string,
+  source: ChangeSource,
+  crs?: 'EPSG:4326',
+): Promise<DiffGeoJSON> {
+  const path = sourcePath(owner, repo, source);
+  return source.kind === 'commit'
+    ? api<DiffGeoJSON>(`${path}/diff`, {query: {crs}})
+    : api<DiffGeoJSON>(path, {query: {format: 'geojson', crs}});
+}
+
+export function useDiff(owner: string, repo: string, source: ChangeSource, enabled = true) {
   return useQuery({
-    queryKey: ['commit-diff', owner.toLowerCase(), repo.toLowerCase(), hash.toLowerCase()],
-    queryFn: () =>
-      api<DiffGeoJSON>(
-        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(hash)}/diff`,
-      ),
+    queryKey: ['diff', owner.toLowerCase(), repo.toLowerCase(), sourceKey(source)],
+    queryFn: () => fetchDiff(owner, repo, source),
     retry: false,
     enabled,
     staleTime: 60_000,
   });
 }
 
-/** Diff so với cha thứ hai của commit merge (qua compare `P2...H`). */
-export function useCompareDiff(owner: string, repo: string, range: string, enabled = true) {
-  return useQuery({
-    queryKey: ['compare-diff', owner.toLowerCase(), repo.toLowerCase(), range],
-    queryFn: () =>
-      api<DiffGeoJSON>(
-        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/compare/${encodeURIComponent(range)}`,
-        {query: {format: 'geojson'}},
-      ),
+/** Một trang thay đổi; `/commits/{hash}` và `/compare/{range}` đều có các trường này. */
+export type ChangePage = Pick<CommitDetail, 'changes' | 'totalChanges' | 'changeKinds'>;
+
+export function pageTotal(page: ChangePage): number {
+  return page.totalChanges ?? page.changes?.length ?? 0;
+}
+
+/**
+ * Các trang thay đổi, lọc theo label ở máy chủ. `source` phải ghi bằng mã băm
+ * commit: trang nối bằng `offset`, nhánh đi tiếp giữa chừng thì sẽ lặp hoặc sót dòng.
+ * `first` là trang đầu không lọc mà trang gọi đã có sẵn.
+ */
+export function useChangePages(
+  owner: string,
+  repo: string,
+  source: ChangeSource,
+  layer: string,
+  first: ChangePage,
+) {
+  return useInfiniteQuery({
+    queryKey: ['changes', owner.toLowerCase(), repo.toLowerCase(), sourceKey(source), layer],
+    queryFn: ({pageParam}: {pageParam: number}) =>
+      api<ChangePage>(sourcePath(owner, repo, source), {
+        query: {offset: pageParam, layer: layer === '' ? undefined : layer},
+      }),
+    initialPageParam: 0,
+    initialData: layer === '' ? {pages: [first], pageParams: [0]} : undefined,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + (page.changes?.length ?? 0), 0);
+      return (last.changes?.length ?? 0) > 0 && loaded < pageTotal(last) ? loaded : undefined;
+    },
     retry: false,
-    enabled,
-    staleTime: 60_000,
+    staleTime: Infinity,
   });
 }
 
@@ -413,13 +505,14 @@ export function useCompareSummary(owner: string, repo: string, range: string, en
   });
 }
 
-/** Lịch sử một object (mới nhất trước). */
-export function useObjectHistory(owner: string, repo: string, oid: string, enabled = true) {
+/** Lịch sử một object (mới nhất trước) tính từ `ref`; không có `ref` thì từ nhánh mặc định. */
+export function useObjectHistory(owner: string, repo: string, oid: string, ref: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: ['object-history', owner.toLowerCase(), repo.toLowerCase(), oid.toLowerCase()],
+    queryKey: ['object-history', owner.toLowerCase(), repo.toLowerCase(), oid.toLowerCase(), ref ?? null],
     queryFn: () =>
       api<ObjectHistoryEntry[]>(
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/objects/${encodeURIComponent(oid)}/history`,
+        {query: {ref}},
       ),
     retry: false,
     enabled,

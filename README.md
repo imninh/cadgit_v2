@@ -1,145 +1,163 @@
-# cadgit — bản dành cho người kiểm thử
+# cadgit
 
-**cadgit** quản lý phiên bản **kiểu Git/GitHub cho bản vẽ AutoCAD**, version ở mức **từng object** (Line, Polyline, Text…), không phải cả file DWG.
+cadgit là hệ thống quản lý phiên bản cho bản vẽ AutoCAD, làm việc theo cách của Git. Mỗi đối tượng trong bản vẽ (đường thẳng, đa tuyến, chữ…) có phiên bản riêng, thay vì lưu lại cả file DWG sau mỗi lần sửa. Nhờ đó có thể xem ai đã sửa đối tượng nào, so hai phiên bản ngay trên bản đồ, và gộp phần việc của nhiều người trên cùng một bản vẽ.
 
-- **Kho bản vẽ** (repo) = một bản đồ / một dự án. **Layer** giống thư mục, **object** giống file.
-- Commit, branch, push (chỉ fast-forward), pull = fetch + **gộp 3 chiều theo object**, merge, pull request.
-- Thành phần: plugin AutoCAD 2021–2024 (lệnh `CG_*`), server Node 24 + PostgreSQL/PostGIS, web kiểu GitHub, CLI `cadgit`.
+![So sánh hai phiên bản trên web](paper-figures/data/screens/web-commit.png)
 
-> Kho này chỉ dùng để **kiểm thử nội bộ**. Không có giấy phép mã nguồn mở: không phân phối lại.
-> Việc cần làm của người kiểm thử: xem **[TESTING.md](TESTING.md)**.
+Kho này gồm toàn bộ mã nguồn của hệ thống và mã vẽ các hình trong bài báo *cadgit: Object-Level Version Control and Collaboration for AutoCAD Drawings*.
 
-## 1. Chuẩn bị máy
-
-| Công cụ | Phiên bản | Dùng cho |
+| Bạn muốn | Xem mục | Cần cài |
 |---|---|---|
-| Windows 11 / 10 | xem mục 5 | |
-| AutoCAD | **2021–2024** (đã kiểm trên 2024; 2025+ chưa hỗ trợ) | plugin |
-| Docker Desktop | bản mới | PostgreSQL/PostGIS, Mailpit, (tùy chọn) server |
-| Node.js | **24** | server, web, script seed |
-| .NET SDK | **10.0.x** | build plugin, CLI |
-| Python | 3.12 | dựng bản vẽ demo từ dữ liệu OpenStreetMap |
-| PowerShell | 5.1 (có sẵn trong Windows) | script trong `scripts\` (không dùng `&&`) |
+| Vẽ lại các hình trong bài báo | [1](#1-vẽ-lại-các-hình-trong-bài-báo) | Python 3.10 trở lên |
+| Chạy thử cả hệ thống trên web | [2](#2-chạy-thử-hệ-thống-bằng-docker) | Docker Desktop |
+| Dùng trong AutoCAD hoặc bằng dòng lệnh | [3](#3-plugin-autocad-và-dòng-lệnh) | .NET SDK 10, AutoCAD 2021–2024 cho plugin |
+| Chạy từ mã nguồn, chạy bộ kiểm thử | [4](#4-chạy-từ-mã-nguồn-và-kiểm-thử) | Node.js 24, Docker Desktop |
 
-Cổng dùng: DB **5437**, server **3400**, web dev **5180**, Mailpit **1025/8025**.
-Không trùng với GeoVCS (gisgit dùng 5435 và 3000), chạy song song được.
-Các script tạo thư mục làm việc tạm ở `C:\cadgit-work\`.
+## 1. Vẽ lại các hình trong bài báo
 
-## 2. Lấy mã và cấu hình
+Không cần chạy cadgit và không cần AutoCAD. Dữ liệu đã nằm sẵn trong `paper-figures/data/`.
 
-```powershell
-git clone https://github.com/imninh/cadgit_v2.git
-Set-Location cadgit_v2
-Copy-Item .env.example .env
-notepad .env
+```sh
+cd paper-figures
+pip install -r requirements.txt
+python run_all.py
 ```
 
-Trong `.env` điền tối thiểu:
+Lệnh cuối vẽ cả 8 hình trong khoảng một phút, lưu PDF và PNG vào `paper-figures/figures/`. Mỗi hình cũng chạy riêng được, ví dụ `python fig5_merge.py`; các số dùng trong bài được in ra màn hình.
 
-- `POSTGRES_PASSWORD` và `DB_PASSWORD`: **cùng một** mật khẩu tùy chọn.
-- `SESSION_SECRET`: chuỗi ngẫu nhiên **ít nhất 32 ký tự** (ví dụ chạy `[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')` trong PowerShell).
-- `DEMO_PASSWORD`: (tùy chọn) mật khẩu chung cho các tài khoản demo, ít nhất 10 ký tự.
+| Hình trong bài | File | Cách tạo |
+|---|---|---|
+| Fig. 1. Các thành phần của cadgit | `fig1_architecture.py` | sơ đồ |
+| Fig. 2. Hai commit sau khi sửa một đối tượng | `fig2_model.py` | sơ đồ |
+| Fig. 3. Thay đổi quanh Đại học Bách khoa Hà Nội, 2020–2023 | `fig3_history.py` | tính từ dữ liệu bản đồ thật |
+| Fig. 4. Giao diện khi sử dụng | `fig4_interface.py` | ghép ảnh chụp màn hình |
+| Fig. 5. Xác suất hai người sửa trùng cần chọn tay | `fig5_merge.py` | mô phỏng, seed cố định |
+| Fig. 6. Dung lượng gửi đi của một lần push | `fig6_payload.py` | tính toán và số đo |
+| Fig. 7. Thời gian một lần push | `fig7_pushtime.py` | số đo |
+| Fig. 8. Thời gian các thao tác | `fig8_operations.py` | số đo |
 
-Không commit file `.env`.
+Các hình "số đo" được vẽ từ kết quả đã đo và lưu trong `data/`; chạy lại chỉ vẽ lại hình, không đo lại. Script đã dùng để đo thời gian push nằm trong `paper-figures/measure/` và cần một máy chủ cadgit đang chạy. Xem thêm [paper-figures/README.md](paper-figures/README.md).
 
-## 3. Chạy server
+## 2. Chạy thử hệ thống bằng Docker
 
-### Cách A (khuyên dùng): server + dữ liệu demo đầy đủ
+Mở Docker Desktop, rồi chạy ở thư mục gốc của kho:
 
-Dựng sẵn tổ chức `mo-than-a`, ba tài khoản `tham-do`, `thiet-ke`, `quan-ly`, các kho bản vẽ từ dữ liệu OpenStreetMap thật (khu ĐH Bách khoa Hà Nội). Kịch bản trong `TESTING.md` dùng dữ liệu này.
-
-```powershell
-# Mở Docker Desktop trước, đợi nó báo "running"
-docker compose up -d --wait db mailpit
-powershell -ExecutionPolicy Bypass -File scripts\seed-demo.ps1 -Reset
+```sh
+docker compose -f docker-compose.demo.yml up -d
+docker compose -f docker-compose.demo.yml logs seed
 ```
 
-Mất vài phút. Xong thì mở `http://127.0.0.1:3400`. Mật khẩu các tài khoản demo nằm trong file `.demo-credentials` ở thư mục gốc (không commit file này). Mỗi lần `-Reset` là mật khẩu và token cũ mất hết.
+Lần đầu mất vài phút để tải và dựng image. Lệnh thứ hai in ra địa chỉ web (mặc định <http://localhost:3480>) cùng tài khoản và mật khẩu thử, sinh ngẫu nhiên trên máy bạn. Dữ liệu có sẵn là bản đồ OpenStreetMap khu Đại học Bách khoa Hà Nội.
 
-### Cách B (nhanh, không có dữ liệu demo): toàn bộ trong Docker
+Nên đăng nhập bằng `quan-ly` rồi xem:
 
-```powershell
-docker compose --profile app up -d --build
+- `mo-than-a/hien-trang`: lịch sử nhiều năm, nhánh và merge. Mở tab Commits, chọn một commit để thấy thay đổi trên bản đồ.
+- `mo-than-a/du-an`: nhiều đội cùng làm trên các lớp khác nhau.
+
+Đăng nhập bằng `tham-do` để xem `tham-do/pr-thu-p7-02`: các pull request mẫu, trong đó có xung đột.
+
+```sh
+docker compose -f docker-compose.demo.yml down       # tắt, giữ dữ liệu
+docker compose -f docker-compose.demo.yml down -v    # tắt và xóa dữ liệu, lần sau về trạng thái ban đầu
 ```
 
-Mở `http://localhost:3400`, tự đăng ký tài khoản. Mail xác thực xem ở `http://localhost:8025` (Mailpit). Không dùng Cách A và Cách B cùng lúc (cùng cổng 3400): tắt Cách B bằng `docker compose --profile app stop app`.
+Nếu cổng 3480 hoặc 3481 đã có chương trình khác dùng, tạo file `.env` ở thư mục gốc với hai dòng `CADGIT_DEMO_PORT=8090` và `CADGIT_DEMO_MAIL_PORT=8091`, rồi chạy lại. Gói này chỉ dùng để xem thử trên máy cá nhân, không dùng làm máy chủ thật.
 
-## 4. Cài plugin AutoCAD
+## 3. Plugin AutoCAD và dòng lệnh
 
-### Build
+**Plugin** chạy trên AutoCAD 2021–2024 (đã kiểm thử với AutoCAD 2024). Build và đóng gói bằng PowerShell:
 
 ```powershell
 dotnet build client\CadGit.AutoCAD -c Release
-```
-
-Đúng: `Build succeeded`. Thư mục `client\CadGit.AutoCAD\bin\Release\net48\` có `CadGit.AutoCAD.dll`, `CadGit.Core.dll`, `Newtonsoft.Json.dll` (không có DLL nào của Autodesk).
-
-### Nạp thử
-
-Trong AutoCAD gõ `NETLOAD`, chọn `client\CadGit.AutoCAD\bin\Release\net48\CadGit.AutoCAD.dll`.
-Đúng: dòng lệnh báo `cadgit 0.1.0 đã nạp. Log: ...`. Nếu AutoCAD hỏi về file không đáng tin cậy, chọn **Load once** (hoặc thêm thư mục chứa DLL vào `TRUSTEDPATHS` trong Options → Files → Trusted Locations).
-
-### Tự nạp mỗi lần mở AutoCAD (tùy chọn)
-
-```powershell
 powershell -ExecutionPolicy Bypass -File scripts\package-plugin.ps1
 ```
 
-Chép thư mục `dist\cadgit.bundle` vừa tạo vào `%APPDATA%\Autodesk\ApplicationPlugins\`, khởi động lại AutoCAD. Gỡ: xóa thư mục `.bundle`.
+Chép thư mục `dist\cadgit.bundle` vào `%APPDATA%\Autodesk\ApplicationPlugins\` rồi mở lại AutoCAD. Plugin chưa ký số nên AutoCAD sẽ hỏi trước khi nạp, và Windows có bật Smart App Control có thể chặn.
 
-### Kết nối server
+Để kết nối, tạo token trên web (menu người dùng, mục Tokens), gõ `CG_CONFIG` để nhập địa chỉ máy chủ và `CG_LOGIN` để nhập token.
 
-1. `CG_CONFIG`: nhập `http://127.0.0.1:3400`.
-2. Trên web: đăng nhập → ảnh đại diện góc phải → **Tokens** → tạo token.
-3. `CG_LOGIN`: dán token. Token được mã hóa theo tài khoản Windows, không nằm trong log.
+| Việc | Lệnh trong AutoCAD |
+|---|---|
+| Kết nối | `CG_CONFIG`, `CG_LOGIN`, `CG_LOGOUT` |
+| Tạo kho, tải kho, theo dõi lớp | `CG_INIT`, `CG_CLONE`, `CG_ADD`, `CG_UNTRACK` |
+| Xem thay đổi và lưu phiên bản | `CG_STATUS`, `CG_COMMIT`, `CG_REVERT` |
+| Xem lịch sử, so sánh | `CG_LOG`, `CG_DIFF`, `CG_BLAME` |
+| Đồng bộ, giải xung đột | `CG_FETCH`, `CG_PULL`, `CG_PUSH`, `CG_RESOLVE` |
+| Nhánh | `CG_BRANCH`, `CG_SWITCH`, `CG_MERGE` |
+| Khác | `CG_PANEL`, `CG_CLEANUP`, `CADGIT` (gõ kiểu Git, ví dụ `CADGIT status`) |
 
-Gõ `CADGIT` rồi phím cách để xem danh sách lệnh dạng git (`status`, `commit`, `push`…).
-Log của plugin: `%LOCALAPPDATA%\cadgit\logs\cadgit-<ngày>.log`.
-
-## 5. Windows: Smart App Control và phiên bản
-
-Plugin **chưa ký số**. Trên Windows 11 bật **Smart App Control**, AutoCAD sẽ không nạp được plugin:
-
-- Dấu hiệu: `NETLOAD` báo `Unable to load ... assembly`, hoặc lỗi có mã `0x800711C7`.
-- Xem: **Windows Security → App & browser control → Smart App Control settings**.
-- Tắt để kiểm thử: chọn **Off**. Xong việc có thể bật lại.
-
-**Cảnh báo theo phiên bản Windows:**
-
-- Windows 11 **bản cập nhật mới** cho phép tắt rồi bật lại Smart App Control trong cùng màn hình đó.
-- Windows 11 **bản cũ hơn**: tắt Smart App Control là **không bật lại được** nếu không cài lại hoặc reset Windows. Nếu màn hình cài đặt báo như vậy, cân nhắc trước khi tắt, hoặc dùng máy ảo / máy khác để test.
-- Kiểm phiên bản: `winver`. Kiểm trạng thái hiện tại:
-  ```powershell
-  Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState
-  ```
-  `0` = tắt, `1` = bật, `2` = đang đánh giá.
-- Windows 10 không có Smart App Control: không cần làm gì.
-
-Không dùng cách nào khác để vượt chính sách bảo mật của Windows.
-
-## 6. Kiểm thử tự động (tùy chọn)
+**Dòng lệnh** làm việc với file DXF, không cần AutoCAD. Ví dụ với gói Docker ở mục 2:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\check-all.ps1
+powershell -ExecutionPolicy Bypass -File scripts\cadgit.ps1 login --server http://localhost:3480 --token <token>
+powershell -ExecutionPolicy Bypass -File scripts\cadgit.ps1 clone mo-than-a/hien-trang
+powershell -ExecutionPolicy Bypass -File scripts\cadgit.ps1 --help
 ```
 
-Chạy test của lõi, server, web, client (test C# chạy trong container Linux) và e2e. Cần Docker, mất khá lâu.
+`scripts\publish-cli.ps1` tạo bản `cadgit` chạy độc lập cho Windows và Linux.
 
-## Cấu trúc thư mục
+## 4. Chạy từ mã nguồn và kiểm thử
+
+Chép `.env.example` thành `.env`, điền `POSTGRES_PASSWORD` và `DB_PASSWORD` (cùng một giá trị) và `SESSION_SECRET` (ít nhất 32 ký tự). Sau đó, mỗi khối dưới đây bắt đầu từ thư mục gốc:
+
+```powershell
+docker compose up -d --wait db mailpit
+```
+
+```powershell
+cd core-ts; npm ci; npm run build
+```
+
+```powershell
+cd server; npm ci; npm run migrate; npm run build; node dist/index.js
+```
+
+```powershell
+cd web; npm ci; npm run dev
+```
+
+Máy chủ chạy ở <http://127.0.0.1:3400>, web ở <http://localhost:5180>. Thư xác thực khi đăng ký tài khoản nằm ở hộp thư thử <http://127.0.0.1:8025>.
+
+| Kiểm thử | Lệnh |
+|---|---|
+| Lõi TypeScript | `cd core-ts; npm test` |
+| Máy chủ (cần cơ sở dữ liệu đang chạy) | `cd server; npm test` |
+| Web | `cd web; npm test` |
+| Thư viện C# (chạy trong Docker) | `powershell -ExecutionPolicy Bypass -File scripts\test-csharp.ps1` |
+| Từ dòng lệnh C# tới máy chủ thật | `powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1` |
+
+## Kiến trúc
 
 ```text
-core-ts/   lõi TypeScript: chuẩn hóa, mã băm, cây, diff, merge
-server/    API (Node 24 + Express + PostgreSQL/PostGIS), migrations
-web/       giao diện web (React + Primer + OpenLayers)
-client/    C#: CadGit.Core, CLI, đọc/ghi DXF, plugin AutoCAD, test
-spec/      đặc tả định dạng, giao thức, OpenAPI, test vector dùng chung
-data/      dữ liệu demo OpenStreetMap (xem data/SOURCES.md)
-tools/     dựng DXF từ dữ liệu OSM
-scripts/   build, seed demo, test, đóng gói plugin
-installer/ bộ cài MSI cho plugin
-legal/     điều khoản (bản nháp)
+AutoCAD + plugin CG_* ─┐
+                       ├── HTTP ──► máy chủ (Node.js, Express) ──► PostgreSQL + PostGIS
+dòng lệnh cadgit ──────┘                      ▲
+                                              │
+                                 web (React, OpenLayers)
 ```
 
-## Nguồn dữ liệu
+Mỗi đối tượng được đưa về một dạng JSON chuẩn rồi băm SHA-256; hai đối tượng giống nhau luôn có cùng mã băm. Một commit trỏ tới cây các mã băm và tới commit cha. Khi push, chỉ những phần máy chủ chưa có mới được gửi đi. Khi hai người cùng làm, cadgit gộp ba chiều theo từng đối tượng: phần sửa ở các đối tượng khác nhau được gộp tự động, còn khi hai bên sửa khác nhau trên cùng một đối tượng thì người dùng chọn.
 
-Dữ liệu bản đồ © OpenStreetMap contributors, giấy phép ODbL. Chi tiết: `data/SOURCES.md`.
+Quy tắc này được viết hai lần, bằng C# cho plugin và dòng lệnh, bằng TypeScript cho máy chủ và web. Cả hai cùng được kiểm bằng bộ mẫu trong `spec/vectors/`.
+
+| Thư mục | Nội dung |
+|---|---|
+| `client/` | C#: thư viện lõi, plugin AutoCAD, dòng lệnh, đọc ghi DXF và các bài kiểm thử |
+| `core-ts/` | TypeScript: băm, so sánh, gộp ba chiều |
+| `server/` | API, phân quyền, pull request, dựng ô bản đồ |
+| `web/` | giao diện web, tiếng Việt và tiếng Anh |
+| `spec/` | đặc tả định dạng, giao thức, API và bộ mẫu kiểm thử |
+| `paper-figures/` | mã và dữ liệu vẽ hình của bài báo |
+| `data/`, `tools/osm/` | dữ liệu OpenStreetMap và công cụ dựng DXF từ dữ liệu này |
+| `deploy/`, `scripts/` | dữ liệu gói Docker, script đóng gói và kiểm thử |
+
+## Giới hạn hiện tại
+
+- Quản lý phiên bản 10 kiểu đối tượng: Line, Point, Circle, Arc, Ellipse, LWPolyline, Polyline 2D và 3D, Text, MText. Các kiểu khác được cảnh báo và giữ nguyên trong bản vẽ.
+- Khi hai bên sửa khác nhau trên cùng một đối tượng, cadgit không trộn từng thuộc tính mà yêu cầu chọn một bản hoặc giữ cả hai.
+- Máy chủ không nhận force push, nên lịch sử đã đẩy lên không bị ghi đè.
+- Chưa hỗ trợ AutoCAD 2025 trở lên.
+
+## Nguồn dữ liệu và ghi công
+
+Dữ liệu bản đồ © OpenStreetMap contributors, giấy phép [ODbL 1.0](https://opendatacommons.org/licenses/odbl/); chi tiết trong [data/SOURCES.md](data/SOURCES.md). Ý tưởng quản lý phiên bản theo từng đối tượng, tùy chỉnh hiển thị theo lớp và dựng vector tile ở máy chủ tham khảo từ dự án GeoVCS, được phép dùng lại.

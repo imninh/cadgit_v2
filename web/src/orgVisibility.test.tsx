@@ -56,16 +56,16 @@ describe('P3-03b: tab People/Teams theo quyền thành viên', () => {
   it('thành viên tổ chức thấy tab People và Teams', async () => {
     mockFetch(routes(MEMBER_ME, ORG_MEMBER, 200));
     renderRoute('/orgs/:org', <OrgShell tab="repos"><div>nội dung</div></OrgShell>, '/orgs/mo-than-a');
-    expect(await screen.findByRole('link', {name: /People/})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: /Teams/})).toBeInTheDocument();
+    expect(await screen.findByRole('link', {name: /Thành viên/})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: /Nhóm/})).toBeInTheDocument();
   });
 
   it('người ngoài không thấy tab People và Teams, không có thông báo lỗi', async () => {
     mockFetch(routes(OUTSIDER_ME, ORG_OUTSIDER, 404));
     renderRoute('/orgs/:org', <OrgShell tab="repos"><div>nội dung</div></OrgShell>, '/orgs/mo-than-a');
     expect(await screen.findByText('nội dung')).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: /People/})).toBeNull();
-    expect(screen.queryByRole('link', {name: /Teams/})).toBeNull();
+    expect(screen.queryByRole('link', {name: /Thành viên/})).toBeNull();
+    expect(screen.queryByRole('link', {name: /Nhóm/})).toBeNull();
     expect(screen.queryByText(/Không tải được/)).toBeNull();
   });
 

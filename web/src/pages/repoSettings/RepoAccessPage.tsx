@@ -3,6 +3,7 @@ import {Box, Button, Flash, Heading, Label, Text} from '@primer/react';
 import {Link as RouterLink, useParams} from 'react-router-dom';
 
 import {ApiError, type Account} from '../../api/client';
+import {apiErrorText, useT} from '../../i18n';
 import {
   useCollaborators,
   useMyPermission,
@@ -29,6 +30,7 @@ export function RepoAccessPage() {
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
+  const t = useT();
 
   const repoQuery = useRepo(owner, repo);
   const permissionQuery = useMyPermission(owner, repo, repoQuery.isSuccess);
@@ -40,15 +42,15 @@ export function RepoAccessPage() {
   const collaborators = collaboratorsQuery.data ?? [];
   const isOrgRepo = repoQuery.data?.owner.kind === 'org';
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('settings.shared.loadingRepo')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('settings.shared.repoNotFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('settings.shared.repoLoadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -56,7 +58,7 @@ export function RepoAccessPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('settings.shared.loadingRepo')} />;
   if (!isAdmin) {
     return (
       <Box>
@@ -64,8 +66,8 @@ export function RepoAccessPage() {
         <RepoTabsBar repo={data} current="settings" />
         <Box sx={{py: 3}}>
           <NoAccessState
-            title="Không có quyền"
-            hint={<>Trang cộng tác viên cần quyền Admin; quyền của bạn: {permission ?? 'không có'}.</>}
+            title={t('settings.shared.noPermissionTitle')}
+            hint={<>{t('settings.access.noPermissionHint', {permission: permission ?? t('settings.shared.none')})}</>}
           />
         </Box>
       </Box>
@@ -78,7 +80,7 @@ export function RepoAccessPage() {
       <RepoTabsBar repo={data} current="settings" />
       <Box sx={{py: 3}}>
         <Heading as="h2" sx={{fontSize: 2, mb: 1}}>
-          Collaborators and teams
+          {t('settings.access.heading')}
         </Heading>
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mb: 3}}>
           {Object.entries(PERMISSION_INFO)
@@ -124,6 +126,7 @@ function CollaboratorSection({
   onRetry: () => void;
   onError: (message: string | null) => void;
 }) {
+  const t = useT();
   const setMutation = useSetCollaborator();
   const removeMutation = useRemoveCollaborator();
 
@@ -132,15 +135,15 @@ function CollaboratorSection({
     try {
       await setMutation.mutateAsync({owner, repo, login: account.login, permission: 'read'});
     } catch (error) {
-      onError(error instanceof ApiError ? error.message : 'Thêm cộng tác viên thất bại.');
+      onError(apiErrorText(error, t('settings.access.addFailed')));
     }
   }
 
-  if (loading) return <LoadingState label="Đang tải cộng tác viên…" />;
+  if (loading) return <LoadingState label={t('settings.access.loading')} />;
   if (failed) {
     return (
       <ErrorState
-        message="Không tải được danh sách cộng tác viên (cần Admin)."
+        message={t('settings.access.loadFailed')}
         onRetry={onRetry}
       />
     );
@@ -148,13 +151,13 @@ function CollaboratorSection({
   return (
     <Box sx={{mb: 4}}>
       <Heading as="h3" sx={{fontSize: 1, mb: 2}}>
-        Cộng tác viên ({collaborators.length})
+        {t('settings.access.collaborators', {count: collaborators.length})}
       </Heading>
       <Box sx={{mb: 2, maxWidth: '480px'}}>
-        <UserPicker mode="search" onPick={account => void add(account)} label="Thêm cộng tác viên" />
+        <UserPicker mode="search" onPick={account => void add(account)} label={t('settings.access.addLabel')} />
       </Box>
       {collaborators.length === 0 ? (
-        <EmptyState title="Chưa có cộng tác viên nào" />
+        <EmptyState title={t('settings.access.empty')} />
       ) : (
         <Box
           as="ul"
@@ -170,7 +173,7 @@ function CollaboratorSection({
               <Text sx={{fontWeight: '600'}}>{entry.user.login}</Text>
               {entry.outsideCollaborator === true ? (
                 <Label variant="attention" size="small">
-                  *outside
+                  {t('settings.access.outside')}
                 </Label>
               ) : null}
               <Box sx={{flexGrow: 1}} />
@@ -180,10 +183,10 @@ function CollaboratorSection({
                   onError(null);
                   setMutation.mutate(
                     {owner, repo, login: entry.user.login, permission},
-                    {onError: error => onError(error instanceof ApiError ? error.message : 'Đổi quyền thất bại.')},
+                    {onError: error => onError(apiErrorText(error, t('settings.shared.changePermissionFailed')))},
                   );
                 }}
-                label={`Quyền của ${entry.user.login}`}
+                label={t('settings.access.permissionOf', {login: entry.user.login})}
               />
               <Button
                 size="small"
@@ -193,11 +196,11 @@ function CollaboratorSection({
                   onError(null);
                   removeMutation.mutate(
                     {owner, repo, login: entry.user.login},
-                    {onError: error => onError(error instanceof ApiError ? error.message : 'Gỡ thất bại.')},
+                    {onError: error => onError(apiErrorText(error, t('settings.shared.removeFailed')))},
                   );
                 }}
               >
-                Gỡ
+                {t('settings.access.remove')}
               </Button>
             </Box>
           ))}
@@ -208,15 +211,16 @@ function CollaboratorSection({
 }
 
 function TeamAccessSection({owner, repo, onError}: {owner: string; repo: string; onError: (m: string | null) => void}) {
+  const t = useT();
   const teamsQuery = useTeams(owner, true);
   const setPermission = useSetTeamRepoPermission();
   const teams = teamsQuery.data ?? [];
 
-  if (teamsQuery.isLoading) return <LoadingState label="Đang tải team…" />;
+  if (teamsQuery.isLoading) return <LoadingState label={t('settings.access.loadingTeams')} />;
   if (teamsQuery.isError) {
     return (
       <ErrorState
-        message="Không tải được danh sách team."
+        message={t('settings.access.teamsLoadFailed')}
         onRetry={() => {
           void teamsQuery.refetch();
         }}
@@ -226,10 +230,10 @@ function TeamAccessSection({owner, repo, onError}: {owner: string; repo: string;
   return (
     <Box>
       <Heading as="h3" sx={{fontSize: 1, mb: 2}}>
-        Team có quyền trên kho bản vẽ
+        {t('settings.access.teamsHeading')}
       </Heading>
       {teams.length === 0 ? (
-        <EmptyState title="Tổ chức chưa có team nào" />
+        <EmptyState title={t('settings.access.teamsEmpty')} />
       ) : (
         <Box>
           {teams.map(team => (
@@ -261,6 +265,7 @@ function TeamRepoRow({
   repo: string;
   onError: (m: string | null) => void;
 }) {
+  const t = useT();
   const reposQuery = useTeamRepos(org, slug, true);
   const setPermission = useSetTeamRepoPermission();
   const entry = (reposQuery.data ?? []).find(
@@ -270,7 +275,7 @@ function TeamRepoRow({
   if (reposQuery.isError) {
     return (
       <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mb: 2}}>
-        Không tải được quyền của team {name} trên kho bản vẽ này.
+        {t('settings.access.teamLoadFailed', {name})}
       </Text>
     );
   }
@@ -288,10 +293,10 @@ function TeamRepoRow({
           onError(null);
           setPermission.mutate(
             {org, slug, owner: org, repo, permission},
-            {onError: error => onError(error instanceof ApiError ? error.message : 'Đổi quyền thất bại.')},
+            {onError: error => onError(apiErrorText(error, t('settings.shared.changePermissionFailed')))},
           );
         }}
-        label={`Quyền của team ${name} trên ${repo}`}
+        label={t('settings.access.teamPermissionOf', {name, repo})}
       />
     </Box>
   );

@@ -6,7 +6,7 @@ function feature(oid: string) {
   return {type: 'Feature', geometry: {type: 'Point', coordinates: [1, 2]}, properties: {oid}} as never;
 }
 
-describe('lich su object (P6-12)', () => {
+describe('lich su object', () => {
   it('tach ban cu / ban nay theo loai thay doi', () => {
     const diff = {
       added: {features: [feature('a')]},

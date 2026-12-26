@@ -4,8 +4,8 @@ import {api, type Me} from './client';
 import type {components} from './schema';
 
 /**
- * Bình luận, theo dõi và thông báo (P7-04). Kiểu lấy từ `schema.d.ts` sinh từ
- * `spec/openapi.yaml` (P7-02a: trước đây viết tay, khớp nên đổi sang kiểu sinh ra).
+ * Bình luận, theo dõi và thông báo. Kiểu lấy từ `schema.d.ts` sinh từ
+ * `spec/openapi.yaml` (trước đây viết tay, khớp nên đổi sang kiểu sinh ra).
  * `data` của thông báo phụ thuộc `kind`; loại lạ vẫn hiện được (P7-06 sẽ thêm loại mới).
  */
 

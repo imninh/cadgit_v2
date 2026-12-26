@@ -2,6 +2,8 @@ import {useState} from 'react';
 import {CheckIcon, CopyIcon, RepoCloneIcon} from '@primer/octicons-react';
 import {Box, Button, Dialog, Text} from '@primer/react';
 
+import {useT} from '../i18n';
+
 /** Lệnh clone cho repo (dùng ở hộp Clone và test). */
 export function buildCloneCommand(owner: string, repo: string): string {
   return `CG_CLONE ${owner}/${repo}`;
@@ -12,6 +14,7 @@ export function buildCloneCommand(owner: string, repo: string): string {
  * clipboard, có đường lui khi trình duyệt chặn).
  */
 export function CloneBox({owner, repo, serverUrl}: {owner: string; repo: string; serverUrl: string}) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const command = buildCloneCommand(owner, repo);
@@ -37,19 +40,18 @@ export function CloneBox({owner, repo, serverUrl}: {owner: string; repo: string;
   return (
     <>
       <Button leadingVisual={RepoCloneIcon} onClick={() => setOpen(true)}>
-        Clone
+        {t('repo.clone.button')}
       </Button>
       {open ? (
         <Dialog
-          title="Clone kho bản vẽ"
+          title={t('repo.clone.title')}
           onClose={() => {
             setOpen(false);
           }}
-          footerButtons={[{content: 'Đóng', onClick: () => setOpen(false)}]}
+          footerButtons={[{content: t('common.actions.close'), onClick: () => setOpen(false)}]}
         >
           <Text as="p" sx={{mt: 0}}>
-            Trong AutoCAD, chạy lệnh sau để clone kho bản vẽ về bản vẽ mới (plugin
-            lấy địa chỉ máy chủ từ <Text className="mono">CG_CONFIG</Text>):
+            {t.rich('repo.clone.intro', {config: <Text className="mono">CG_CONFIG</Text>})}
           </Text>
           <Box
             sx={{
@@ -75,11 +77,11 @@ export function CloneBox({owner, repo, serverUrl}: {owner: string; repo: string;
               }}
               aria-live="polite"
             >
-              {copied ? 'Đã sao chép' : 'Sao chép'}
+              {copied ? t('common.actions.copied') : t('common.actions.copy')}
             </Button>
           </Box>
           <Text as="p" sx={{color: 'fg.muted', fontSize: 1, mb: 0}}>
-            Máy chủ: {serverUrl}
+            {t('repo.clone.server', {url: serverUrl})}
           </Text>
         </Dialog>
       ) : null}

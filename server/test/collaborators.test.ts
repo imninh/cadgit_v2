@@ -11,7 +11,7 @@ import { createRepo } from '../src/repos/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
-describe('cong tac vien va quyen team (P3-04)', () => {
+describe('cong tac vien va quyen team', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 

@@ -116,7 +116,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Equal(7.0, elev, 9);
         }
 
-        // P5-09: trục OCS phải là trục đơn vị. Thuật toán AutoCAD: Ax = Wz×N (hoặc
+        // trục OCS phải là trục đơn vị. Thuật toán AutoCAD: Ax = Wz×N (hoặc
         // Wy×N khi |Nx|,|Ny| < 1/64), rồi chuẩn hóa Ax; Ay = N×Ax, chuẩn hóa Ay.
         private static readonly double[][] PhapTuyen =
         {
@@ -204,7 +204,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
     }
 
     /// <summary>
-    /// P5-09 (test nguồn, giống SelfTestSourceTests): plugin phải kiểm loại polyline
+    /// plugin phải kiểm loại polyline
     /// và ghi bulge của đỉnh Polyline2d, không ghi số 0 cố định.
     /// </summary>
     public sealed class PolylineSourceTests
@@ -228,7 +228,99 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Contains("v.Bulge", text);
         }
 
-        // P5-10: bề rộng đỉnh Polyline2d không được version nên phải giữ lại.
+        // cung ellipse lưu tham số; hàm dựng/Set của AutoCAD nhận góc.
+        [Fact]
+        public void AcadWriter_CungEllipseDatQuaStartParamEndParam()
+        {
+            string text = File.ReadAllText(Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD", "Wt", "AcadWriter.cs"));
+            string create = MethodBody(text, "private static Ellipse CreateEllipse(");
+            Assert.DoesNotContain("d.StartParam", create);
+            Assert.Contains("EllipseStartAngle(d)", create);
+            Assert.Contains("EllipseEndAngle(d)", create);
+            Assert.DoesNotContain("e.IsClosed ? 0.0 : e.StartParam", text);
+            Assert.Contains("AcadConverter.EllipseAngleFromParam(d.StartParam", text);
+            Assert.Contains("AcadConverter.EllipseAngleFromParam(d.EndParam", text);
+        }
+
+        [Fact]
+        public void EllipseAngleFromParam_TinhTay()
+        {
+            // radiusRatio 1 (đường tròn): góc = tham số.
+            Assert.Equal(1.2, AcadConverter.EllipseAngleFromParam(1.2, 1.0), 12);
+            // Bốn điểm trục: 0, π/2, π, 3π/2 không đổi.
+            Assert.Equal(0.0, AcadConverter.EllipseAngleFromParam(0.0, 0.4), 12);
+            Assert.Equal(Math.PI / 2.0, AcadConverter.EllipseAngleFromParam(Math.PI / 2.0, 0.4), 12);
+            Assert.Equal(Math.PI, AcadConverter.EllipseAngleFromParam(Math.PI, 0.4), 12);
+            Assert.Equal(1.5 * Math.PI, AcadConverter.EllipseAngleFromParam(1.5 * Math.PI, 0.4), 12);
+            // Góc 0.3 rad, ratio 0.4 ↔ tham số atan(tan 0.3 / 0.4) (đo trong AutoCAD: 0.658272530).
+            double param = Math.Atan(Math.Tan(0.3) / 0.4);
+            Assert.Equal(0.658272530, param, 9);
+            Assert.Equal(0.3, AcadConverter.EllipseAngleFromParam(param, 0.4), 12);
+            // Góc phần tư III: tham số 4.0 rad giữ trong (π, 3π/2).
+            double a = AcadConverter.EllipseAngleFromParam(4.0, 0.5);
+            Assert.InRange(a, Math.PI, 1.5 * Math.PI);
+            Assert.Equal(0.5 * Math.Tan(4.0), Math.Tan(a), 9);
+        }
+
+        // góc MText đo trong OCS từ Direction (không theo UCS hiện hành).
+        [Fact]
+        public void AngleInOcs_PhapTuyenMacDinhLaGocThuong()
+        {
+            Assert.Equal(0.5, OcsTransform.AngleInOcs(Math.Cos(0.5), Math.Sin(0.5), 0.0, 0, 0, 1), 12);
+            Assert.Equal(0.0, OcsTransform.AngleInOcs(1.0, 0.0, 0.0, 0, 0, 1), 12);
+            // Góc âm quy về [0, 2π).
+            Assert.Equal(2.0 * Math.PI - 0.25, OcsTransform.AngleInOcs(Math.Cos(-0.25), Math.Sin(-0.25), 0.0, 0, 0, 1), 12);
+        }
+
+        [Fact]
+        public void AngleInOcs_DiVeQuaDirectionFromOcsAngle()
+        {
+            double s = Math.Sin(Math.PI / 4.0);
+            double[][] normals = { new[] { 0.0, 0.0, 1.0 }, new[] { 0.0, -s, s }, new[] { 1.0, 0.0, 0.0 }, new[] { 0.3, 0.4, -0.866 } };
+            foreach (var n in normals)
+            {
+                foreach (double angle in new[] { 0.0, 0.3, 1.7, 3.5, 6.0 })
+                {
+                    var (x, y, z) = OcsTransform.DirectionFromOcsAngle(angle, n[0], n[1], n[2]);
+                    Assert.Equal(1.0, Math.Sqrt(x * x + y * y + z * z), 9);
+                    Assert.Equal(angle, OcsTransform.AngleInOcs(x, y, z, n[0], n[1], n[2]), 9);
+                }
+            }
+        }
+
+        [Fact]
+        public void AcadWriter_DatNormalTruocDiemVaMTextQuaDirection()
+        {
+            string text = File.ReadAllText(Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD", "Wt", "AcadWriter.cs"));
+            string setText = MethodBody(text, "private static void SetText(");
+            string setMText = MethodBody(text, "private static void SetMText(");
+            Assert.True(setText.IndexOf("text.Normal", StringComparison.Ordinal)
+                < setText.IndexOf("text.Position", StringComparison.Ordinal), "Text: Normal phai dat truoc Position.");
+            Assert.DoesNotContain("ToOcs", setText);
+            Assert.True(setMText.IndexOf("text.Normal", StringComparison.Ordinal)
+                < setMText.IndexOf("text.Location", StringComparison.Ordinal), "MText: Normal phai dat truoc Location.");
+            Assert.Contains("text.Direction", setMText);
+            Assert.DoesNotContain("text.Rotation", setMText);
+            string reader = File.ReadAllText(Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD", "Wt", "AcadReader.cs"));
+            Assert.Contains("OcsTransform.AngleInOcs(text.Direction", reader);
+        }
+
+        // AppendVertex trên polyline chưa vào database ném eNoDatabase
+        // (CG_CLONE/CG_PULL hỏng với Polyline2d, Polyline3d trong AutoCAD thật).
+        [Fact]
+        public void CreatePolyline_KhongAppendVertexTruocKhiVaoDatabase()
+        {
+            string text = File.ReadAllText(Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD", "Wt", "AcadWriter.cs"));
+            string body2d = MethodBody(text, "private static Polyline2d CreatePolyline2d(");
+            string body3d = MethodBody(text, "private static Polyline3d CreatePolyline3d(");
+            Assert.DoesNotContain("AppendVertex", body2d);
+            Assert.DoesNotContain("AppendVertex", body3d);
+            Assert.Contains("Point3dCollection", body2d);
+            Assert.Contains("bulges", body2d);
+            Assert.Contains("Point3dCollection", body3d);
+        }
+
+        // bề rộng đỉnh Polyline2d không được version nên phải giữ lại.
         [Fact]
         public void UpdatePolyline2d_GiuBeRongDinhVaSuaTaiCho()
         {
@@ -240,6 +332,42 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Contains("Vertex2dType.SimpleVertex", body);
             Assert.Contains("Position", body);
             Assert.Contains("Bulge", body);
+        }
+
+        // pull đổi số đỉnh Polyline2d/Polyline3d ném eWasErased vì đỉnh
+        // mới AppendVertex mà không vào transaction (lộ ở pline-vertex-count-pull).
+        [Fact]
+        public void UpdatePolyline_DinhMoiVaoTransaction()
+        {
+            string text = File.ReadAllText(Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD", "Wt", "AcadWriter.cs"));
+            foreach (string signature in new[] { "private static void UpdatePolyline2d(", "private static void UpdatePolyline3d(" })
+            {
+                string body = MethodBody(text, signature);
+                Assert.Equal(CountOf(body, "AppendVertex("), CountOf(body, "tr.AddNewlyCreatedDBObject("));
+                Assert.True(CountOf(body, "AppendVertex(") > 0, signature);
+            }
+        }
+
+        // sau pull đổi số đỉnh, đỉnh đã xóa vẫn nằm trong danh sách đỉnh
+        // tới khi lưu; đọc hay sửa lần sau phải bỏ qua, nếu không ném eWasErased.
+        [Fact]
+        public void Polyline_BoQuaDinhDaXoaKhiDocVaSua()
+        {
+            string root = FindRepoRoot();
+            string reader = File.ReadAllText(Path.Combine(root, "client", "CadGit.AutoCAD", "Wt", "AcadReader.cs"));
+            string writer = File.ReadAllText(Path.Combine(root, "client", "CadGit.AutoCAD", "Wt", "AcadWriter.cs"));
+            Assert.Contains("IsErased", MethodBody(reader, "private static AcadPolyline2d ReadPolyline2d("));
+            Assert.Contains("IsErased", MethodBody(reader, "private static AcadPolyline3d ReadPolyline3d("));
+            Assert.Contains("IsErased", MethodBody(writer, "private static void UpdatePolyline2d("));
+            Assert.Contains("IsErased", MethodBody(writer, "private static void UpdatePolyline3d("));
+        }
+
+        private static int CountOf(string text, string needle)
+        {
+            int count = 0;
+            for (int at = text.IndexOf(needle, StringComparison.Ordinal); at >= 0; at = text.IndexOf(needle, at + needle.Length, StringComparison.Ordinal))
+                count++;
+            return count;
         }
 
         private static string MethodBody(string source, string signature)

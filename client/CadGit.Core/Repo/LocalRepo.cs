@@ -79,8 +79,47 @@ public sealed class ConflictDto
     public ConflictStateDto? Theirs { get; set; }
 }
 
+/// <summary>Một lựa chọn đã áp cho một xung đột.</summary>
+public sealed class MergeResolution
+{
+    /// <summary>`oid`, hoặc `layer:KEY` với xung đột thuộc tính layer.</summary>
+    [JsonProperty("key")]
+    public string Key { get; set; } = string.Empty;
+
+    [JsonProperty("kind")]
+    public string Kind { get; set; } = string.Empty;
+
+    [JsonProperty("choice")]
+    [JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
+    public ConflictChoice Choice { get; set; }
+
+    /// <summary>`oid` của bản thứ hai khi giữ cả hai; giữ lại cả khi đổi lựa chọn, để chọn lại thì dùng lại.</summary>
+    [JsonProperty("newOid")]
+    public string? NewOid { get; set; }
+}
+
 /// <summary>
-/// Kho `.cadgit` đặt cạnh file làm việc (docs/plan/plan.md §6.4): đủ để tạo
+/// `resolutions.json`: tiến độ của lần merge đang dở, chỉ ở máy này, sống cùng
+/// `MERGE_HEAD`. `Head` và `Theirs` buộc tệp vào đúng lần merge đã sinh ra nó.
+/// </summary>
+public sealed class MergeProgress
+{
+    [JsonProperty("head")]
+    public string Head { get; set; } = string.Empty;
+
+    [JsonProperty("theirs")]
+    public string Theirs { get; set; } = string.Empty;
+
+    /// <summary>Layer mà lần merge này bắt đầu theo dõi; hủy merge thì thôi theo dõi.</summary>
+    [JsonProperty("addedLayers")]
+    public List<string> AddedLayers { get; set; } = new List<string>();
+
+    [JsonProperty("resolutions")]
+    public List<MergeResolution> Resolutions { get; set; } = new List<MergeResolution>();
+}
+
+/// <summary>
+/// Kho `.cadgit` đặt cạnh file làm việc: đủ để tạo
 /// commit, đọc lịch sử và quản lý ref/nhánh mà không cần mạng, không cần AutoCAD.
 ///
 /// Mọi thao tác ghi giữ <see cref="RepoLock"/> và ghi tệp nguyên tử
@@ -113,6 +152,7 @@ public sealed class LocalRepo
     private string SyncPath => Path.Combine(_repoDir, "sync.json");
     private string MergeHeadPath => Path.Combine(_repoDir, "MERGE_HEAD");
     private string ConflictsPath => Path.Combine(_repoDir, "conflicts.json");
+    private string ResolutionsPath => Path.Combine(_repoDir, "resolutions.json");
 
     /// <summary>Tạo kho mới tại `repoDir` (thư mục `.cadgit`).</summary>
     public static LocalRepo Init(string repoDir, RepoConfig config)
@@ -220,9 +260,24 @@ public sealed class LocalRepo
     {
         using (Lock())
         {
+            var hash = WriteCommitObject(snapshot, extraParents, author, message, time);
+            MoveHead(hash, note);
+            return hash;
+        }
+    }
+
+    /// <summary>
+    /// Ghi object của commit (cha là HEAD + `extraParents`) mà CHƯA dời HEAD. Merge
+    /// dùng để áp xong bản vẽ rồi mới gọi `MoveHead`: áp lỗi thì HEAD không đổi.
+    /// </summary>
+    public string WriteCommitObject(
+        Snapshot snapshot, List<string> extraParents, CommitAuthor author, string message, string time)
+    {
+        using (Lock())
+        {
             var built = TreeBuilder.BuildTree(snapshot);
             foreach (var treeObject in built.Objects)
-                Objects.Put(treeObject.Kind, treeObject.Body);
+                Objects.PutBuilt(treeObject.Hash, treeObject.Kind, treeObject.Body);
 
             var head = Refs.ReadHead();
             var parents = new List<string>();
@@ -237,13 +292,20 @@ public sealed class LocalRepo
 
             var commit = BuildCommitObject(built.Root, parents, author, message, time);
             Objects.Put(ObjectKind.Commit, commit.Value);
-
-            var branch = head.Branch;
-            if (branch != null)
-                Refs.WriteBranch(branch, commit.Key, note);
-            else
-                Refs.SetHeadDetached(commit.Key, note);
             return commit.Key;
+        }
+    }
+
+    /// <summary>Dời HEAD (nhánh hiện tại, hoặc HEAD tách rời) tới `commit`.</summary>
+    public void MoveHead(string commit, string note)
+    {
+        using (Lock())
+        {
+            var branch = Refs.ReadHead().Branch;
+            if (branch != null)
+                Refs.WriteBranch(branch, commit, note);
+            else
+                Refs.SetHeadDetached(commit, note);
         }
     }
 
@@ -346,6 +408,13 @@ public sealed class LocalRepo
         }
     }
 
+    /// <summary>
+    /// Điểm đồng bộ trong bản vẽ khớp cả `sync.json` lẫn HEAD. Phải so cả HEAD: hai
+    /// điểm đồng bộ cùng cũ như nhau thì vẫn lệch, status và commit đều từ chối.
+    /// </summary>
+    public bool IsSyncedWith(string? drawingCommit) =>
+        drawingCommit == ReadSync().Commit && drawingCommit == Refs.ReadHead().Hash;
+
     /// <summary>Đọc `MERGE_HEAD` (null khi không merge).</summary>
     public string? ReadMergeHead()
     {
@@ -387,6 +456,38 @@ public sealed class LocalRepo
             var dtos = new List<ConflictDto>();
             foreach (var conflict in conflicts) dtos.Add(ConflictToDto(conflict));
             AtomicFile.WriteAllText(ConflictsPath, JsonConvert.SerializeObject(dtos, Formatting.Indented));
+        }
+    }
+
+    /// <summary>Đọc `resolutions.json` (null khi chưa có).</summary>
+    public MergeProgress? ReadMergeProgress()
+    {
+        return File.Exists(ResolutionsPath)
+            ? JsonConvert.DeserializeObject<MergeProgress>(AtomicFile.ReadAllText(ResolutionsPath))
+            : null;
+    }
+
+    public void WriteMergeProgress(MergeProgress progress)
+    {
+        using (Lock())
+        {
+            AtomicFile.WriteAllText(ResolutionsPath, JsonConvert.SerializeObject(progress, Formatting.Indented));
+        }
+    }
+
+    /// <summary>
+    /// Xóa trạng thái merge dở. `MERGE_HEAD` xóa trước: ngắt giữa chừng thì chỉ còn
+    /// tệp mồ côi, không bao giờ còn `MERGE_HEAD` mà thiếu danh sách xung đột
+    /// (sẽ bị hiểu nhầm là đã giải hết).
+    /// </summary>
+    public void ClearMergeState()
+    {
+        using (Lock())
+        {
+            foreach (var path in new[] { MergeHeadPath, ConflictsPath, ResolutionsPath })
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
         }
     }
 

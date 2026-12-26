@@ -7,7 +7,7 @@ using CadGit.Core.Repo;
 
 namespace CadGit.Core;
 
-/// <summary>Tóm tắt thay đổi của một layer (P5-12).</summary>
+/// <summary>Tóm tắt thay đổi của một layer.</summary>
 public sealed class LayerSummaryEntry
 {
     /// <summary>KEY của layer (chuẩn hóa, dùng để sắp xếp).</summary>
@@ -115,7 +115,7 @@ public sealed class CommitDiff
 }
 
 /// <summary>
-/// Tóm tắt thay đổi theo layer (P5-12, L3). `Compute` là hàm thuần: nhận kết quả
+/// Tóm tắt thay đổi theo layer. `Compute` là hàm thuần: nhận kết quả
 /// diff đã có (`Diff.DiffSnapshots`/`DiffTrees`), không tự so sánh lại.
 /// </summary>
 public static class LayerSummary

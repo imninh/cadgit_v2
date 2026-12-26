@@ -1,9 +1,9 @@
-"""Dua phien ban moi vao working copy DXF ma van giu diem dong bo (P4-03).
+"""Dua phien ban moi vao working copy DXF ma van giu diem dong bo.
 
-Dung trong `scripts/seed-demo.ps1` de dua phien ban moi (2023, 2025) vao
+Dung de dua phien ban moi (2023, 2025) vao
 working copy DXF. Cach lam: DUNG LAI file tu snapshot (`build_dxf`), roi
 phuc hoi diem dong bo `sync:<hash>` trong XData `CADGIT` cua layer `0`
-(D37). Khong sua entity tai cho tren file do netDxf da ghi.
+. Khong sua entity tai cho tren file do netDxf da ghi.
 
 Ly do (da kiem bang accoreconsole + netDxf that): file do ezdxf tao
 (`build_dxf`) duoc netDxf ghi lai nguyen ven (`lossy_write` khong kich

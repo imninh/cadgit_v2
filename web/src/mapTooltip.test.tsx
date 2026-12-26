@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 
 import {MapTooltip} from './components/MapTooltip';
 
-describe('chú thích nổi trên bản đồ (P6-15)', () => {
+describe('chú thích nổi trên bản đồ', () => {
   it('hiện đúng kiểu, layer và 8 ký tự đầu của oid', () => {
     render(
       <MapTooltip

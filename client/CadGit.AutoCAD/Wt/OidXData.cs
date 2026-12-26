@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Autodesk.AutoCAD.DatabaseServices;
 
 namespace CadGit.AutoCAD.Wt
@@ -9,13 +10,21 @@ namespace CadGit.AutoCAD.Wt
     /// - Mọi ghi XData đều gọi `EnsureRegApp` trước (bẫy: thiếu
     ///   `RegAppTableRecord` thì AutoCAD ném).
     /// - Ghi đè khi gán `oid` mới (quy tắc COPY plan §6.1: entity trùng oid
-    ///   không phải gốc sẽ nhận oid mới + XData cũ bị thay).
+    ///   không phải gốc sẽ nhận oid mới; tên tài nguyên gốc thì giữ).
     /// - Tên linetype/style gốc lưu cạnh `oid` để commit sau không thành
     ///   `modified` giả khi bản vẽ thiếu tài nguyên (plan §6.9).
     /// </summary>
     public static class OidXData
     {
         public const string AppName = "CADGIT";
+        private const string LinetypePrefix = "lt:";
+
+        /// <summary>
+        /// Mở (hoặc nâng lên) ghi kể cả khi layer của entity đang khóa: layer khóa chặn
+        /// `ForWrite` và `UpgradeOpen` thường. Không đụng tới trạng thái khóa của layer.
+        /// </summary>
+        internal static DBObject OpenForWrite(Transaction tr, ObjectId id) =>
+            tr.GetObject(id, OpenMode.ForWrite, false, true);
 
         public static void EnsureRegApp(Database db, Transaction tr)
         {
@@ -31,7 +40,7 @@ namespace CadGit.AutoCAD.Wt
         /// <summary>Đọc `oid` (null khi chưa có). Không ném khi thiếu XData.</summary>
         public static string? ReadOid(Entity entity, Transaction tr)
         {
-            var values = ReadAppValues(entity, tr);
+            var values = ReadAppValues(entity);
             if (values == null) return null;
             foreach (var item in values)
             {
@@ -43,23 +52,58 @@ namespace CadGit.AutoCAD.Wt
         }
 
         /// <summary>
-        /// Ghi `oid` (ghi đè toàn bộ XData `CADGIT` cũ: COPY trùng oid nhận
-        /// oid mới thì XData cũ mất theo).
+        /// Ghi `oid` mới, giữ tên linetype/text style gốc đã lưu: bản COPY của entity đang dùng
+        /// tài nguyên thay thế cũng mang tên gốc đó, mất đi thì commit ghi sai tên.
         /// </summary>
         public static void WriteOid(Entity entity, Transaction tr, string oid)
         {
-            if (!IsOid(oid)) throw new ArgumentException("invalid oid", nameof(oid));
-            EnsureRegApp(entity.Database, tr);
-            entity.UpgradeOpen();
-            entity.XData = new ResultBuffer(
-                new TypedValue((int)DxfCode.ExtendedDataRegAppName, AppName),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, oid));
+            var (linetype, style) = ReadResourceNames(entity, tr);
+            WriteOidWithResources(entity, tr, oid, linetype, style);
+        }
+
+        /// <summary>Tên linetype gốc của layer khi bản vẽ thiếu linetype đó (null khi không có).</summary>
+        public static string? ReadLayerLinetype(LayerTableRecord layer)
+        {
+            foreach (string s in LayerStrings(layer))
+            {
+                if (s.StartsWith(LinetypePrefix, StringComparison.Ordinal)) return s.Substring(LinetypePrefix.Length);
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Lưu (hoặc xóa, khi null) tên linetype gốc của layer; `layer` đang mở ghi. Giữ các chuỗi
+        /// khác của app `CADGIT`: layer 0 của tệp DXF mang điểm đồng bộ ở đó.
+        /// </summary>
+        public static void WriteLayerLinetype(LayerTableRecord layer, Transaction tr, string? linetype)
+        {
+            if (ReadLayerLinetype(layer) == linetype) return;
+            EnsureRegApp(layer.Database, tr);
+            var buffer = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, AppName));
+            foreach (string s in LayerStrings(layer))
+            {
+                if (!s.StartsWith(LinetypePrefix, StringComparison.Ordinal))
+                    buffer.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, s));
+            }
+            if (linetype != null)
+                buffer.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, LinetypePrefix + linetype));
+            layer.XData = buffer;
+        }
+
+        private static List<string> LayerStrings(LayerTableRecord layer)
+        {
+            var result = new List<string>();
+            foreach (var item in ReadAppValues(layer) ?? new TypedValue[0])
+            {
+                if (item.TypeCode == (int)DxfCode.ExtendedDataAsciiString && item.Value is string s) result.Add(s);
+            }
+            return result;
         }
 
         public static void ClearOid(Entity entity, Transaction tr)
         {
             EnsureRegApp(entity.Database, tr);
-            entity.UpgradeOpen();
+            OpenForWrite(tr, entity.ObjectId);
             entity.XData = null;
         }
 
@@ -68,13 +112,13 @@ namespace CadGit.AutoCAD.Wt
         {
             string? linetype = null;
             string? style = null;
-            var values = ReadAppValues(entity, tr);
+            var values = ReadAppValues(entity);
             if (values == null) return (null, null);
             foreach (var item in values)
             {
                 if (item.TypeCode == (int)DxfCode.ExtendedDataAsciiString && item.Value is string s)
                 {
-                    if (s.StartsWith("lt:", StringComparison.Ordinal)) linetype = s.Substring(3);
+                    if (s.StartsWith(LinetypePrefix, StringComparison.Ordinal)) linetype = s.Substring(LinetypePrefix.Length);
                     else if (s.StartsWith("st:", StringComparison.Ordinal)) style = s.Substring(3);
                 }
             }
@@ -90,10 +134,10 @@ namespace CadGit.AutoCAD.Wt
                 new TypedValue((int)DxfCode.ExtendedDataRegAppName, AppName),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, oid));
             if (!string.IsNullOrEmpty(linetype))
-                buffer.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "lt:" + linetype));
+                buffer.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, LinetypePrefix + linetype));
             if (!string.IsNullOrEmpty(style))
                 buffer.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "st:" + style));
-            entity.UpgradeOpen();
+            OpenForWrite(tr, entity.ObjectId);
             entity.XData = buffer;
         }
 
@@ -111,12 +155,12 @@ namespace CadGit.AutoCAD.Wt
             return result.Length == 0 ? "UNKNOWN" : result;
         }
 
-        private static TypedValue[]? ReadAppValues(Entity entity, Transaction tr)
+        private static TypedValue[]? ReadAppValues(DBObject owner)
         {
             ResultBuffer buffer;
             try
             {
-                buffer = entity.GetXDataForApplication(AppName);
+                buffer = owner.GetXDataForApplication(AppName);
             }
             catch (Autodesk.AutoCAD.Runtime.Exception)
             {

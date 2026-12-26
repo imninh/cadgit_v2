@@ -1,5 +1,5 @@
 /**
- * Lịch sử mẫu dùng chung cho test API đọc (P3-08).
+ * Lịch sử mẫu dùng chung cho test API đọc.
  *
  * Cấu trúc (8 commit, 2 nhánh, 1 commit merge, có đổi layer và xoá):
  *

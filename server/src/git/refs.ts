@@ -27,17 +27,16 @@ export interface RefRow {
 
 /** Tên nhánh hợp lệ (`spec/protocol.md` §1). */
 const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}[A-Za-z0-9_]$/;
+const SINGLE_CHAR_PATTERN = /^[A-Za-z0-9]$/;
 
 /** Kiểm tra tên ref: chỉ `refs/heads/*` và tên nhánh hợp lệ. */
 export function isValidRefName(name: string): boolean {
   if (!name.startsWith('refs/heads/')) return false;
   const branch = name.slice('refs/heads/'.length);
-  if (branch.length === 0) return false;
-  if (!/^[A-Za-z0-9]/.test(branch)) return false;
+  if (SINGLE_CHAR_PATTERN.test(branch)) return true;
   if (branch.includes('//')) return false;
   if (branch.includes('..')) return false;
-  if (branch.endsWith('.lock')) return false;
-  if (branch.includes('.lock')) return false;
+  if (branch.split('/').some((part) => part.endsWith('.lock'))) return false;
   return BRANCH_PATTERN.test(branch);
 }
 
@@ -58,9 +57,9 @@ export interface RefUpdate {
   readonly userId: number | null;
   readonly asSiteAdmin: boolean;
   /**
-   * `true` chỉ khi lời gọi đến từ đường merge pull request trên server (P7-01).
+   * `true` chỉ khi lời gọi đến từ đường merge pull request trên server.
    * Mặc định (`false`) là đường push: nhánh có quy tắc `requirePullRequest` bị
-   * chặn cập nhật và xóa (P7-03). Đây là tham số của lời gọi nội bộ, không đọc
+   * chặn cập nhật và xóa. Đây là tham số của lời gọi nội bộ, không đọc
    * từ request.
    */
   readonly viaPullMerge?: boolean;
@@ -107,7 +106,7 @@ export async function updateRef(
   const row = current.rows[0];
   const currentHash = row?.commit_hash ?? null;
 
-  // Nhánh được bảo vệ (P7-03): chỉ đường merge PR được cập nhật hoặc xóa.
+  // Nhánh được bảo vệ: chỉ đường merge PR được cập nhật hoặc xóa.
   // Tạo nhánh mới (old = null) không ghi đè gì nên không bị chặn.
   if (update.old !== null && update.viaPullMerge !== true) {
     const rule = ruleFor(await listRules(client, repoId), update.ref.slice('refs/heads/'.length));
@@ -130,6 +129,7 @@ export async function updateRef(
       });
     }
     await assertCommitExists(client, repoId, update.new);
+    await assertNoNameClash(client, repoId, update.ref);
 
     const inserted = await client.query(
       'INSERT INTO refs (repo_id, name, commit_hash) VALUES ($1, $2, $3) ON CONFLICT (repo_id, name) DO NOTHING',
@@ -196,7 +196,7 @@ export async function updateRef(
     update.new,
   ]);
   await writeRefLog(client, repoId, update, update.old, update.new);
-  // P7-07: chỉ nhánh mặc định mới sinh cờ ảnh hưởng theo không gian.
+  // chỉ nhánh mặc định mới sinh cờ ảnh hưởng theo không gian.
   if (update.ref === `refs/heads/${defaultBranch}`) {
     await recordImpactSafely(client, repoId, update.old, update.new);
   }
@@ -213,11 +213,39 @@ export async function updateRef(
       ...(update.asSiteAdmin ? { asSiteAdmin: true } : {}),
     },
   });
-  // P7-06: thông báo theo layer, một lần cho cả khoảng (cũ, mới]; chỉ nhánh mặc định.
+  // thông báo theo layer, một lần cho cả khoảng (cũ, mới]; chỉ nhánh mặc định.
   if (update.ref === `refs/heads/${defaultBranch}`) {
     await notifyLayerChangesSafely(client, repoId, update.userId, update.old, update.new);
   }
   return { ref: update.ref, commit: update.new, event: 'push' };
+}
+
+/**
+ * Hai tên nhánh khác nhau mà máy khách không lưu được cùng lúc (`spec/protocol.md` §1): giống nhau
+ * khi bỏ hoa thường, tên này là thư mục của tên kia, hoặc phần thư mục chỉ khác hoa thường
+ * (`Dev/x` và `dev/y`). Cùng quy tắc với `RefStore.Clashes` của `CadGit.Core`. Tên chỉ gồm ASCII.
+ */
+function namesClash(a: string, b: string): boolean {
+  const left = a.split('/');
+  const right = b.split('/');
+  for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
+    if (left[i] !== right[i]) return left[i]?.toLowerCase() === right[i]?.toLowerCase();
+  }
+  return true;
+}
+
+/**
+ * Từ chối tạo nhánh đụng tên nhánh đã có. Khóa theo kho tới hết transaction: hai người cùng lúc tạo
+ * `Main` và `main` là hai dòng khác nhau, khóa dòng không ngăn được. Chỉ gọi khi tạo, nên cặp tên có
+ * từ trước vẫn cập nhật và xóa được.
+ */
+async function assertNoNameClash(client: PoolClient, repoId: number, ref: string): Promise<void> {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('cadgit:ref-names'), $1::int)", [repoId]);
+  const clash = (await listRefs(client, repoId)).find((row) => row.name !== ref && namesClash(row.name, ref));
+  if (clash === undefined) return;
+  const [name, existing] = [ref, clash.name].map((full) => full.slice('refs/heads/'.length));
+  const message = `Nhánh '${name}' không dùng được cùng lúc với nhánh '${existing}': tên hay phần thư mục chỉ khác hoa thường, hoặc tên này là thư mục của tên kia.`;
+  throw new ApiError(422, 'validation_failed', message, { fields: [{ path: 'ref', message }] });
 }
 
 /** Ghi mot dong `ref_log`. */

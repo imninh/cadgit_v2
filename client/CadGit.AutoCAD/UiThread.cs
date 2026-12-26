@@ -8,7 +8,7 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace CadGit.AutoCAD
 {
     /// <summary>
-    /// Cơ chế DUY NHẤT để quay về luồng chính của AutoCAD (P5-07a).
+    /// Cơ chế DUY NHẤT để quay về luồng chính của AutoCAD.
     ///
     /// Vì sao không dùng `Application.DocumentManager.ExecuteInApplicationContext`:
     /// hàm đó **không** chuyển luồng — gọi từ thread pool thì AutoCAD phát

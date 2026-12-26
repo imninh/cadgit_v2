@@ -12,21 +12,21 @@ import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../../compone
 import {BasePermissionSelect} from '../../components/UserPicker';
 import type {BasePermission} from '../../lib/permissions';
 import {validateDescription} from '../../lib/validate';
+import {apiErrorText, translate, useT} from '../../i18n';
 
 const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 function friendlyError(error: unknown): {field: 'login' | 'form'; message: string} {
   if (error instanceof ApiError) {
-    if (error.status === 409) return {field: 'login', message: 'Tên tổ chức đã tồn tại.'};
-    if (error.status === 422) return {field: 'form', message: error.message};
-    if (error.code === 'network_error') return {field: 'form', message: error.message};
-    return {field: 'form', message: error.message};
+    if (error.status === 409) return {field: 'login', message: translate('org.create.loginTaken')};
+    return {field: 'form', message: apiErrorText(error, translate('org.create.failed'))};
   }
-  return {field: 'form', message: 'Tạo tổ chức thất bại. Hãy thử lại.'};
+  return {field: 'form', message: translate('org.create.failed')};
 }
 
 /** Trang tạo tổ chức (bất kỳ ai đăng nhập cũng tạo được). */
 export function OrgNewPage() {
+  const t = useT();
   const navigate = useNavigate();
   const createMutation = useCreateOrg();
   const [login, setLogin] = useState('');
@@ -40,7 +40,7 @@ export function OrgNewPage() {
     event.preventDefault();
     const trimmed = login.trim();
     if (!LOGIN_PATTERN.test(trimmed)) {
-      setLoginError('Tên đăng nhập: chữ/số, bắt đầu bằng chữ/số, tối đa 39 ký tự, gạch nối ở giữa.');
+      setLoginError(t('org.create.loginInvalid'));
       return;
     }
     const badDescription = validateDescription(description);
@@ -67,7 +67,7 @@ export function OrgNewPage() {
 
   return (
     <Box sx={{maxWidth: '640px'}}>
-      <Breadcrumb items={[{label: 'Trang chủ', to: '/'}, {label: 'New organization'}]} />
+      <Breadcrumb items={[{label: t('org.create.breadcrumbHome'), to: '/'}, {label: t('org.create.breadcrumbNew')}]} />
       <Box
         as="form"
         onSubmit={e => {
@@ -75,7 +75,7 @@ export function OrgNewPage() {
         }}
       >
         <Box as="h1" sx={{fontSize: 4, fontWeight: '600', mb: 1}}>
-          Tạo tổ chức mới
+          {t('org.create.title')}
         </Box>
         {formError !== null ? (
           <Flash variant="danger" sx={{mb: 3}} role="alert">
@@ -83,7 +83,7 @@ export function OrgNewPage() {
           </Flash>
         ) : null}
         <FormControl required id="org-login">
-          <FormControl.Label>Tên đăng nhập tổ chức</FormControl.Label>
+          <FormControl.Label>{t('org.create.loginLabel')}</FormControl.Label>
           <TextInput
             value={login}
             onChange={e => {
@@ -100,12 +100,12 @@ export function OrgNewPage() {
               {loginError}
             </FormControl.Validation>
           ) : (
-            <FormControl.Caption>Dùng trong URL, không đổi được sau khi tạo.</FormControl.Caption>
+            <FormControl.Caption>{t('org.create.loginCaption')}</FormControl.Caption>
           )}
         </FormControl>
         <Box sx={{mt: 3}}>
           <FormControl id="org-display">
-            <FormControl.Label>Tên hiển thị (không bắt buộc)</FormControl.Label>
+            <FormControl.Label>{t('org.create.displayNameOptional')}</FormControl.Label>
             <TextInput
               value={displayName}
               onChange={e => {
@@ -117,7 +117,7 @@ export function OrgNewPage() {
         </Box>
         <Box sx={{mt: 3}}>
           <FormControl id="org-description">
-            <FormControl.Label>Mô tả (không bắt buộc)</FormControl.Label>
+            <FormControl.Label>{t('org.create.descriptionOptional')}</FormControl.Label>
             <TextInput
               value={description}
               onChange={e => {
@@ -128,13 +128,13 @@ export function OrgNewPage() {
           </FormControl>
         </Box>
         <Box sx={{mt: 3}}>
-          <BasePermissionSelect value={defaultPermission} onChange={setDefaultPermission} label="Quyền mặc định của kho bản vẽ" />
+          <BasePermissionSelect value={defaultPermission} onChange={setDefaultPermission} label={t('org.create.defaultPermission')} />
           <Box sx={{color: 'fg.muted', fontSize: 1, mt: 1}}>
-            Thành viên mới tự động có quyền này trên mọi kho bản vẽ của tổ chức.
+            {t('org.create.defaultPermissionHint')}
           </Box>
         </Box>
         <Button type="submit" variant="primary" disabled={createMutation.isPending} sx={{mt: 3}}>
-          {createMutation.isPending ? 'Đang tạo…' : 'Tạo tổ chức'}
+          {createMutation.isPending ? t('org.create.submitting') : t('org.create.submit')}
         </Button>
       </Box>
     </Box>
@@ -149,13 +149,14 @@ export function OrgReposTab() {
 }
 
 function OrgReposInner({orgLogin}: {orgLogin: string}) {
+  const t = useT();
   const reposQuery = useOrgRepos(orgLogin);
   const [filter, setFilter] = useState('');
-  if (reposQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (reposQuery.isLoading) return <LoadingState label={t('org.repos.loading')} />;
   if (reposQuery.isError || reposQuery.data === undefined) {
     return (
       <ErrorState
-        message="Không tải được danh sách kho bản vẽ."
+        message={t('org.repos.loadFailed')}
         onRetry={() => {
           void reposQuery.refetch();
         }}
@@ -171,8 +172,8 @@ function OrgReposInner({orgLogin}: {orgLogin: string}) {
       <Box sx={{mb: 2, maxWidth: '400px'}}>
         <TextInput
           leadingVisual={SearchIcon}
-          aria-label="Lọc kho bản vẽ theo tên"
-          placeholder="Lọc theo tên…"
+          aria-label={t('org.repos.filterLabel')}
+          placeholder={t('org.repos.filterPlaceholder')}
           value={filter}
           onChange={e => {
             setFilter(e.target.value);
@@ -181,9 +182,9 @@ function OrgReposInner({orgLogin}: {orgLogin: string}) {
         />
       </Box>
       {repos.length === 0 && needle !== '' ? (
-        <EmptyState title="Không tìm thấy kết quả nào" />
+        <EmptyState title={t('org.repos.noResults')} />
       ) : (
-        <RepoList repos={repos} emptyTitle="Tổ chức chưa có kho bản vẽ nào" />
+        <RepoList repos={repos} emptyTitle={t('org.repos.emptyOrg')} />
       )}
     </Box>
   );

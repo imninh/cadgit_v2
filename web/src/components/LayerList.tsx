@@ -1,21 +1,31 @@
-import {BellIcon, BellSlashIcon, FileDirectoryIcon} from '@primer/octicons-react';
-import {Box, Button, Checkbox, Link, RelativeTime, Text, Truncate} from '@primer/react';
+import {BellIcon, BellSlashIcon, FileDirectoryIcon, PaintbrushIcon} from '@primer/octicons-react';
+import {Box, Button, Checkbox, Label, Link, Text, Truncate} from '@primer/react';
 import {useEffect, useState} from 'react';
 
 import type {LayerSummary} from '../api/client';
 import {useLayerSubscriptions, useUnwatchLayer, useWatchLayer} from '../api/layerSubscriptionQueries';
 import {useAuth} from '../auth/AuthContext';
+import {RelativeTime, useT} from '../i18n';
+import {
+  effectiveLayerColor,
+  isLayerCustomized,
+  layerDisplayOf,
+  resetLayerDisplay,
+  setLayerDisplay,
+  type DisplaySettings,
+} from '../lib/displaySettings';
 import {layerDisplayColor} from '../lib/layerColor';
 import {coveringPattern} from '../lib/layerWatch';
+import {LayerDisplayPopover} from './LayerDisplayPopover';
 
 const COLLAPSED_LIMIT = 10;
 
 /**
- * Danh sách layer theo mẫu danh sách file (DESIGN_SYSTEM.md §4.4): ô màu
+ * Danh sách layer theo mẫu danh sách file: ô màu
  * theo layer, tên (nút lọc riêng layer đó), commit gần nhất, thời gian tương
  * đối, số object, ô bật/tắt có nhãn truy cập được.
  *
- * P6-13: bản vẽ thật có thể 70 layer, nên mặc định chỉ hiện 10 layer nhiều
+ * bản vẽ thật có thể 70 layer, nên mặc định chỉ hiện 10 layer nhiều
  * object nhất (giảm dần, hòa thì theo tên) và có dòng "Xem tất cả N layer".
  * Lọc ở thanh công cụ vẫn lọc trên toàn bộ danh sách trước khi cắt.
  */
@@ -27,6 +37,8 @@ export function LayerList({
   onToggle,
   onSolo,
   watch,
+  display,
+  onDisplayChange,
 }: {
   layers: LayerSummary[];
   visible: ReadonlySet<string>;
@@ -34,10 +46,15 @@ export function LayerList({
   dark: boolean;
   onToggle: (key: string) => void;
   onSolo: (key: string) => void;
-  /** Có thì mỗi layer có nút theo dõi (P7-06); chỉ hiện khi đã đăng nhập. */
+  /** Có thì mỗi layer có nút theo dõi; chỉ hiện khi đã đăng nhập. */
   watch?: {owner: string; repo: string};
+  /** Có cả hai thì mỗi layer có nút tùy chỉnh hiển thị. */
+  display?: DisplaySettings;
+  onDisplayChange?: (update: (previous: DisplaySettings) => DisplaySettings) => void;
 }) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const {me} = useAuth();
   const watching = watch !== undefined && me !== null;
   const subscriptions = useLayerSubscriptions(watch?.owner ?? '', watch?.repo ?? '', watching);
@@ -82,7 +99,7 @@ export function LayerList({
                 onChange={() => {
                   onToggle(layer.key);
                 }}
-                aria-label={`Hiện layer ${layer.name}`}
+                aria-label={t('repo.layers.show', {name: layer.name})}
               />
               <Box
                 aria-hidden="true"
@@ -91,10 +108,14 @@ export function LayerList({
                   height: 12,
                   borderRadius: '3px',
                   flexShrink: 0,
-                  bg: layerDisplayColor(
-                    {key: layer.key, props: (layer.props ?? {}) as {color?: unknown}},
-                    {dark},
-                  ),
+                  bg:
+                    display === undefined
+                      ? layerDisplayColor({key: layer.key, props: (layer.props ?? {}) as {color?: unknown}}, {dark})
+                      : effectiveLayerColor(
+                          {key: layer.key, props: (layer.props ?? {}) as {color?: unknown}},
+                          display,
+                          {dark},
+                        ),
                 }}
               />
               <FileDirectoryIcon size={16} aria-hidden="true" />
@@ -108,7 +129,7 @@ export function LayerList({
                     }}
                     aria-pressed={soloKey === layer.key}
                     title={
-                      soloKey === layer.key ? 'Bỏ lọc, hiện mọi layer' : `Chỉ hiện layer ${layer.name}`
+                      soloKey === layer.key ? t('repo.layers.unsolo') : t('repo.layers.solo', {name: layer.name})
                     }
                     sx={{
                       fontWeight: '600',
@@ -121,7 +142,7 @@ export function LayerList({
                     {layer.name}
                   </Link>
                   <Text sx={{color: 'fg.muted', fontSize: 1, whiteSpace: 'nowrap'}}>
-                    {layer.objectCount} object
+                    {t('repo.layers.objectCount', {count: layer.objectCount})}
                   </Text>
                 </Box>
                 {last !== null ? (
@@ -136,11 +157,30 @@ export function LayerList({
                     </Text>
                   </Box>
                 ) : (
-                  <Text sx={{color: 'fg.muted', fontSize: 1}}>Chưa có commit nào đụng tới.</Text>
+                  <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('repo.layers.noCommit')}</Text>
                 )}
               </Box>
+              {display !== undefined && onDisplayChange !== undefined ? (
+                <Box sx={{ml: 'auto', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1}}>
+                  {isLayerCustomized(display, layer.key) ? (
+                    <Label variant="accent">{t('repo.display.customized')}</Label>
+                  ) : null}
+                  <Button
+                    size="small"
+                    variant="invisible"
+                    leadingVisual={PaintbrushIcon}
+                    aria-label={t('repo.display.customize', {name: layer.name})}
+                    aria-expanded={openKey === layer.key}
+                    onClick={() => {
+                      setOpenKey(previous => (previous === layer.key ? null : layer.key));
+                    }}
+                  >
+                    {t('repo.display.customizeShort')}
+                  </Button>
+                </Box>
+              ) : null}
               {watching && subscriptions.isSuccess ? (
-                <Box sx={{ml: 'auto', flexShrink: 0}}>
+                <Box sx={{ml: display === undefined ? 'auto' : 0, flexShrink: 0}}>
                   <WatchButton
                     layerName={layer.name}
                     layerKey={layer.key}
@@ -155,13 +195,30 @@ export function LayerList({
                   />
                 </Box>
               ) : null}
+              {display !== undefined && onDisplayChange !== undefined && openKey === layer.key ? (
+                <LayerDisplayPopover
+                  layerKey={layer.key}
+                  layerName={layer.name}
+                  defaultColor={layerDisplayColor(
+                    {key: layer.key, props: (layer.props ?? {}) as {color?: unknown}},
+                    {dark},
+                  )}
+                  value={layerDisplayOf(display, layer.key)}
+                  onChange={patch => {
+                    onDisplayChange(previous => setLayerDisplay(previous, layer.key, patch));
+                  }}
+                  onReset={() => {
+                    onDisplayChange(previous => resetLayerDisplay(previous, layer.key));
+                  }}
+                />
+              ) : null}
             </Box>
           );
         })}
       </Box>
       {watching && (watchLayer.isError || unwatchLayer.isError) ? (
         <Text role="alert" sx={{color: 'danger.fg', display: 'block', fontSize: 1, pt: 2}}>
-          Không đổi được theo dõi layer. Hãy thử lại.
+          {t('repo.layers.watchError')}
         </Text>
       ) : null}
       {sorted.length > COLLAPSED_LIMIT ? (
@@ -175,7 +232,7 @@ export function LayerList({
             aria-expanded={expanded}
             sx={{fontSize: 1, fontWeight: '600', cursor: 'pointer'}}
           >
-            {expanded ? 'Thu gọn danh sách layer' : `Xem tất cả ${sorted.length} layer`}
+            {expanded ? t('repo.layers.collapse') : t('repo.layers.expandAll', {count: sorted.length})}
           </Link>
         </Box>
       ) : null}
@@ -199,12 +256,13 @@ function WatchButton({
   onWatch: (pattern: string) => void;
   onUnwatch: (pattern: string) => void;
 }) {
+  const t = useT();
   const exact = patterns.includes(layerKey);
   const covering = coveringPattern(patterns, layerKey);
   if (!exact && covering !== null) {
     return (
-      <Text sx={{fontSize: 0, color: 'fg.muted', whiteSpace: 'nowrap'}} title={`Đang theo dõi qua mẫu ${covering}`}>
-        <BellIcon size={12} aria-hidden="true" /> Theo dõi qua {covering}
+      <Text sx={{fontSize: 0, color: 'fg.muted', whiteSpace: 'nowrap'}} title={t('repo.layers.watchViaTitle', {pattern: covering})}>
+        <BellIcon size={12} aria-hidden="true" /> {t('repo.layers.watchVia', {pattern: covering})}
       </Text>
     );
   }
@@ -212,7 +270,7 @@ function WatchButton({
     <Button
       size="small"
       variant="invisible"
-      aria-label={exact ? `Bỏ theo dõi layer ${layerName}` : `Theo dõi layer ${layerName}`}
+      aria-label={exact ? t('repo.layers.unwatchLayer', {name: layerName}) : t('repo.layers.watchLayer', {name: layerName})}
       leadingVisual={exact ? BellSlashIcon : BellIcon}
       disabled={busy}
       onClick={() => {
@@ -220,7 +278,7 @@ function WatchButton({
         else onWatch(layerKey);
       }}
     >
-      {exact ? 'Bỏ theo dõi' : 'Theo dõi'}
+      {exact ? t('repo.layers.unwatch') : t('repo.layers.watch')}
     </Button>
   );
 }

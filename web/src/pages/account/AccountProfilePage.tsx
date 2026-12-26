@@ -8,6 +8,7 @@ import {useAuth} from '../../auth/AuthContext';
 import {useDeleteAccount} from '../../api/queries';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {LoadingState} from '../../components/states';
+import {apiErrorText, useT} from '../../i18n';
 
 /**
  * Hồ sơ (`/settings/profile`): thông tin chỉ đọc (tên đăng nhập không đổi
@@ -16,6 +17,7 @@ import {LoadingState} from '../../components/states';
  */
 export function AccountProfilePage() {
   const {me, loading, logout} = useAuth();
+  const t = useT();
   const navigate = useNavigate();
   const deleteMutation = useDeleteAccount();
 
@@ -25,7 +27,7 @@ export function AccountProfilePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
 
-  if (loading) return <LoadingState label="Đang tải…" />;
+  if (loading) return <LoadingState label={t('account.settings.loading')} />;
   if (me === null) return null;
 
   async function onDelete(event: FormEvent) {
@@ -41,11 +43,11 @@ export function AccountProfilePage() {
       navigate(`/login?deleted=${result.deletedRepos}`, {replace: true});
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        setFormError(`${error.message} Hãy chuyển Owner cho người khác hoặc xóa tổ chức trước.`);
+        setFormError(t('account.profile.soleOwner', {message: apiErrorText(error, '')}));
       } else if (error instanceof ApiError && error.status === 422) {
-        setFormError(error.message);
+        setFormError(apiErrorText(error, t('account.profile.deleteFailed')));
       } else {
-        setFormError(error instanceof ApiError ? error.message : 'Xóa tài khoản thất bại.');
+        setFormError(apiErrorText(error, t('account.profile.deleteFailed')));
       }
     }
   }
@@ -53,14 +55,14 @@ export function AccountProfilePage() {
   return (
     <Box sx={{maxWidth: '640px'}}>
       <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-        Hồ sơ
+        {t('account.profile.title')}
       </Heading>
       <Box sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3, mb: 3}}>
         <Box sx={{display: 'flex', alignItems: 'center', gap: 2, mb: 2}}>
           <Text sx={{fontWeight: '600', fontSize: 2}}>{me.login}</Text>
           {me.isSiteAdmin === true ? (
             <Label variant="attention" size="small">
-              site admin
+              {t('account.profile.siteAdminBadge')}
             </Label>
           ) : null}
         </Box>
@@ -68,16 +70,15 @@ export function AccountProfilePage() {
           <Text sx={{display: 'block', mb: 1}}>{me.displayName}</Text>
         ) : null}
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block'}}>
-          Tên đăng nhập không đổi được sau khi tạo.
+          {t('account.profile.loginFixed')}
         </Text>
       </Box>
       <Box sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3}}>
         <Heading as="h3" sx={{fontSize: 1, mb: 1, color: 'danger.fg'}}>
-          Vùng nguy hiểm
+          {t('account.profile.dangerZone')}
         </Heading>
         <Text sx={{fontSize: 1, display: 'block', mb: 2}}>
-          Xóa tài khoản, kho bản vẽ cá nhân và mọi quyền của bạn. Tên đăng nhập được giải phóng cho
-          người khác dùng. Không hoàn tác được.
+          {t('account.profile.dangerText')}
         </Text>
         {formError !== null ? (
           <Flash variant="danger" sx={{mb: 2}} role="alert">
@@ -91,7 +92,7 @@ export function AccountProfilePage() {
           }}
         >
           <FormControl id="delete-password">
-            <FormControl.Label>Mật khẩu hiện tại (bỏ trống nếu chỉ đăng nhập bằng Google/GitHub)</FormControl.Label>
+            <FormControl.Label>{t('account.profile.passwordLabel')}</FormControl.Label>
             <TextInput
               type="password"
               value={password}
@@ -99,20 +100,20 @@ export function AccountProfilePage() {
                 setPassword(e.target.value);
               }}
               autoComplete="current-password"
-              aria-label="Mật khẩu hiện tại"
+              aria-label={t('account.fields.currentPassword')}
               block
             />
           </FormControl>
           <Box sx={{mt: 2}}>
             <FormControl id="delete-confirm">
-              <FormControl.Label>Tên đăng nhập xác nhận (chỉ khi không có mật khẩu)</FormControl.Label>
+              <FormControl.Label>{t('account.profile.confirmLabel')}</FormControl.Label>
               <TextInput
                 value={confirmLogin}
                 onChange={e => {
                   setConfirmLogin(e.target.value);
                 }}
                 placeholder={me.login}
-                aria-label="Tên đăng nhập xác nhận"
+                aria-label={t('account.profile.confirmAria')}
                 block
               />
             </FormControl>
@@ -126,16 +127,16 @@ export function AccountProfilePage() {
             }}
             sx={{mt: 3}}
           >
-            Xóa tài khoản {me.login}
+            {t('account.profile.deleteButton', {login: me.login})}
           </Button>
         </Box>
       </Box>
       {confirmOpen ? (
         <ConfirmDialog
-          title={`Xóa tài khoản ${me.login}?`}
-          description="Mọi kho bản vẽ cá nhân bị xóa, tư cách tổ chức/team mất hết. Hành động không hoàn tác được."
+          title={t('account.profile.deleteTitle', {login: me.login})}
+          description={t('account.profile.deleteDescription')}
           expected={me.login}
-          confirmLabel="Xóa tài khoản"
+          confirmLabel={t('account.profile.deleteConfirm')}
           triggerRef={deleteTrigger}
           onConfirm={() => {
             const form = document.querySelector('form');

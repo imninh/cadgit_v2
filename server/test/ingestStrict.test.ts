@@ -46,7 +46,7 @@ function sourcesEnumFromOpenApi(): string[] {
     .filter((item) => item.length > 0);
 }
 
-describe('nap object nghiem ngat (P3-05a)', () => {
+describe('nap object nghiem ngat', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

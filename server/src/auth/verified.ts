@@ -1,5 +1,5 @@
 /**
- * Yêu cầu email đã xác thực (D31, P3-11).
+ * Yêu cầu email đã xác thực.
  *
  * Áp cho: tạo repo, tạo tổ chức, push (`git/refs/update`), tải object lên.
  * Đọc và cài đặt tài khoản không cần. Tài khoản do site admin tạo và tài khoản

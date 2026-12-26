@@ -1,5 +1,5 @@
 /**
- * Tính ảnh hưởng theo không gian (P7-07).
+ * Tính ảnh hưởng theo không gian.
  *
  * Một nơi duy nhất cho ba nơi dùng: ghi cờ khi nhánh mặc định đổi, dự báo của
  * pull request và phép đo precision/recall. Đầu vào là danh sách thay đổi
@@ -128,13 +128,17 @@ export function applyChanges(
   return out;
 }
 
-/** Tìm mọi cặp (nguồn, đích) bị ảnh hưởng theo các quy tắc. */
+/**
+ * Tìm mọi cặp (nguồn, đích) bị ảnh hưởng theo các quy tắc. `skipSources` là oid
+ * không được làm nguồn (vẫn được tính là object đã bị đổi trong lượt này).
+ */
 export async function findImpacts(
   db: Db,
   repoId: number,
   rules: readonly ImpactRule[],
   changes: readonly Change[],
   targets: TargetMap,
+  skipSources: ReadonlySet<string> = new Set(),
 ): Promise<ImpactPair[]> {
   if (rules.length === 0 || changes.length === 0 || targets.size === 0) return [];
 
@@ -144,7 +148,7 @@ export async function findImpacts(
 
   const shapes: SourceShape[] = [];
   for (const change of changes) {
-    if (unchanged.has(change.oid)) continue;
+    if (unchanged.has(change.oid) || skipSources.has(change.oid)) continue;
     shapes.push(...shapesOf(change));
   }
   if (shapes.length === 0) return [];

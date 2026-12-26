@@ -1,4 +1,5 @@
 import type {NotificationItem} from '../api/commentQueries';
+import {translate} from '../i18n/LocaleContext';
 import {buildRange} from './parseRange';
 
 export interface NotificationView {
@@ -55,31 +56,40 @@ function compareTo(repoPath: string, data: Record<string, unknown>): string | nu
  */
 export function describeNotification(item: NotificationItem): NotificationView {
   const repoPath = `/${item.repo.owner}/${item.repo.name}`;
-  const actor = item.actor?.login ?? item.actor?.name ?? 'Ai đó';
+  const actor = item.actor?.login ?? item.actor?.name ?? translate('pulls.notificationText.someone');
   const number = typeof item.data.number === 'number' ? item.data.number : null;
   const title = str(item.data.title);
   const pullTo = number === null ? `${repoPath}/pulls` : `${repoPath}/pull/${number}`;
-  const pullLabel = number === null ? 'pull request' : `pull request #${number}`;
+  const pullLabel =
+    number === null
+      ? translate('pulls.notificationText.pullRequest')
+      : translate('pulls.notificationText.pullRequestNumber', {number});
 
   switch (item.kind) {
     case 'push': {
-      const branch = str(item.data.branch) ?? 'nhánh mặc định';
+      const branch = str(item.data.branch) ?? translate('pulls.notificationText.defaultBranch');
       const count = typeof item.data.commitCount === 'number' ? item.data.commitCount : null;
       const capped = item.data.commitCountCapped === true;
-      const amount = count === null ? 'commit mới' : `${capped ? 'hơn ' : ''}${count} commit mới`;
+      const amount =
+        count === null
+          ? translate('pulls.notificationText.newCommits')
+          : translate(capped ? 'pulls.notificationText.newCommitsCapped' : 'pulls.notificationText.newCommitsCount', {count});
       return {
-        title: `${actor} đã push ${amount} vào ${branch}`,
+        title: translate('pulls.notificationText.pushed', {actor, amount, branch}),
         detail: str(item.data.headMessage),
         to: `${repoPath}/commits/${encodeURIComponent(branch)}`,
       };
     }
     case 'pull_open':
-      return {title: `${actor} đã mở ${pullLabel}`, detail: title, to: pullTo};
+      return {title: translate('pulls.notificationText.opened', {actor, pull: pullLabel}), detail: title, to: pullTo};
     case 'pull_merge':
-      return {title: `${actor} đã merge ${pullLabel}`, detail: title, to: pullTo};
+      return {title: translate('pulls.notificationText.merged', {actor, pull: pullLabel}), detail: title, to: pullTo};
     case 'pull_comment':
       return {
-        title: `${actor} đã bình luận ở ${pullLabel}${title === null ? '' : `: ${title}`}`,
+        title:
+          title === null
+            ? translate('pulls.notificationText.commented', {actor, pull: pullLabel})
+            : translate('pulls.notificationText.commentedWithTitle', {actor, pull: pullLabel, title}),
         detail: str(item.data.excerpt),
         to: pullTo,
       };
@@ -88,8 +98,8 @@ export function describeNotification(item: NotificationItem): NotificationView {
       const names = layers.map(entry => entry.layer);
       const totals = counts(item.data.totals);
       return {
-        title: `${actor} đã đổi ${names.length} layer bạn theo dõi: ${names.join(', ')}`,
-        detail: `${totals.added} thêm, ${totals.modified} sửa, ${totals.removed} xóa${
+        title: translate('pulls.notificationText.layerWatch', {actor, count: names.length, names: names.join(', ')}),
+        detail: `${translate('pulls.notificationText.layerWatchTotals', totals)}${
           layers.length > 1 ? ` (${layers.map(entry => `${entry.layer}: ${entry.added}/${entry.modified}/${entry.removed}`).join('; ')})` : ''
         }`,
         to: compareTo(repoPath, item.data) ?? repoPath,
@@ -101,7 +111,10 @@ export function describeNotification(item: NotificationItem): NotificationView {
         ? item.data.editors.filter((value): value is string => typeof value === 'string')
         : [];
       return {
-        title: `${editors.length > 0 ? editors.join(', ') : actor} đã sửa layer ${names.join(', ')} của đội bạn`,
+        title: translate('pulls.notificationText.layerForeign', {
+          editors: editors.length > 0 ? editors.join(', ') : actor,
+          names: names.join(', '),
+        }),
         detail: null,
         to: compareTo(repoPath, item.data) ?? repoPath,
       };
@@ -111,12 +124,19 @@ export function describeNotification(item: NotificationItem): NotificationView {
       const to = str(item.data.to);
       const names = layerList(item.data.layers).map(entry => entry.layer);
       return {
-        title: `${count} object cần xem lại do commit ${to === null ? 'mới' : to.slice(0, 7)}`,
-        detail: names.length > 0 ? `Layer: ${names.join(', ')}` : null,
+        title: translate('pulls.notificationText.impactReview', {
+          count,
+          commit: to === null ? translate('pulls.notificationText.impactNewCommit') : to.slice(0, 7),
+        }),
+        detail: names.length > 0 ? translate('pulls.notificationText.impactLayers', {names: names.join(', ')}) : null,
         to: `${repoPath}`,
       };
     }
     default:
-      return {title: `Có hoạt động mới ở ${item.repo.owner}/${item.repo.name}`, detail: null, to: repoPath};
+      return {
+        title: translate('pulls.notificationText.generic', {repo: `${item.repo.owner}/${item.repo.name}`}),
+        detail: null,
+        to: repoPath,
+      };
   }
 }

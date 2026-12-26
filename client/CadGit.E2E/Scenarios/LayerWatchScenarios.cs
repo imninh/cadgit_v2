@@ -6,7 +6,7 @@ using Xunit;
 
 namespace CadGit.E2E.Scenarios;
 
-/// <summary>Kịch bản theo dõi layer (P7-06, D48): một lần đổi nhánh mặc định là một thông báo.</summary>
+/// <summary>Kịch bản theo dõi layer: một lần đổi nhánh mặc định là một thông báo.</summary>
 [Collection("e2e")]
 [Trait("Category", "E2E")]
 public class LayerWatchScenarios

@@ -4,6 +4,7 @@ import {Box, Button, Flash, FormControl, Heading, Link, Select, Text, TextInput}
 import {Link as RouterLink, useNavigate, useParams} from 'react-router-dom';
 
 import {ApiError} from '../../api/client';
+import {apiErrorText, apiFieldText, translate, useT} from '../../i18n';
 import {useDeleteRepo, useMyPermission, useRepo} from '../../api/queries';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {
@@ -29,6 +30,7 @@ interface GeorefForm {
 
 interface PatchResult {
   ok: boolean;
+  status: number;
   fields: Record<string, string>;
   message: string;
 }
@@ -51,6 +53,7 @@ async function patchRepo(
     );
     const payload = (await response.json().catch(() => null)) as {
       error?: {
+        code?: string;
         message?: string;
         details?: {fields?: Array<{path?: string; message?: string}>};
       };
@@ -59,13 +62,17 @@ async function patchRepo(
       const fields: Record<string, string> = {};
       for (const field of payload?.error?.details?.fields ?? []) {
         const key = String(field.path ?? '').replace(/^georef\./, '');
-        if (key !== '') fields[key] = String(field.message ?? '');
+        if (key !== '') fields[key] = apiFieldText(String(field.message ?? ''));
       }
-      return {ok: false, fields, message: payload?.error?.message ?? 'Lưu thất bại.'};
+      const failure =
+        payload?.error?.code !== undefined
+          ? new ApiError(response.status, payload.error.code, payload.error.message ?? '', null, payload.error.details)
+          : null;
+      return {ok: false, status: response.status, fields, message: apiErrorText(failure, translate('settings.shared.saveFailed'))};
     }
-    return {ok: true, fields: {}, message: ''};
+    return {ok: true, status: response.status, fields: {}, message: ''};
   } catch {
-    return {ok: false, fields: {}, message: 'Không nối được tới máy chủ. Hãy thử lại.'};
+    return {ok: false, status: 0, fields: {}, message: translate('settings.general.networkError')};
   }
 }
 
@@ -73,23 +80,23 @@ function validateGeo(form: GeorefForm): Record<string, string> {
   const errors: Record<string, string> = {};
   const epsg = form.epsg.trim();
   if (epsg === '' || !/^\d+$/.test(epsg) || Number(epsg) <= 0) {
-    errors.epsg = 'EPSG phải là số nguyên dương.';
+    errors.epsg = translate('settings.georef.errEpsg');
   }
   for (const key of ['originX', 'originY', 'rotationDeg', 'scale'] as const) {
     const raw = form[key].trim();
-    if (raw === '' || !Number.isFinite(Number(raw))) errors[key] = 'Phải là số hữu hạn.';
+    if (raw === '' || !Number.isFinite(Number(raw))) errors[key] = translate('settings.georef.errFinite');
   }
   if (errors.rotationDeg === undefined && Math.abs(Number(form.rotationDeg)) > 360) {
-    errors.rotationDeg = 'Góc xoay phải trong [-360; 360].';
+    errors.rotationDeg = translate('settings.georef.errRotation');
   }
   if (errors.scale === undefined && Number(form.scale) <= 0) {
-    errors.scale = 'Tỉ lệ phải > 0.';
+    errors.scale = translate('settings.georef.errScale');
   }
   return errors;
 }
 
-function meridian(value: number): string {
-  return `${String(value).replace('.', ',')}°`;
+function meridian(value: number, locale: 'vi' | 'en'): string {
+  return `${locale === 'vi' ? String(value).replace('.', ',') : String(value)}°`;
 }
 
 /**
@@ -102,6 +109,7 @@ export function RepoSettingsPage() {
   const repo = params.repo ?? '';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const t = useT();
 
   const repoQuery = useRepo(owner, repo);
   const permissionQuery = useMyPermission(owner, repo, repoQuery.isSuccess);
@@ -127,11 +135,15 @@ export function RepoSettingsPage() {
   const [geoDirty, setGeoDirty] = useState(false);
   const [geoRemoved, setGeoRemoved] = useState(false);
   const [geoErrors, setGeoErrors] = useState<Record<string, string>>({});
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [branchError, setBranchError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const nameInput = useRef<HTMLInputElement | null>(null);
+  const branchInput = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setGeo(initialGeo);
@@ -144,22 +156,22 @@ export function RepoSettingsPage() {
   const canMaintain = hasPermissionAtLeast(permission, 'maintain');
   const canAdmin = hasPermissionAtLeast(permission, 'admin');
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('settings.shared.loadingRepo')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('settings.shared.repoNotFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('settings.shared.repoLoadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
       />
     );
   }
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('settings.shared.loadingRepo')} />;
   const repoData = data;
   if (!canMaintain) {
     return (
@@ -168,8 +180,8 @@ export function RepoSettingsPage() {
         <RepoTabsBar repo={repoData} current="settings" />
         <Box sx={{py: 3}}>
           <NoAccessState
-            title="Không có quyền"
-            hint={<>Cài đặt kho bản vẽ cần quyền Maintain trở lên; quyền của bạn: {permission ?? 'không có'}.</>}
+            title={t('settings.shared.noPermissionTitle')}
+            hint={<>{t('settings.general.noPermissionHint', {permission: permission ?? t('settings.shared.none')})}</>}
           />
         </Box>
       </Box>
@@ -199,6 +211,8 @@ export function RepoSettingsPage() {
   }
 
   async function save() {
+    setNameError(null);
+    setBranchError(null);
     const badDescription = validateDescription(effDescription);
     if (badDescription !== null) {
       setFormError(badDescription);
@@ -207,7 +221,9 @@ export function RepoSettingsPage() {
     if (canAdmin) {
       const badName = validateRepoName(effName);
       if (badName !== null) {
-        setFormError(badName);
+        setFormError(null);
+        setNameError(badName);
+        nameInput.current?.focus();
         return;
       }
     }
@@ -243,8 +259,18 @@ export function RepoSettingsPage() {
     const result = await patchRepo(repoData.owner.login, repoData.name, body);
     setSaving(false);
     if (!result.ok) {
-      setGeoErrors(result.fields);
-      setFormError(Object.keys(result.fields).length === 0 ? result.message : null);
+      // 409 ở route này chỉ có một nghĩa: tên đã có.
+      const {name: badName, defaultBranch: badBranch, ...geoFields} = result.fields;
+      const nameText = result.status === 409 ? t('account.newRepo.nameExists') : (badName ?? null);
+      setNameError(nameText);
+      setBranchError(badBranch ?? null);
+      // Nút Lưu ở cuối trang, ô sai có thể đã cuộn khuất.
+      if (nameText !== null) nameInput.current?.focus();
+      else if (badBranch !== undefined) branchInput.current?.focus();
+      setGeoErrors(geoFields);
+      const shownByField =
+        nameText !== null || badBranch !== undefined || Object.keys(geoFields).some(key => key in initialGeo);
+      setFormError(shownByField ? null : result.message);
       return;
     }
     setSaved(true);
@@ -299,25 +325,25 @@ export function RepoSettingsPage() {
             fontSize: 1,
           }}
         >
-          Quyền của tôi: <Text sx={{fontWeight: '600'}}>{permission ?? 'không có'}</Text>
+          {t('settings.general.myPermission')} <Text sx={{fontWeight: '600'}}>{permission ?? t('settings.shared.none')}</Text>
           {permissionQuery.data !== undefined && permissionQuery.data.sources.length > 0 ? (
-            <> (từ {describeSources(permissionQuery.data.sources)})</>
+            <>{t('settings.general.fromSources', {sources: describeSources(permissionQuery.data.sources)})}</>
           ) : null}
           {' · '}
           <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/access`}>
-            Collaborators and teams
+            {t('settings.general.linkAccess')}
           </Link>
           {' · '}
           <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/branches`}>
-            Branch protection rules
+            {t('settings.general.linkBranches')}
           </Link>
           {' · '}
           <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/impact`}>
-            Ảnh hưởng theo không gian
+            {t('settings.general.linkImpact')}
           </Link>
           {' · '}
           <Link as={RouterLink} to={`/${repoData.owner.login}/${repoData.name}/settings/layers`}>
-            Chủ sở hữu layer
+            {t('settings.general.linkLayers')}
           </Link>
         </Box>
         {formError !== null ? (
@@ -327,14 +353,14 @@ export function RepoSettingsPage() {
         ) : null}
         {saved ? (
           <Flash variant="success" sx={{mb: 3}}>
-            Đã lưu cài đặt.
+            {t('settings.general.saved')}
           </Flash>
         ) : null}
         <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-          Cài đặt chung
+          {t('settings.general.heading')}
         </Heading>
         <FormControl>
-          <FormControl.Label>Mô tả</FormControl.Label>
+          <FormControl.Label>{t('settings.general.description')}</FormControl.Label>
           <TextInput
             value={effDescription}
             onChange={e => {
@@ -348,22 +374,28 @@ export function RepoSettingsPage() {
           <>
             <Box sx={{mt: 3}}>
               <FormControl required>
-                <FormControl.Label>Tên kho bản vẽ</FormControl.Label>
+                <FormControl.Label>{t('settings.general.name')}</FormControl.Label>
                 <TextInput
                   value={effName}
+                  ref={nameInput}
                   onChange={e => {
                     setName(e.target.value);
+                    setNameError(null);
                     setSaved(false);
                   }}
+                  validationStatus={nameError !== null ? 'error' : undefined}
                   block
                 />
+                {nameError !== null ? (
+                  <FormControl.Validation variant="error">{nameError}</FormControl.Validation>
+                ) : null}
               </FormControl>
             </Box>
             <Box sx={{mt: 3}}>
               <FormControl>
-                <FormControl.Label>Visibility</FormControl.Label>
+                <FormControl.Label>{t('settings.general.visibility')}</FormControl.Label>
                 <Select
-                  aria-label="Visibility"
+                  aria-label={t('settings.general.visibility')}
                   value={effVisibility}
                   onChange={e => {
                     const next = e.target.value;
@@ -374,32 +406,38 @@ export function RepoSettingsPage() {
                   }}
                   block
                 >
-                  <Select.Option value="private">Private — chỉ người có quyền mới thấy</Select.Option>
-                  <Select.Option value="public">Public — ai cũng xem được</Select.Option>
+                  <Select.Option value="private">{t('settings.general.visibilityPrivate')}</Select.Option>
+                  <Select.Option value="public">{t('settings.general.visibilityPublic')}</Select.Option>
                 </Select>
               </FormControl>
             </Box>
             <Box sx={{mt: 3}}>
               <FormControl required>
-                <FormControl.Label>Nhánh mặc định</FormControl.Label>
+                <FormControl.Label>{t('settings.general.defaultBranch')}</FormControl.Label>
                 <TextInput
                   value={effBranch}
+                  ref={branchInput}
                   onChange={e => {
                     setDefaultBranch(e.target.value);
+                    setBranchError(null);
                     setSaved(false);
                   }}
+                  validationStatus={branchError !== null ? 'error' : undefined}
                   block
                 />
+                {branchError !== null ? (
+                  <FormControl.Validation variant="error">{branchError}</FormControl.Validation>
+                ) : null}
               </FormControl>
             </Box>
           </>
         ) : null}
         <Box sx={{mt: 3}}>
           <FormControl>
-            <FormControl.Label>Đơn vị bản vẽ</FormControl.Label>
+            <FormControl.Label>{t('settings.general.units')}</FormControl.Label>
             <TextInput value={repoData.units} disabled block aria-describedby="units-note" />
             <FormControl.Caption id="units-note">
-              Đơn vị chốt lúc tạo kho bản vẽ và không đổi được.
+              {t('settings.general.unitsNote')}
             </FormControl.Caption>
           </FormControl>
         </Box>
@@ -407,29 +445,28 @@ export function RepoSettingsPage() {
         {canMaintain ? (
           <Box
             as="section"
-            aria-label="Vị trí địa lý"
+            aria-label={t('settings.georef.heading')}
             sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3, mt: 4}}
           >
             <Heading as="h3" sx={{fontSize: 1, mb: 1}}>
-              Vị trí địa lý
+              {t('settings.georef.heading')}
             </Heading>
             <Text sx={{fontSize: 1, color: 'fg.muted', display: 'block', mb: 3}}>
-              Gắn hệ tọa độ để bản vẽ hiện đúng chỗ trên nền OpenStreetMap. Chỉ là siêu dữ liệu,
-              không đổi nội dung commit. Để trống mã EPSG nếu kho chưa có vị trí địa lý.
+              {t('settings.georef.intro')}
             </Text>
             <datalist id="cadgit-epsg-suggestions">
               {EPSG_SUGGESTIONS.map(suggestion => (
                 <option key={suggestion.epsg} value={suggestion.epsg}>
-                  {suggestion.label} · {meridian(suggestion.centralMeridian)}
+                  {suggestion.label} · {meridian(suggestion.centralMeridian, t.locale)}
                 </option>
               ))}
             </datalist>
             <FormControl>
-              <FormControl.Label>Mã EPSG</FormControl.Label>
+              <FormControl.Label>{t('settings.georef.epsg')}</FormControl.Label>
               <TextInput
                 value={geo.epsg}
                 list="cadgit-epsg-suggestions"
-                placeholder="Ví dụ 32648, 5897"
+                placeholder={t('settings.georef.epsgPlaceholder')}
                 onChange={e => {
                   changeGeo('epsg', e.target.value);
                 }}
@@ -441,15 +478,13 @@ export function RepoSettingsPage() {
                 </Text>
               ) : null}
               <FormControl.Caption>
-                Gợi ý: 32648 (WGS 84 / UTM 48N); 3405, 3406 (VN-2000 UTM 48N, 49N); 5896–5899
-                (VN-2000 múi 3°, ký hiệu zone 481, 482, 491 và Đà Nẵng). Mã phải có trong
-                spatial_ref_sys của server.
+                {t('settings.georef.epsgHint')}
               </FormControl.Caption>
             </FormControl>
             <Box sx={{display: 'flex', gap: 3, flexWrap: 'wrap', mt: 3}}>
               <Box sx={{flexGrow: 1, minWidth: '180px'}}>
                 <FormControl>
-                  <FormControl.Label>Gốc X</FormControl.Label>
+                  <FormControl.Label>{t('settings.georef.originX')}</FormControl.Label>
                   <TextInput
                     value={geo.originX}
                     onChange={e => {
@@ -466,7 +501,7 @@ export function RepoSettingsPage() {
               </Box>
               <Box sx={{flexGrow: 1, minWidth: '180px'}}>
                 <FormControl>
-                  <FormControl.Label>Gốc Y</FormControl.Label>
+                  <FormControl.Label>{t('settings.georef.originY')}</FormControl.Label>
                   <TextInput
                     value={geo.originY}
                     onChange={e => {
@@ -485,7 +520,7 @@ export function RepoSettingsPage() {
             <Box sx={{display: 'flex', gap: 3, flexWrap: 'wrap', mt: 3}}>
               <Box sx={{flexGrow: 1, minWidth: '180px'}}>
                 <FormControl>
-                  <FormControl.Label>Góc xoay (độ)</FormControl.Label>
+                  <FormControl.Label>{t('settings.georef.rotation')}</FormControl.Label>
                   <TextInput
                     value={geo.rotationDeg}
                     onChange={e => {
@@ -502,7 +537,7 @@ export function RepoSettingsPage() {
               </Box>
               <Box sx={{flexGrow: 1, minWidth: '180px'}}>
                 <FormControl>
-                  <FormControl.Label>Tỉ lệ (mét trên một đơn vị bản vẽ)</FormControl.Label>
+                  <FormControl.Label>{t('settings.georef.scale')}</FormControl.Label>
                   <TextInput
                     value={geo.scale}
                     onChange={e => {
@@ -523,7 +558,7 @@ export function RepoSettingsPage() {
             </Box>
             {currentGeoref !== null ? (
               <Button size="small" variant="danger" sx={{mt: 3}} onClick={() => void removeGeoref()}>
-                Gỡ vị trí
+                {t('settings.georef.remove')}
               </Button>
             ) : null}
           </Box>
@@ -537,28 +572,28 @@ export function RepoSettingsPage() {
           }}
           sx={{mt: 3}}
         >
-          {saving ? 'Đang lưu…' : 'Lưu cài đặt'}
+          {saving ? t('settings.general.saving') : t('settings.general.save')}
         </Button>
         {canAdmin ? (
           <Box sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3, mt: 4}}>
             <Heading as="h3" sx={{fontSize: 1, mb: 1, color: 'danger.fg'}}>
-              Vùng nguy hiểm
+              {t('settings.general.dangerZone')}
             </Heading>
             <Text sx={{fontSize: 1, display: 'block', mb: 2}}>
-              Đổi tên và visibility ở trên; xóa kho bản vẽ thì không hoàn tác được.
+              {t('settings.general.dangerNote')}
             </Text>
             <Button variant="danger" ref={deleteTrigger} onClick={() => setConfirmDelete(true)}>
-              Xóa kho bản vẽ {confirmText}
+              {t('settings.general.deleteButton', {name: confirmText})}
             </Button>
           </Box>
         ) : null}
       </Box>
       {confirmDelete ? (
         <ConfirmDialog
-          title={`Xóa kho bản vẽ ${confirmText}?`}
-          description="Mọi commit, nhánh và quyền của kho bản vẽ bị xóa cùng. Không hoàn tác được."
+          title={t('settings.general.deleteTitle', {name: confirmText})}
+          description={t('settings.general.deleteDescription')}
           expected={confirmText}
-          confirmLabel="Xóa kho bản vẽ"
+          confirmLabel={t('settings.general.deleteConfirm')}
           triggerRef={deleteTrigger}
           onConfirm={() => {
             setConfirmDelete(false);
@@ -569,7 +604,7 @@ export function RepoSettingsPage() {
                   navigate('/');
                 },
                 onError: error => {
-                  setFormError(error instanceof ApiError ? error.message : 'Xóa thất bại.');
+                  setFormError(apiErrorText(error, t('settings.general.deleteFailed')));
                 },
               },
             );

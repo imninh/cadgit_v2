@@ -1,12 +1,14 @@
-import {Box, Button, Heading, Link, RelativeTime, Text} from '@primer/react';
+import {Box, Button, Heading, Link, Text} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
 
 import {useMarkNotificationsRead, useNotifications, type NotificationItem} from '../api/commentQueries';
 import {Avatar} from '../components/Avatar';
 import {EmptyState, ErrorState, LoadingState} from '../components/states';
 import {describeNotification} from '../lib/notificationText';
+import {formatDateTime, RelativeTime, useT} from '../i18n';
 
 function NotificationRow({item, onOpen}: {item: NotificationItem; onOpen: (item: NotificationItem) => void}) {
+  const t = useT();
   const view = describeNotification(item);
   return (
     <Box
@@ -43,11 +45,11 @@ function NotificationRow({item, onOpen}: {item: NotificationItem; onOpen: (item:
         ) : null}
       </Box>
       <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1, flexShrink: 0}}>
-        <Text sx={{fontSize: 0, color: 'fg.muted'}} title={new Date(item.createdAt).toLocaleString('vi-VN')}>
+        <Text sx={{fontSize: 0, color: 'fg.muted'}} title={formatDateTime(item.createdAt, t.locale)}>
           <RelativeTime datetime={item.createdAt} />
         </Text>
         <Text sx={{fontSize: 0, fontWeight: '600', color: item.read ? 'fg.muted' : 'accent.fg'}}>
-          {item.read ? 'Đã đọc' : 'Chưa đọc'}
+          {item.read ? t('pulls.notifications.read') : t('pulls.notifications.unread')}
         </Text>
       </Box>
     </Box>
@@ -56,14 +58,15 @@ function NotificationRow({item, onOpen}: {item: NotificationItem; onOpen: (item:
 
 /** Trang `/notifications`: thông báo của tôi, mới nhất trước, đánh dấu đã đọc từng cái hoặc tất cả. */
 export function NotificationsPage() {
+  const t = useT();
   const query = useNotifications();
   const mark = useMarkNotificationsRead();
 
-  if (query.isLoading) return <LoadingState label="Đang tải thông báo…" />;
+  if (query.isLoading) return <LoadingState label={t('pulls.notifications.loading')} />;
   if (query.isError || query.data === undefined) {
     return (
       <ErrorState
-        message="Không tải được thông báo."
+        message={t('pulls.notifications.loadFailed')}
         onRetry={() => {
           void query.refetch();
         }}
@@ -76,9 +79,9 @@ export function NotificationsPage() {
     <Box sx={{maxWidth: '900px'}}>
       <Box sx={{display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', mb: 3}}>
         <Heading as="h1" sx={{fontSize: 4}}>
-          Thông báo
+          {t('pulls.notifications.heading')}
         </Heading>
-        <Text sx={{color: 'fg.muted'}}>{unreadCount} chưa đọc</Text>
+        <Text sx={{color: 'fg.muted'}}>{t('pulls.notifications.unreadCount', {count: unreadCount})}</Text>
         <Box sx={{flexGrow: 1}} />
         <Button
           disabled={unreadCount === 0 || mark.isPending}
@@ -87,23 +90,23 @@ export function NotificationsPage() {
             mark.mutate({all: true});
           }}
         >
-          Đánh dấu tất cả đã đọc
+          {t('pulls.notifications.markAll')}
         </Button>
       </Box>
       {mark.isError ? (
         <Text role="alert" sx={{color: 'danger.fg', display: 'block', mb: 2}}>
-          Không đánh dấu được. Hãy thử lại.
+          {t('pulls.notifications.markFailed')}
         </Text>
       ) : null}
       {items.length === 0 ? (
         <EmptyState
-          title="Chưa có thông báo"
-          description="Thông báo xuất hiện khi kho bản vẽ bạn theo dõi có push mới, pull request, bình luận hoặc layer bạn theo dõi thay đổi."
+          title={t('pulls.notifications.emptyTitle')}
+          description={t('pulls.notifications.emptyDescription')}
         />
       ) : (
         <Box
           as="ul"
-          aria-label="Danh sách thông báo"
+          aria-label={t('pulls.notifications.list')}
           sx={{m: 0, p: 0, borderWidth: 1, borderStyle: 'solid', borderColor: 'border.default', borderRadius: 2}}
         >
           {items.map(item => (

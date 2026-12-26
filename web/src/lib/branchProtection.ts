@@ -1,5 +1,7 @@
+import {translate} from '../i18n/LocaleContext';
+
 /**
- * Quy tắc bảo vệ nhánh phía giao diện (P7-03). Chỉ để HIỂN THỊ và khóa nút;
+ * Quy tắc bảo vệ nhánh phía giao diện. Chỉ để HIỂN THỊ và khóa nút;
  * server là hàng rào thật (server/src/protection/rules.ts). Hai bản phải giữ cùng logic.
  */
 
@@ -28,10 +30,10 @@ export function ruleFor(rules: readonly BranchRule[], branch: string): BranchRul
   return best;
 }
 
-/** Thông điệp tiếng Việt về quy tắc, hoặc `null` nếu nhánh không được bảo vệ. */
+/** Thông điệp (theo ngôn ngữ đang chọn) về quy tắc, hoặc `null` nếu nhánh không được bảo vệ. */
 export function protectionNote(rule: BranchRule | undefined): string | null {
   if (rule === undefined) return null;
-  if (rule.requirePullRequest) return 'Được bảo vệ: chỉ merge pull request mới cập nhật được';
-  if (rule.requiredApprovals > 0) return 'Được bảo vệ: cần duyệt trước khi merge';
+  if (rule.requirePullRequest) return translate('settings.branches.noteRequirePr');
+  if (rule.requiredApprovals > 0) return translate('settings.branches.noteApprovals');
   return null;
 }

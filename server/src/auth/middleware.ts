@@ -101,7 +101,7 @@ export function authenticate(pool: Pool): RequestHandler {
 }
 
 /**
- * Xác thực tùy chọn cho route công khai (D31, P3-13): có thông tin đăng nhập
+ * Xác thực tùy chọn cho route công khai: có thông tin đăng nhập
  * hợp lệ thì gắn `req.user` như `authenticate`; không có thì đi tiếp ẩn danh.
  * Thông tin sai (token hỏng, phiên hết hạn) vẫn 401, không lặng lẽ hạ cấp.
  */

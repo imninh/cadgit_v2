@@ -26,6 +26,12 @@ namespace CadGit.AutoCAD.Commands
     /// </summary>
     public class DiffCommand
     {
+        /// <summary>
+        /// Số hình tạm tối đa trên bản vẽ: mỗi hình thêm vào làm AutoCAD chậm
+        /// dần, hàng chục nghìn hình thì treo. Danh sách trong palette luôn đủ.
+        /// </summary>
+        internal const int MaxOverlayShapes = 2000;
+
         [CommandMethod("CG_DIFF")]
         public void ShowDiff()
         {
@@ -47,7 +53,7 @@ namespace CadGit.AutoCAD.Commands
                 }
                 var repo = LocalRepo.Open(repoDir);
                 SyncGuard.Ensure(doc);
-                DiffWorkingWith(repo, repo.Refs.ReadHead().Hash);
+                DiffWorkingWith(doc, repo, repo.Refs.ReadHead().Hash);
             }
             catch (System.Exception ex)
             {
@@ -57,20 +63,18 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>Diff bản làm việc với một commit (dùng cho CG_DIFF + CG_LOG).</summary>
-        public static void DiffWorkingWith(LocalRepo repo, string? commitHash)
+        internal static void DiffWorkingWith(Document doc, LocalRepo repo, string? commitHash)
         {
-            var doc = AcApp.DocumentManager.MdiActiveDocument;
-            if (doc == null || commitHash == null) return;
+            if (commitHash == null) return;
             var tree = new AcadWorkingTree(doc.Database);
-            StatusResult result = StatusService.Compute(repo, tree);
-            ShowStatusDiff(doc, repo, tree, result, "cadgit - Diff với HEAD");
+            ShowStatusDiff(doc, repo, tree, StatusService.Compare(repo, tree, commitHash));
+            if (commitHash != repo.Refs.ReadHead().Hash)
+                doc.Editor.WriteMessage("\nĐã so bản vẽ với commit " + commitHash.Substring(0, 8) + " (không phải HEAD).\n");
         }
 
         /// <summary>Diff hai commit (chọn commit thứ hai trong hộp thoại).</summary>
-        public static void DiffTwoCommits(LocalRepo repo)
+        internal static void DiffTwoCommits(Document doc, LocalRepo repo)
         {
-            var doc = AcApp.DocumentManager.MdiActiveDocument;
-            if (doc == null) return;
             var head = repo.Refs.ReadHead().Hash;
             if (head == null)
             {
@@ -89,7 +93,7 @@ namespace CadGit.AutoCAD.Commands
             }
         }
 
-        private static void ShowStatusDiff(Document doc, LocalRepo repo, AcadWorkingTree tree, StatusResult result, string title)
+        private static void ShowStatusDiff(Document doc, LocalRepo repo, AcadWorkingTree tree, StatusResult result)
         {
             var layerNames = new Dictionary<string, string>();
             foreach (var pair in tree.ListLayers())
@@ -104,7 +108,7 @@ namespace CadGit.AutoCAD.Commands
             var groups = StatusPresentation.GroupByLayer(rows, layerNames);
             EnsurePalette(doc);
             DocUiRegistry.Get(doc).Diff!.Show(groups);
-            DrawMap(doc, repo, result);
+            if (!DrawMap(doc, repo, result)) WriteTruncated(doc);
             doc.Editor.WriteMessage("\nDiff: " + result.Items.Count + " mục.\n");
         }
 
@@ -121,8 +125,14 @@ namespace CadGit.AutoCAD.Commands
             var groups = StatusPresentation.GroupByLayer(rows, new Dictionary<string, string>());
             EnsurePalette(doc);
             DocUiRegistry.Get(doc).Diff!.Show(groups);
-            DrawChangeMap(doc, repo, diff);
+            if (!DrawChangeMap(doc, repo, diff)) WriteTruncated(doc);
             doc.Editor.WriteMessage("\nDiff: " + diff.Changes.Count + " mục.\n");
+        }
+
+        private static void WriteTruncated(Document doc)
+        {
+            doc.Editor.WriteMessage("\nQuá nhiều thay đổi: bản vẽ chỉ tô " + MaxOverlayShapes
+                + " hình đầu tiên, phần còn lại KHÔNG được tô. Danh sách trong palette vẫn đủ mọi mục.\n");
         }
 
         private static string ToDiffKind(string statusKind)
@@ -138,41 +148,54 @@ namespace CadGit.AutoCAD.Commands
             ui.DiffOverlay.Clear();
             if (ui.Diff == null)
             {
-                ui.Diff = new DiffPalette("cadgit - Diff");
-                ui.Diff.Closed += (s, e) =>
+                var palette = new DiffPalette("cadgit - Diff");
+                ui.Diff = palette;
+                palette.RowActivated += (s, handle) => PaletteAction.Run(doc, "CG_DIFF zoom",
+                    () => ZoomHelper.ZoomToHandle(doc, handle));
+                palette.Closed += (s, e) =>
                 {
-                    var active = AcApp.DocumentManager.MdiActiveDocument;
-                    if (active != null)
+                    if (ui.Diff == palette)
                     {
-                        var state = DocUiRegistry.Get(active);
-                        state.DiffOverlay.Clear();
-                        if (state.Diff != null) state.Diff.Dispose();
-                        state.Diff = null;
+                        ui.Diff = null;
+                        DocUiRegistry.ClearWhenShown(doc, ui.DiffOverlay);
                     }
+                    // Sự kiện chạy từ chính palette: giải phóng sau.
+                    UiThread.Post(palette.Dispose);
                 };
             }
         }
 
         /// <summary>Vẽ bản đồ tạm cho diff working-copy: entity mới/sửa highlight,
-        /// bản cũ của sửa + đã xóa vẽ bóng ma (xám/đỏ).</summary>
-        private static void DrawMap(Document doc, LocalRepo repo, StatusResult result)
+        /// bản cũ của sửa + đã xóa vẽ bóng ma (xám/đỏ). False khi còn mục không vẽ vì đã đủ
+        /// `MaxOverlayShapes`.</summary>
+        private static bool DrawMap(Document doc, LocalRepo repo, StatusResult result)
         {
             var overlay = DocUiRegistry.Get(doc).DiffOverlay;
+            bool complete = true;
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
                 var layer0 = LayerZeroId(doc.Database, tr);
                 foreach (var item in result.Items)
                 {
+                    bool ghosted = (item.Kind == StatusKind.Modified || item.Kind == StatusKind.Deleted) && item.OldBlob != null;
+                    bool lit = (item.Kind == StatusKind.New || item.Kind == StatusKind.Modified || item.Kind == StatusKind.Conflicted) && item.Handle != null;
+                    int shapes = (ghosted ? 1 : 0) + (lit ? 1 : 0);
+                    if (shapes == 0) continue;
+                    if (overlay.Count + shapes > MaxOverlayShapes)
+                    {
+                        complete = false;
+                        break;
+                    }
                     try
                     {
-                        if ((item.Kind == StatusKind.Modified || item.Kind == StatusKind.Deleted) && item.OldBlob != null)
+                        if (ghosted)
                         {
-                            var ghost = GhostFromBlob(repo, item.OldBlob, doc.Database, tr, layer0,
+                            var ghost = GhostFromBlob(repo, item.OldBlob!, doc.Database, tr, layer0,
                                 item.Kind == StatusKind.Deleted ? StatusPresentation.TransientAci.DeletedGhost : 8);
                             if (ghost != null) overlay.Ghost(ghost, ghost.ColorIndex);
                         }
-                        if ((item.Kind == StatusKind.New || item.Kind == StatusKind.Modified || item.Kind == StatusKind.Conflicted) && item.Handle != null)
+                        if (lit)
                         {
                             var id = doc.Database.GetObjectId(false, new Handle(Convert.ToInt64(item.Handle, 16)), 0);
                             var entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
@@ -186,24 +209,29 @@ namespace CadGit.AutoCAD.Commands
                 }
                 tr.Commit();
             }
+            return complete;
         }
 
-        private static void DrawChangeMap(Document doc, LocalRepo repo, DiffResult diff)
+        private static bool DrawChangeMap(Document doc, LocalRepo repo, DiffResult diff)
         {
             var overlay = DocUiRegistry.Get(doc).DiffOverlay;
+            bool complete = true;
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
                 var layer0 = LayerZeroId(doc.Database, tr);
                 foreach (var change in diff.Changes)
                 {
+                    if ((change.Kind != ChangeKind.Modify && change.Kind != ChangeKind.Delete) || change.OldBlob == null) continue;
+                    if (overlay.Count >= MaxOverlayShapes)
+                    {
+                        complete = false;
+                        break;
+                    }
                     try
                     {
-                        if ((change.Kind == ChangeKind.Modify || change.Kind == ChangeKind.Delete) && change.OldBlob != null)
-                        {
-                            var ghost = GhostFromBlob(repo, change.OldBlob, doc.Database, tr, layer0, 8);
-                            if (ghost != null) overlay.Ghost(ghost, ghost.ColorIndex);
-                        }
+                        var ghost = GhostFromBlob(repo, change.OldBlob, doc.Database, tr, layer0, 8);
+                        if (ghost != null) overlay.Ghost(ghost, ghost.ColorIndex);
                     }
                     catch (System.Exception ex) when (ex is Autodesk.AutoCAD.Runtime.Exception || ex is MappingException)
                     {
@@ -212,6 +240,7 @@ namespace CadGit.AutoCAD.Commands
                 }
                 tr.Commit();
             }
+            return complete;
         }
 
         private static Entity? GhostFromBlob(LocalRepo repo, string blobHash, Database db, Transaction tr, ObjectId layerId, int aci)
@@ -235,7 +264,8 @@ namespace CadGit.AutoCAD.Commands
 
         private static string? TypeOfBlob(LocalRepo repo, string? hash)
         {
-            if (hash == null) return null;
+            // Object chưa commit thì blob chưa có trong kho: hỏi trước, không ném lỗi cho từng dòng.
+            if (hash == null || !repo.Objects.Has(hash)) return null;
             try
             {
                 var blob = JObject.Parse(repo.Objects.Get(hash).Body);

@@ -2,12 +2,12 @@ import {useState} from 'react';
 import type {FormEvent} from 'react';
 import {Box, Button, Checkbox, Flash, FormControl, Heading, Label, Text, TextInput} from '@primer/react';
 
-import {ApiError} from '../../api/client';
 import {useAllUsers, useCreateUser, usePatchUser} from '../../api/queries';
 import {useAuth} from '../../auth/AuthContext';
 import {Avatar} from '../../components/Avatar';
 import {Breadcrumb} from '../../components/Breadcrumb';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../../components/states';
+import {apiErrorText, useT} from '../../i18n';
 
 /**
  * Quản trị site (`/admin/users`, chỉ site admin — người khác thấy 404):
@@ -16,6 +16,7 @@ import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../../compone
  */
 export function AdminUsersPage() {
   const {me} = useAuth();
+  const t = useT();
   const usersQuery = useAllUsers(me?.isSiteAdmin === true);
   const createMutation = useCreateUser();
   const patchMutation = usePatchUser();
@@ -30,7 +31,7 @@ export function AdminUsersPage() {
   const [newPassword, setNewPassword] = useState('');
 
   if (me?.isSiteAdmin !== true) {
-    return <NoAccessState title="Không tìm thấy trang" />;
+    return <NoAccessState title={t('account.admin.notFound')} />;
   }
 
   const users = usersQuery.data ?? [];
@@ -39,11 +40,11 @@ export function AdminUsersPage() {
     event.preventDefault();
     const trimmed = login.trim();
     if (trimmed === '') {
-      setFormError('Tên đăng nhập không được để trống.');
+      setFormError(t('account.admin.usernameEmpty'));
       return;
     }
     if (password.length < 10) {
-      setFormError('Mật khẩu tối thiểu 10 ký tự.');
+      setFormError(t('account.admin.passwordMin10'));
       return;
     }
     setFormError(null);
@@ -59,7 +60,7 @@ export function AdminUsersPage() {
       setPassword('');
       setMakeAdmin(false);
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Tạo tài khoản thất bại.');
+      setFormError(apiErrorText(error, t('account.admin.createFailed')));
     }
   }
 
@@ -68,7 +69,7 @@ export function AdminUsersPage() {
     try {
       await patchMutation.mutateAsync({login: targetLogin, body: {disabled}});
     } catch (error) {
-      setRowError(error instanceof ApiError ? error.message : 'Khóa/mở khóa thất bại.');
+      setRowError(apiErrorText(error, t('account.admin.toggleFailed')));
     }
   }
 
@@ -77,13 +78,13 @@ export function AdminUsersPage() {
     try {
       await patchMutation.mutateAsync({login: targetLogin, body: {isSiteAdmin}});
     } catch (error) {
-      setRowError(error instanceof ApiError ? error.message : 'Đổi quyền site admin thất bại.');
+      setRowError(apiErrorText(error, t('account.admin.siteAdminFailed')));
     }
   }
 
   async function resetPassword(targetLogin: string) {
     if (newPassword.length < 10) {
-      setRowError('Mật khẩu mới tối thiểu 10 ký tự.');
+      setRowError(t('account.admin.newPasswordMin10'));
       return;
     }
     setRowError(null);
@@ -92,15 +93,15 @@ export function AdminUsersPage() {
       setResetFor(null);
       setNewPassword('');
     } catch (error) {
-      setRowError(error instanceof ApiError ? error.message : 'Đặt lại mật khẩu thất bại.');
+      setRowError(apiErrorText(error, t('account.admin.resetFailed')));
     }
   }
 
   return (
     <Box>
-      <Breadcrumb items={[{label: 'Trang chủ', to: '/'}, {label: 'Site admin'}]} />
+      <Breadcrumb items={[{label: t('account.home'), to: '/'}, {label: t('account.admin.breadcrumb')}]} />
       <Heading as="h1" sx={{fontSize: 4, fontWeight: '600', mb: 3}}>
-        Người dùng
+        {t('account.admin.title')}
       </Heading>
       {rowError !== null ? (
         <Flash variant="danger" sx={{mb: 3, maxWidth: '720px'}} role="alert">
@@ -111,7 +112,7 @@ export function AdminUsersPage() {
         sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3, mb: 3, maxWidth: '720px'}}
       >
         <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-          Tạo tài khoản
+          {t('account.admin.createTitle')}
         </Heading>
         {formError !== null ? (
           <Flash variant="danger" sx={{mb: 2}} role="alert">
@@ -127,21 +128,21 @@ export function AdminUsersPage() {
           <Box sx={{display: 'flex', gap: 2, flexWrap: 'wrap'}}>
             <Box sx={{flexGrow: 1, minWidth: '160px'}}>
               <FormControl required id="new-user-login">
-                <FormControl.Label>Tên đăng nhập</FormControl.Label>
+                <FormControl.Label>{t('account.fields.username')}</FormControl.Label>
                 <TextInput
                   value={login}
                   onChange={e => {
                     setLogin(e.target.value);
                     setFormError(null);
                   }}
-                  aria-label="Tên đăng nhập"
+                  aria-label={t('account.fields.username')}
                   block
                 />
               </FormControl>
             </Box>
             <Box sx={{flexGrow: 1, minWidth: '160px'}}>
               <FormControl>
-                <FormControl.Label>Tên hiển thị</FormControl.Label>
+                <FormControl.Label>{t('account.admin.displayName')}</FormControl.Label>
                 <TextInput
                   value={displayName}
                   onChange={e => {
@@ -153,7 +154,7 @@ export function AdminUsersPage() {
             </Box>
             <Box sx={{flexGrow: 1, minWidth: '160px'}}>
               <FormControl required id="new-user-password">
-                <FormControl.Label>Mật khẩu (tối thiểu 10 ký tự)</FormControl.Label>
+                <FormControl.Label>{t('account.admin.passwordLabel')}</FormControl.Label>
                 <TextInput
                   type="password"
                   value={password}
@@ -161,7 +162,7 @@ export function AdminUsersPage() {
                     setPassword(e.target.value);
                     setFormError(null);
                   }}
-                  aria-label="Mật khẩu (tối thiểu 10 ký tự)"
+                  aria-label={t('account.admin.passwordLabel')}
                   block
                 />
               </FormControl>
@@ -175,25 +176,25 @@ export function AdminUsersPage() {
                   setMakeAdmin(e.target.checked);
                 }}
               />
-              <FormControl.Label>Site admin</FormControl.Label>
+              <FormControl.Label>{t('account.admin.siteAdmin')}</FormControl.Label>
             </FormControl>
             <Button type="submit" variant="primary" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
+              {createMutation.isPending ? t('account.admin.submitting') : t('account.admin.submit')}
             </Button>
           </Box>
         </Box>
       </Box>
       {usersQuery.isLoading ? (
-        <LoadingState label="Đang tải người dùng…" />
+        <LoadingState label={t('account.admin.loading')} />
       ) : usersQuery.isError ? (
         <ErrorState
-          message="Không tải được danh sách người dùng."
+          message={t('account.admin.loadFailed')}
           onRetry={() => {
             void usersQuery.refetch();
           }}
         />
       ) : users.length === 0 ? (
-        <EmptyState title="Chưa có người dùng nào" />
+        <EmptyState title={t('account.admin.empty')} />
       ) : (
         <Box
           as="ul"
@@ -214,12 +215,12 @@ export function AdminUsersPage() {
                 <Text sx={{fontWeight: '600'}}>{user.login}</Text>
                 {user.isSiteAdmin === true ? (
                   <Label variant="attention" size="small">
-                    site admin
+                    {t('account.admin.siteAdminBadge')}
                   </Label>
                 ) : null}
                 {user.disabled === true ? (
                   <Label variant="danger" size="small">
-                    đã khóa
+                    {t('account.admin.disabledBadge')}
                   </Label>
                 ) : null}
                 <Box sx={{flexGrow: 1}} />
@@ -231,7 +232,7 @@ export function AdminUsersPage() {
                     void setDisabled(user.login, user.disabled !== true);
                   }}
                 >
-                  {user.disabled === true ? 'Mở khóa' : 'Khóa'}
+                  {user.disabled === true ? t('account.admin.unlock') : t('account.admin.lock')}
                 </Button>
                 <Button
                   size="small"
@@ -241,7 +242,7 @@ export function AdminUsersPage() {
                     void setSiteAdmin(user.login, user.isSiteAdmin !== true);
                   }}
                 >
-                  {user.isSiteAdmin === true ? 'Gỡ site admin' : 'Gắn site admin'}
+                  {user.isSiteAdmin === true ? t('account.admin.removeSiteAdmin') : t('account.admin.grantSiteAdmin')}
                 </Button>
                 <Button
                   size="small"
@@ -252,14 +253,14 @@ export function AdminUsersPage() {
                     setRowError(null);
                   }}
                 >
-                  Đặt lại mật khẩu
+                  {t('account.admin.resetPassword')}
                 </Button>
               </Box>
               {resetFor === user.login ? (
                 <Box sx={{display: 'flex', gap: 2, alignItems: 'flex-end', mt: 2, maxWidth: '480px'}}>
                   <Box sx={{flexGrow: 1}}>
                     <FormControl required id="reset-password">
-                      <FormControl.Label>Mật khẩu mới (tối thiểu 10 ký tự)</FormControl.Label>
+                      <FormControl.Label>{t('account.admin.newPasswordLabel')}</FormControl.Label>
                       <TextInput
                         type="password"
                         value={newPassword}
@@ -277,7 +278,7 @@ export function AdminUsersPage() {
                       void resetPassword(user.login);
                     }}
                   >
-                    Lưu
+                    {t('account.admin.save')}
                   </Button>
                 </Box>
               ) : null}

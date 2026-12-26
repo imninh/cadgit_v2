@@ -6,6 +6,7 @@ import {MemoryRouter, Route, Routes} from 'react-router-dom';
 
 import {AuthProvider} from './auth/AuthContext';
 import {ColorModeProvider} from './theme/ColorMode';
+import {LocaleProvider, type Locale} from './i18n';
 
 /** user-event đã setup sẵn cho test. */
 export const user = userEvent.setup();
@@ -44,18 +45,20 @@ export function mockFetch(routes: MockRoute[]) {
   return calls;
 }
 
-export function renderWithProviders(element: ReactElement, path = '/') {
+export function renderWithProviders(element: ReactElement, path = '/', locale?: Locale) {
   return render(
     <QueryClientProvider client={testQueryClient()}>
-      <ColorModeProvider>
-        <AuthProvider>
-          <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              <Route path="*" element={element} />
-            </Routes>
-          </MemoryRouter>
-        </AuthProvider>
-      </ColorModeProvider>
+      <LocaleProvider initial={locale}>
+        <ColorModeProvider>
+          <AuthProvider>
+            <MemoryRouter initialEntries={[path]}>
+              <Routes>
+                <Route path="*" element={element} />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </ColorModeProvider>
+      </LocaleProvider>
     </QueryClientProvider>,
   );
 }

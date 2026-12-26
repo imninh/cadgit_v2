@@ -24,6 +24,16 @@ namespace CadGit.AutoCAD.Ui.Overlay
         private readonly List<Drawable> _drawn = new List<Drawable>();
         private readonly List<DBObject> _owned = new List<DBObject>();
         private bool _disposed;
+        private int _eraseFailures;
+
+        /// <summary>Số hình tạm đang vẽ.</summary>
+        public int Count => _drawn.Count;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: số hình tạm đang vẽ.</summary>
+        internal int CountForTest => Count;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: số lần `EraseTransient` không gỡ được hình.</summary>
+        internal int EraseFailuresForTest => _eraseFailures;
 
         public void Highlight(Entity entity)
         {
@@ -52,10 +62,11 @@ namespace CadGit.AutoCAD.Ui.Overlay
             {
                 try
                 {
-                    manager.EraseTransient(drawable, new IntegerCollection());
+                    if (!manager.EraseTransient(drawable, new IntegerCollection())) _eraseFailures++;
                 }
                 catch (Autodesk.AutoCAD.Runtime.Exception)
                 {
+                    _eraseFailures++;
                 }
             }
             _drawn.Clear();

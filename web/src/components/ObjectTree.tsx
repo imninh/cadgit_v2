@@ -11,18 +11,22 @@ import {Box, Text} from '@primer/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 
 import type {LayerSummary} from '../api/client';
+import {useT} from '../i18n';
 import {layerDisplayColor} from '../lib/layerColor';
 import {
   OBJECT_PAGE_SIZE,
   groupObjectRows,
+  lazyLayerGroups,
   type LayerGroup,
+  type LazyLayerState,
   type ObjectRow,
 } from '../lib/objectList';
 
 type Item =
   | {kind: 'layer'; key: string; group: LayerGroup}
   | {kind: 'object'; key: string; groupKey: string; row: ObjectRow}
-  | {kind: 'more'; key: string; group: LayerGroup; remaining: number};
+  | {kind: 'more'; key: string; group: LayerGroup; remaining: number}
+  | {kind: 'note'; key: string; groupKey: string; state: LazyLayerState};
 
 function typeIcon(type: string) {
   switch (type) {
@@ -46,13 +50,16 @@ function typeIcon(type: string) {
 }
 
 /**
- * Cây object theo layer kiểu danh sách file GitHub (P6-15): mở/đóng từng
+ * Cây object theo layer kiểu danh sách file GitHub: mở/đóng từng
  * layer, mỗi dòng có biểu tượng kiểu + kiểu + oid rút gọn. Layer dài được
  * phân trang `OBJECT_PAGE_SIZE` dòng/lần nên 24.000 object không dựng hết DOM.
  *
  * Rê chuột hoặc focus một dòng thì báo `onHover(oid)` để bản đồ tô sáng hai
  * chiều; bấm/Enter chọn object (cha gọi zoom). Tab vào cây, mũi tên lên/xuống,
  * trái/phải mở/đóng layer, Enter/Space chọn.
+ *
+ * Chế độ tile (`lazy`): mọi layer hiện với số object của bảng layer;
+ * mở layer thì cha mới tải danh sách của layer đó (`lazy.onExpand`).
  */
 export function ObjectTree({
   rows,
@@ -62,6 +69,7 @@ export function ObjectTree({
   selectedOid,
   onHover,
   onPick,
+  lazy,
 }: {
   rows: readonly ObjectRow[];
   layers: readonly LayerSummary[];
@@ -70,8 +78,14 @@ export function ObjectTree({
   selectedOid: string | null;
   onHover: (oid: string | null) => void;
   onPick: (row: ObjectRow) => void;
+  lazy?: {state: ReadonlyMap<string, LazyLayerState>; onExpand: (key: string) => void};
 }) {
-  const groups = useMemo(() => groupObjectRows(rows), [rows]);
+  const t = useT();
+  const lazyState = lazy?.state;
+  const groups = useMemo(
+    () => (lazyState !== undefined ? lazyLayerGroups(layers, lazyState) : groupObjectRows(rows)),
+    [lazyState, layers, rows],
+  );
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [visibleCount, setVisibleCount] = useState<Record<string, number>>({});
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -79,7 +93,9 @@ export function ObjectTree({
   const itemRefs = useRef(new Map<string, HTMLElement>());
 
   // Mở layer nhiều object nhất lần đầu để thấy ngay danh sách có nội dung.
+  // Chế độ tile thì không: mở layer là tải mạng, để người dùng chọn.
   useEffect(() => {
+    if (lazyState !== undefined) return;
     if (initialized.current || groups.length === 0) return;
     initialized.current = true;
     const first = groups[0];
@@ -91,6 +107,16 @@ export function ObjectTree({
     for (const group of groups) {
       result.push({kind: 'layer', key: `layer:${group.key}`, group});
       if (!expanded.has(group.key)) continue;
+      const lazyEntry = lazyState?.get(group.key);
+      if (lazyState !== undefined && lazyEntry?.status !== 'ready') {
+        result.push({
+          kind: 'note',
+          key: `note:${group.key}`,
+          groupKey: group.key,
+          state: lazyEntry ?? {status: 'loading'},
+        });
+        continue;
+      }
       const shown = Math.min(group.objects.length, visibleCount[group.key] ?? OBJECT_PAGE_SIZE);
       for (let index = 0; index < shown; index++) {
         const row = group.objects[index];
@@ -103,7 +129,7 @@ export function ObjectTree({
       }
     }
     return result;
-  }, [groups, expanded, visibleCount]);
+  }, [groups, expanded, visibleCount, lazyState]);
 
   // Chọn mục đầu tiên khi cây vừa có dữ liệu hoặc mục đang focus bị đóng.
   useEffect(() => {
@@ -123,12 +149,14 @@ export function ObjectTree({
   }
 
   function toggleLayer(key: string): void {
+    const opening = !expanded.has(key);
     setExpanded(previous => {
       const next = new Set(previous);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+    if (opening) lazy?.onExpand(key);
   }
 
   function showMore(group: LayerGroup): void {
@@ -141,7 +169,7 @@ export function ObjectTree({
   function activate(item: Item): void {
     if (item.kind === 'layer') toggleLayer(item.group.key);
     else if (item.kind === 'more') showMore(item.group);
-    else onPick(item.row);
+    else if (item.kind === 'object') onPick(item.row);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
@@ -174,7 +202,7 @@ export function ObjectTree({
         if (item?.kind === 'layer' && expanded.has(item.group.key)) {
           event.preventDefault();
           toggleLayer(item.group.key);
-        } else if (item?.kind === 'object') {
+        } else if (item?.kind === 'object' || item?.kind === 'note') {
           event.preventDefault();
           focusItem(`layer:${item.groupKey}`);
         }
@@ -209,13 +237,13 @@ export function ObjectTree({
   }
 
   if (groups.length === 0) {
-    return <Text sx={{display: 'block', fontSize: 1, color: 'fg.muted'}}>Chưa có object nào.</Text>;
+    return <Text sx={{display: 'block', fontSize: 1, color: 'fg.muted'}}>{t('repo.tree.empty')}</Text>;
   }
 
   return (
     <Box
       role="tree"
-      aria-label="Danh sách object theo layer"
+      aria-label={t('repo.tree.label')}
       onKeyDown={onKeyDown}
       sx={{
         maxHeight: 520,
@@ -276,8 +304,41 @@ export function ObjectTree({
                 />
                 <Text sx={{fontWeight: '600'}}>{item.group.name}</Text>
                 <Box sx={{flexGrow: 1}} />
-                <Text sx={{color: 'fg.muted', fontSize: 1}}>{item.group.objectCount} object</Text>
+                <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('repo.tree.objectCount', {count: item.group.objectCount})}</Text>
               </Box>
+            </Box>
+          );
+        }
+
+        if (item.kind === 'note') {
+          const count = layers.find(entry => entry.key === item.groupKey)?.objectCount ?? 0;
+          const text =
+            item.state.status === 'tooMany'
+              ? t('repo.tree.tooMany', {count})
+              : item.state.status === 'error'
+                ? t('repo.tree.loadError')
+                : t('repo.tree.loading');
+          return (
+            <Box
+              key={item.key}
+              role="treeitem"
+              aria-level={2}
+              aria-disabled={true}
+              {...rowProps(item)}
+              sx={{
+                pl: 5,
+                pr: 2,
+                py: 1,
+                fontSize: 1,
+                color: item.state.status === 'error' ? 'danger.fg' : 'fg.muted',
+                borderBottom: '1px solid var(--borderColor-muted)',
+                '&:focus-visible': {
+                  outline: '2px solid var(--fgColor-accent)',
+                  outlineOffset: '-2px',
+                },
+              }}
+            >
+              {text}
             </Box>
           );
         }
@@ -305,7 +366,7 @@ export function ObjectTree({
                 },
               }}
             >
-              Hiện thêm {Math.min(OBJECT_PAGE_SIZE, item.remaining)} object (còn {item.remaining})
+              {t('repo.tree.more', {count: Math.min(OBJECT_PAGE_SIZE, item.remaining), remaining: item.remaining})}
             </Box>
           );
         }

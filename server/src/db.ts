@@ -15,7 +15,7 @@ types.setTypeParser(types.builtins.INT8, (value) => Number(value));
 
 /** Tạo pool theo cấu hình. */
 export function createPool(config: Config, database?: string): Pool {
-  return new Pool({
+  const pool = new Pool({
     host: config.db.host,
     port: config.db.port,
     user: config.db.user,
@@ -25,6 +25,20 @@ export function createPool(config: Config, database?: string): Pool {
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
   });
+  // PostgreSQL ngắt kết nối đang rảnh (khởi động lại, pg_terminate_backend) thì
+  // `pg` phát `error` trên Pool; không có trình xử lý, Node ném lỗi chưa bắt và
+  // tiến trình thoát. Pool tự bỏ kết nối hỏng và mở lại ở yêu cầu sau.
+  pool.on('error', (error) => {
+    console.error(`pool: ket noi DB roi bi ngat (${error.message}); se ket noi lai o yeu cau sau`);
+  });
+  // Kết nối đang được mượn mà bị ngắt giữa hai câu lệnh (ví dụ trong transaction)
+  // cũng phát `error` trên chính client; câu lệnh kế tiếp sẽ báo lỗi cho yêu cầu đó.
+  pool.on('connect', (client) => {
+    client.on('error', (error) => {
+      console.error(`pool: client DB bi loi (${error.message})`);
+    });
+  });
+  return pool;
 }
 
 /** Chạy một câu lệnh SQL và trả về các dòng. */

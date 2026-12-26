@@ -1,5 +1,5 @@
 /**
- * Luồng hoạt động của người dùng — `GET /me/events` (P6-11).
+ * Luồng hoạt động của người dùng — `GET /me/events`.
  *
  * Chỉ sự kiện của repo người gọi có quyền Read (kể cả repo public); site
  * admin không thấy hết chỉ vì là site admin; chưa đăng nhập thì 401.
@@ -16,7 +16,7 @@ import { findUserByLogin } from '../src/accounts/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
-describe('luong hoat dong (P6-11)', () => {
+describe('luong hoat dong', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 
@@ -134,6 +134,27 @@ describe('luong hoat dong (P6-11)', () => {
     const response = await request(app).get('/api/v1/me/events').set('Cookie', cookie);
     expect(response.status).toBe(200);
     expect(response.body).toEqual([]);
+  });
+
+  it('loc theo repo: khong phan biet hoa thuong; repo khong doc duoc hay khong ton tai thi rong', async () => {
+    const repoA = await makeRepo('chu', 'repo-a', 'private');
+    const repoB = await makeRepo('chu', 'repo-b', 'private');
+    const hidden = await makeRepo('ngoai', 'kin', 'private');
+    const first = await addEvent(repoA, 'chu', 'push');
+    await addEvent(repoB, 'chu', 'push');
+    const last = await addEvent(repoA, 'chu', 'push');
+    await addEvent(hidden, 'ngoai', 'push');
+    const cookie = await loginAs('chu');
+    const ids = async (query: Record<string, string | number>): Promise<number[]> => {
+      const response = await request(app).get('/api/v1/me/events').query(query).set('Cookie', cookie);
+      expect(response.status).toBe(200);
+      return (response.body as Array<{ id: number }>).map(item => item.id);
+    };
+    expect(await ids({ repo: 'chu/repo-a' })).toEqual([last, first]);
+    expect(await ids({ repo: 'CHU/Repo-A', before: last })).toEqual([first]);
+    expect(await ids({ repo: 'ngoai/kin' })).toEqual([]);
+    expect(await ids({ repo: 'chu/khong-co' })).toEqual([]);
+    expect(await ids({ repo: 'linh tinh' })).toEqual([]);
   });
 
   it('50 repo x 200 su kien: GET /me/events duoi 300 ms', async () => {

@@ -15,6 +15,7 @@ import {RepoHeader} from '../../components/RepoHeader';
 import {RepoTabsBar} from '../../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../../components/states';
 import {hasPermissionAtLeast} from '../../lib/permissions';
+import {apiErrorText, translate, useT} from '../../i18n';
 
 interface Draft {
   id?: number;
@@ -28,22 +29,23 @@ const EMPTY: Draft = {source: '', target: '', distance: ''};
 /** Kiểm tra form quy tắc; trả thông báo lỗi tiếng Việt hoặc `null`. */
 export function validateRuleDraft(draft: Draft): string | null {
   if (draft.source.trim() === '' || draft.target.trim() === '') {
-    return 'Nhập mẫu layer nguồn và layer phụ thuộc (ví dụ HIEN_TRANG_*).';
+    return translate('pulls.rules.needPatterns');
   }
-  if (draft.source.length > 100 || draft.target.length > 100) return 'Mẫu layer tối đa 100 ký tự.';
+  if (draft.source.length > 100 || draft.target.length > 100) return translate('pulls.rules.patternTooLong');
   const distance = Number(draft.distance);
   if (draft.distance.trim() === '' || !Number.isFinite(distance) || distance < 0) {
-    return 'Khoảng cách phải là số không âm.';
+    return translate('pulls.rules.badDistance');
   }
   return null;
 }
 
 /**
- * Quy tắc ảnh hưởng theo không gian (P7-07): "layer nguồn, layer phụ thuộc,
+ * Quy tắc ảnh hưởng theo không gian: "layer nguồn, layer phụ thuộc,
  * khoảng cách d". Ai có Read thì xem; chỉ Admin thêm, sửa, xóa (server là hàng
  * rào cuối).
  */
 export function ImpactRulesPage() {
+  const t = useT();
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
@@ -58,15 +60,15 @@ export function ImpactRulesPage() {
   const permission = permissionQuery.data?.permission ?? repoQuery.data?.myPermission ?? null;
   const isAdmin = hasPermissionAtLeast(permission, 'admin');
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('pulls.repo.loading')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('pulls.repo.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('pulls.repo.loadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -74,7 +76,7 @@ export function ImpactRulesPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('pulls.repo.loading')} />;
   const units = data.units;
   const rules = rulesQuery.data ?? [];
 
@@ -95,7 +97,7 @@ export function ImpactRulesPage() {
       });
       setDraft(EMPTY);
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Không lưu được quy tắc.');
+      setFormError(apiErrorText(error, t('pulls.rules.saveFailed')));
     }
   }
 
@@ -105,7 +107,7 @@ export function ImpactRulesPage() {
       await remove.mutateAsync(rule.id);
       if (draft.id === rule.id) setDraft(EMPTY);
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Không xóa được quy tắc.');
+      setFormError(apiErrorText(error, t('pulls.rules.deleteFailed')));
     }
   }
 
@@ -115,13 +117,10 @@ export function ImpactRulesPage() {
       <RepoTabsBar repo={data} current="settings" />
       <Box sx={{py: 3}}>
         <Heading as="h2" sx={{fontSize: 2, mb: 1}}>
-          Ảnh hưởng theo không gian
+          {t('pulls.rules.heading')}
         </Heading>
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mb: 3, maxWidth: '720px'}}>
-          Khi nhánh mặc định nhận commit đổi một object ở layer nguồn, các object ở layer phụ thuộc nằm trong khoảng
-          cách d (tính theo đơn vị bản vẽ của kho: <strong>{units}</strong>, không phải mét trên bản đồ nền) quanh hình
-          cũ hoặc hình mới của nó sẽ được đánh dấu "Cần xem lại". Mẫu layer dùng <code>*</code> làm ký tự đại diện,
-          không phân biệt hoa thường.
+          {t.rich('pulls.rules.intro', {units: <strong>{units}</strong>, star: <code>*</code>})}
         </Text>
         {formError !== null ? (
           <Flash variant="danger" sx={{mb: 3}} role="alert">
@@ -129,31 +128,31 @@ export function ImpactRulesPage() {
           </Flash>
         ) : null}
         {rulesQuery.isLoading ? (
-          <LoadingState label="Đang tải quy tắc…" />
+          <LoadingState label={t('pulls.rules.loading')} />
         ) : rulesQuery.isError ? (
           <ErrorState
-            message="Không tải được quy tắc."
+            message={t('pulls.rules.loadFailed')}
             onRetry={() => {
               void rulesQuery.refetch();
             }}
           />
         ) : rules.length === 0 ? (
           <EmptyState
-            title="Chưa có quy tắc nào"
+            title={t('pulls.rules.emptyTitle')}
             description={
               isAdmin
-                ? 'Thêm quy tắc đầu tiên, ví dụ HIEN_TRANG_* sang THIET_KE_* với khoảng cách 2.'
-                : 'Admin của kho bản vẽ chưa cấu hình quy tắc nào.'
+                ? t('pulls.rules.emptyAdmin')
+                : t('pulls.rules.emptyReader')
             }
           />
         ) : (
           <Box as="table" sx={{width: '100%', borderCollapse: 'collapse', fontSize: 1, mb: 3}}>
             <Box as="thead">
               <Box as="tr" sx={{textAlign: 'left', borderBottom: 1, borderColor: 'border.default'}}>
-                <Box as="th" sx={{py: 2, pr: 2}}>Layer nguồn</Box>
-                <Box as="th" sx={{py: 2, pr: 2}}>Layer phụ thuộc</Box>
-                <Box as="th" sx={{py: 2, pr: 2}}>Khoảng cách d ({units})</Box>
-                {isAdmin ? <Box as="th" sx={{py: 2}}><span className="sr-only">Thao tác</span></Box> : null}
+                <Box as="th" sx={{py: 2, pr: 2}}>{t('pulls.rules.source')}</Box>
+                <Box as="th" sx={{py: 2, pr: 2}}>{t('pulls.rules.target')}</Box>
+                <Box as="th" sx={{py: 2, pr: 2}}>{t('pulls.rules.distance', {units})}</Box>
+                {isAdmin ? <Box as="th" sx={{py: 2}}><span className="sr-only">{t('pulls.rules.actions')}</span></Box> : null}
               </Box>
             </Box>
             <Box as="tbody">
@@ -168,7 +167,7 @@ export function ImpactRulesPage() {
                         size="small"
                         variant="invisible"
                         leadingVisual={PencilIcon}
-                        aria-label={`Sửa quy tắc ${rule.sourcePattern} sang ${rule.targetPattern}`}
+                        aria-label={t('pulls.rules.editRule', {source: rule.sourcePattern, target: rule.targetPattern})}
                         onClick={() => {
                           setFormError(null);
                           setDraft({
@@ -179,19 +178,19 @@ export function ImpactRulesPage() {
                           });
                         }}
                       >
-                        Sửa
+                        {t('common.actions.edit')}
                       </Button>
                       <Button
                         size="small"
                         variant="danger"
                         leadingVisual={TrashIcon}
-                        aria-label={`Xóa quy tắc ${rule.sourcePattern} sang ${rule.targetPattern}`}
+                        aria-label={t('pulls.rules.deleteRule', {source: rule.sourcePattern, target: rule.targetPattern})}
                         disabled={remove.isPending}
                         onClick={() => {
                           void drop(rule);
                         }}
                       >
-                        Xóa
+                        {t('common.actions.delete')}
                       </Button>
                     </Box>
                   ) : null}
@@ -206,11 +205,11 @@ export function ImpactRulesPage() {
             onSubmit={(event: React.FormEvent) => {
               void submit(event);
             }}
-            aria-label={draft.id === undefined ? 'Thêm quy tắc' : 'Sửa quy tắc'}
+            aria-label={draft.id === undefined ? t('pulls.rules.addRule') : t('pulls.rules.editForm')}
             sx={{display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'flex-end'}}
           >
             <FormControl>
-              <FormControl.Label>Layer nguồn</FormControl.Label>
+              <FormControl.Label>{t('pulls.rules.source')}</FormControl.Label>
               <TextInput
                 value={draft.source}
                 placeholder="HIEN_TRANG_*"
@@ -220,7 +219,7 @@ export function ImpactRulesPage() {
               />
             </FormControl>
             <FormControl>
-              <FormControl.Label>Layer phụ thuộc</FormControl.Label>
+              <FormControl.Label>{t('pulls.rules.target')}</FormControl.Label>
               <TextInput
                 value={draft.target}
                 placeholder="THIET_KE_*"
@@ -230,7 +229,7 @@ export function ImpactRulesPage() {
               />
             </FormControl>
             <FormControl>
-              <FormControl.Label>Khoảng cách d ({units})</FormControl.Label>
+              <FormControl.Label>{t('pulls.rules.distance', {units})}</FormControl.Label>
               <TextInput
                 inputMode="decimal"
                 value={draft.distance}
@@ -241,7 +240,7 @@ export function ImpactRulesPage() {
               />
             </FormControl>
             <Button type="submit" variant="primary" disabled={save.isPending}>
-              {draft.id === undefined ? 'Thêm quy tắc' : 'Lưu quy tắc'}
+              {draft.id === undefined ? t('pulls.rules.addRule') : t('pulls.rules.saveRule')}
             </Button>
             {draft.id !== undefined ? (
               <Button
@@ -251,12 +250,12 @@ export function ImpactRulesPage() {
                   setFormError(null);
                 }}
               >
-                Hủy sửa
+                {t('pulls.rules.cancelEdit')}
               </Button>
             ) : null}
           </Box>
         ) : (
-          <Text sx={{color: 'fg.muted', fontSize: 1}}>Chỉ Admin của kho bản vẽ mới sửa được quy tắc.</Text>
+          <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('pulls.rules.adminOnly')}</Text>
         )}
       </Box>
     </Box>

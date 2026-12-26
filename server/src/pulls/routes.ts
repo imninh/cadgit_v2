@@ -1,8 +1,8 @@
 /**
- * API pull request (P7-01).
+ * API pull request.
  *
  * Mọi route dưới `/repos/:owner/:repo/pulls` đi qua `repoAccess`; repo private
- * mà người gọi không có Read trả 404. Không có route bình luận (P7-04).
+ * mà người gọi không có Read trả 404. Không có route bình luận.
  */
 
 import { Router, type Response } from 'express';
@@ -18,11 +18,13 @@ import { parseOrThrow } from '../http/validate.js';
 import { permissionRank } from '../permissions/levels.js';
 import { repoAccess, type RepoRequest } from '../permissions/middleware.js';
 import { writeEvent } from '../git/events.js';
+import { FIRST_CHANGES, pageOf } from '../read/changePage.js';
 import { compareRefs } from '../read/compare.js';
 import { listRules } from '../protection/repository.js';
 import { ruleFor } from '../protection/rules.js';
 
-import { executeMerge, planMerge, resolveBranch, type MergePlan } from './merge.js';
+import { branchHeads, executeMerge, planMerge, resolveBranch, type BranchHead } from './merge.js';
+import { mergeInfoOrNull, toPullConflicts, type MergeInfoReader } from './mergeInfo.js';
 import {
   findPull,
   insertPull,
@@ -32,7 +34,7 @@ import {
   markMerged,
   toPullBody,
   updatePull,
-  type PullConflict,
+  type PullBody,
   type PullExtra,
   type PullRow,
 } from './repository.js';
@@ -52,6 +54,8 @@ const patchSchema = z.object({
 
 const listQuerySchema = z.object({
   state: z.enum(['open', 'closed', 'merged', 'all']).default('open'),
+  before: z.coerce.number().int().positive().max(2_147_483_647).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 
 const numberSchema = z.object({
@@ -72,75 +76,52 @@ function requireUser(req: RepoRequest): { accountId: number; login: string; isSi
   };
 }
 
-/**
- * Tính các trường động của PR. Nhánh đã xóa sau khi mở PR thì `mergeable = null`.
- */
-async function pullExtra(
+/** Danh sách không tính `mergeable` cho PR đã merge hay đã đóng. */
+async function listBodies(
   pool: Pool,
+  mergeInfo: MergeInfoReader,
+  repoId: number,
+  rows: readonly PullRow[],
+): Promise<PullBody[]> {
+  const open = rows.filter((row) => row.state === 'open');
+  const heads =
+    open.length === 0
+      ? new Map<string, BranchHead>()
+      : await branchHeads(pool, repoId, open.flatMap((row) => [row.base_ref, row.head_ref]));
+  return Promise.all(
+    rows.map(async (row) => {
+      const base = heads.get(row.base_ref);
+      const head = heads.get(row.head_ref);
+      if (row.state !== 'open' || base === undefined || head === undefined) return toPullBody(row);
+      const info = await mergeInfoOrNull(mergeInfo, repoId, base, head);
+      if (info === null) return toPullBody(row);
+      return toPullBody(row, { mergeable: info.mergeable, ahead: info.ahead, behind: info.behind });
+    }),
+  );
+}
+
+/** Các trường chỉ chi tiết PR mới có. Nhánh đã xóa sau khi mở PR thì `mergeable = null`. */
+async function detailExtra(
+  pool: Pool,
+  mergeInfo: MergeInfoReader,
   repoId: number,
   defaultBranch: string,
   row: PullRow,
-  detailed: boolean,
 ): Promise<PullExtra> {
   if (row.state === 'merged') return { mergeable: null };
-  // Danh sách không tính mergeable cho PR đã đóng (P7-02, review P7-01 mục 2).
-  if (row.state === 'closed' && !detailed) return { mergeable: null };
+  const heads = await branchHeads(pool, repoId, [row.base_ref, row.head_ref]);
+  const base = heads.get(row.base_ref);
+  const head = heads.get(row.head_ref);
+  if (base === undefined || head === undefined) return { mergeable: null };
 
-  // Thả kết nối trước khi compareRefs lấy kết nối khác (review P7-01 mục 3).
-  const extra = await mergeInfo(pool, repoId, row, detailed);
-  if (extra === undefined) return { mergeable: null };
-  if (detailed) {
-    const comparison = await compareRefs(pool, repoId, defaultBranch, row.base_ref, row.head_ref);
-    extra.changes = comparison.changes;
-  }
-  return extra;
-}
-
-/** Tối đa 50 xung đột, theo thứ tự của `planMerge` (P7-02a, dùng chung với lỗi 409). */
-function toPullConflicts(conflicts: MergePlan['conflicts']): PullConflict[] {
-  return conflicts.slice(0, 50).map((conflict) => ({
-    oid: conflict.oid,
-    layer: conflict.layer,
-    kind: conflict.kind,
-  }));
-}
-
-/**
- * Tính mergeable, ahead, behind; `undefined` khi nhánh đã bị xóa. Chỉ chi tiết PR
- * (`detailed`) mới có `conflicts`, và chỉ khi có xung đột.
- */
-async function mergeInfo(
-  pool: Pool,
-  repoId: number,
-  row: PullRow,
-  detailed: boolean,
-): Promise<PullExtra | undefined> {
-  const client = await pool.connect();
-  try {
-    let base;
-    let head;
-    try {
-      base = await resolveBranch(client, repoId, row.base_ref);
-      head = await resolveBranch(client, repoId, row.head_ref);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404) return undefined;
-      throw error;
-    }
-    const plan = await planMerge(client, repoId, base, head);
-    const info: PullExtra = {
-      mergeable: plan.conflicts.length === 0,
-      ahead: plan.ahead,
-      behind: plan.behind,
-    };
-    if (detailed && plan.conflicts.length > 0) info.conflicts = toPullConflicts(plan.conflicts);
-    return info;
-  } finally {
-    client.release();
-  }
+  const { conflicts, ...info } = await mergeInfo(repoId, base, head);
+  const comparison = await compareRefs(pool, repoId, defaultBranch, row.base_ref, row.head_ref);
+  const { changes, totalChanges } = pageOf(comparison.changes, FIRST_CHANGES);
+  return { ...info, changes, totalChanges, ...(conflicts.length > 0 ? { conflicts } : {}) };
 }
 
 /** Đăng ký nhóm route pulls. */
-export function pullsRoutes(pool: Pool, options: RouteOptions): Router {
+export function pullsRoutes(pool: Pool, options: RouteOptions, mergeInfo: MergeInfoReader): Router {
   const router = Router();
 
   router.get(
@@ -152,11 +133,8 @@ export function pullsRoutes(pool: Pool, options: RouteOptions): Router {
       const query = parseOrThrow(listQuerySchema, req.query);
       const repo = req.repo;
       if (repo === undefined) throw new ApiError(404, 'not_found', 'Không tìm thấy kho bản vẽ.');
-      const rows = await listPulls(pool, repo.id, query.state);
-      const result = await Promise.all(
-        rows.map(async (row) => toPullBody(row, await pullExtra(pool, repo.id, repo.defaultBranch, row, false))),
-      );
-      res.json(result);
+      const rows = await listPulls(pool, repo.id, query);
+      res.json(await listBodies(pool, mergeInfo, repo.id, rows));
     },
   );
 
@@ -204,7 +182,8 @@ export function pullsRoutes(pool: Pool, options: RouteOptions): Router {
         });
         return created;
       });
-      res.status(201).json(toPullBody(row, await pullExtra(pool, repo.id, repo.defaultBranch, row, false)));
+      const [created] = await listBodies(pool, mergeInfo, repo.id, [row]);
+      res.status(201).json(created);
     },
   );
 
@@ -219,7 +198,7 @@ export function pullsRoutes(pool: Pool, options: RouteOptions): Router {
       const { number } = parseOrThrow(numberSchema, req.params);
       const row = await findPull(pool, repo.id, number);
       if (row === undefined) throw new ApiError(404, 'not_found', 'Không tìm thấy pull request.');
-      res.json(toPullBody(row, await pullExtra(pool, repo.id, repo.defaultBranch, row, true)));
+      res.json(toPullBody(row, await detailExtra(pool, mergeInfo, repo.id, repo.defaultBranch, row)));
     },
   );
 
@@ -234,23 +213,23 @@ export function pullsRoutes(pool: Pool, options: RouteOptions): Router {
       const user = requireUser(req);
       const { number } = parseOrThrow(numberSchema, req.params);
       const patch = parseOrThrow(patchSchema, req.body);
-      const row = await findPull(pool, repo.id, number);
-      if (row === undefined) throw new ApiError(404, 'not_found', 'Không tìm thấy pull request.');
-
-      // Người tạo có thể sửa PR của mình; sửa của người khác cần Triage.
-      if (row.author_id !== user.accountId && permissionRank(req.permission ?? null) < permissionRank('triage')) {
-        throw new ApiError(403, 'forbidden', 'Không đủ quyền sửa pull request này.', {
-          required: 'triage',
-        });
-      }
-      if (row.state === 'merged' && patch.state !== undefined) {
-        throw new ApiError(422, 'validation_failed', 'Pull request đã merge không thể đóng hoặc mở lại.', {
-          fields: [{ path: 'state', message: 'PR đã merge.' }],
-        });
-      }
 
       try {
         const updated = await withTransaction(pool, async (client) => {
+          // Khóa trước rồi mới xét trạng thái: một lượt merge có thể vừa xong trong lúc chờ khóa.
+          const row = await lockPull(client, repo.id, number);
+          if (row === undefined) throw new ApiError(404, 'not_found', 'Không tìm thấy pull request.');
+          // Người tạo có thể sửa PR của mình; sửa của người khác cần Triage.
+          if (row.author_id !== user.accountId && permissionRank(req.permission ?? null) < permissionRank('triage')) {
+            throw new ApiError(403, 'forbidden', 'Không đủ quyền sửa pull request này.', {
+              required: 'triage',
+            });
+          }
+          if (row.state === 'merged' && patch.state !== undefined) {
+            throw new ApiError(422, 'validation_failed', 'Pull request đã merge không thể đóng hoặc mở lại.', {
+              fields: [{ path: 'state', message: 'PR đã merge.' }],
+            });
+          }
           await updatePull(client, row.id, {
             title: patch.title,
             body: patch.body,
@@ -292,7 +271,7 @@ export function pullsRoutes(pool: Pool, options: RouteOptions): Router {
           });
         }
 
-        // P7-03: quy tắc của nhánh đích có yêu cầu lượt duyệt thì không merge.
+        // quy tắc của nhánh đích có yêu cầu lượt duyệt thì không merge.
         // Chưa có tính năng duyệt (review) nên mọi giá trị > 0 đều không đạt được.
         const rule = ruleFor(await listRules(client, repo.id), row.base_ref);
         if (rule !== undefined && rule.requiredApprovals > 0) {

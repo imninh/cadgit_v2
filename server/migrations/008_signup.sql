@@ -1,4 +1,4 @@
--- 008_signup.sql — đăng ký công khai: email, xác thực, đặt lại mật khẩu (D31, P3-11).
+-- 008_signup.sql — đăng ký công khai: email, xác thực, đặt lại mật khẩu.
 
 ALTER TABLE users
   ADD COLUMN email citext UNIQUE,

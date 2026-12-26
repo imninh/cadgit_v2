@@ -1,5 +1,5 @@
 /**
- * Hiệu năng API đọc (P3-08, bước 8).
+ * Hiệu năng API đọc.
  *
  * - Lịch sử **2.000 commit**: trang đầu `commits` phải < 500 ms.
  * - **20 nhánh**: `branches` phải < 1 giây.
@@ -18,7 +18,7 @@ import { findUserByLogin } from '../src/accounts/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
-describe('hieu nang API doc (P3-08)', () => {
+describe('hieu nang API doc', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

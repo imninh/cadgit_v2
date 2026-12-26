@@ -8,7 +8,7 @@ using Xunit;
 
 namespace CadGit.E2E.Scenarios;
 
-/// <summary>Kịch bản chủ sở hữu layer (P7-05, D48): chỉ cảnh báo, không bao giờ chặn.</summary>
+/// <summary>Kịch bản chủ sở hữu layer: chỉ cảnh báo, không bao giờ chặn.</summary>
 [Collection("e2e")]
 [Trait("Category", "E2E")]
 public class LayerOwnerScenarios

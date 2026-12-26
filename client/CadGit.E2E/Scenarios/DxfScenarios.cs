@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CadGit.Core;
@@ -125,20 +127,24 @@ public class DxfScenarios
         a.WriteEntities(VirtualUser.LayerDoc(), VirtualUser.LineEntity("101", "A", VirtualUser.Oid1, 5.0));
         await a.CommitAllAsync("goc");
         await a.PushAsync();
+        var gocBlob = a.Repo.LoadSnapshot(a.Repo.Refs.ReadHead().Hash!).Objects[VirtualUser.Oid1].Blob;
+        var gocHandle = a.Repo.ReadIndex()[VirtualUser.Oid1].Handle;
 
         // COPY: thêm entity cùng oid (handle do netDxf tự gán, khác nhau).
-        // Không có index khớp nên giữ handle nhỏ nhất + cảnh báo; bản copy thành New.
+        // Bản gốc khớp handle trong index nên giữ oid, không cảnh báo (plan §6.1);
+        // bản copy thành New.
         a.WriteEntities(VirtualUser.LayerDoc(),
             VirtualUser.LineEntity("101", "A", VirtualUser.Oid1, 5.0),
             VirtualUser.LineEntity("102", "A", VirtualUser.Oid1, 9.0));
         var status = a.Status();
         Assert.Single(status.Items);
         Assert.Equal(StatusKind.New, status.Items[0].Kind);
-        Assert.NotEmpty(status.Warnings);
+        Assert.NotEqual(gocHandle, Convert.ToInt64(status.Items[0].Handle, 16));
+        Assert.Empty(status.Warnings);
         await a.CommitAllAsync("copy");
         var snap = a.Repo.LoadSnapshot(a.Repo.Refs.ReadHead().Hash!);
         Assert.Equal(2, snap.Objects.Count);
-        Assert.True(snap.Objects.ContainsKey(VirtualUser.Oid1));
+        Assert.Equal(gocBlob, snap.Objects[VirtualUser.Oid1].Blob);
         await a.PushAsync();
 
         using var b = await _fx.CreateVirtualUserAsync("d09b", "dxf09", "dxf");
@@ -146,6 +152,43 @@ public class DxfScenarios
             $"repos/{a.Login}/d09/collaborators/{b.Login}", new { permission = "read" });
         await b.CloneAsync(a.Login, "d09");
         Assert.Equal(2, b.Repo.LoadSnapshot(b.Repo.Refs.ReadHead().Hash!).Objects.Count);
+    }
+
+    [Fact]
+    public async Task D09b_Copy_KhongCoIndexKhop_GiuHandleNhoNhat_CoCanhBao()
+    {
+        using var a = await _fx.CreateVirtualUserAsync("d09ba", "dxf09b", "dxf");
+        await a.CreateRepoAsync("d09b");
+        a.EnsureLayerTracked("A");
+        a.WriteEntities(VirtualUser.LayerDoc(), VirtualUser.LineEntity("101", "A", VirtualUser.Oid1, 5.0));
+        await a.CommitAllAsync("goc");
+        await a.PushAsync();
+        var gocBlob = a.Repo.LoadSnapshot(a.Repo.Refs.ReadHead().Hash!).Objects[VirtualUser.Oid1].Blob;
+
+        // Mất index (plan §6.1: không xác định được entity gốc).
+        var indexPath = Path.Combine(Path.GetDirectoryName(a.WtPath)!, "repo.cadgit", "index.json");
+        Assert.True(File.Exists(indexPath));
+        File.Delete(indexPath);
+
+        a.WriteEntities(VirtualUser.LayerDoc(),
+            VirtualUser.LineEntity("101", "A", VirtualUser.Oid1, 5.0),
+            VirtualUser.LineEntity("102", "A", VirtualUser.Oid1, 9.0));
+        var handles = a.Wt.ListEntities(new HashSet<string> { "A" })
+            .Select(e => e.Handle)
+            .OrderBy(h => Convert.ToInt64(h, 16))
+            .ToArray();
+        Assert.Equal(2, handles.Length);
+
+        var status = a.Status();
+        var copy = Assert.Single(status.Items);
+        Assert.Equal(StatusKind.New, copy.Kind);
+        Assert.Equal(handles[1], copy.Handle);
+        Assert.EndsWith("giu handle " + handles[0], Assert.Single(status.Warnings));
+
+        await a.CommitAllAsync("copy");
+        var snap = a.Repo.LoadSnapshot(a.Repo.Refs.ReadHead().Hash!);
+        Assert.Equal(2, snap.Objects.Count);
+        Assert.Equal(gocBlob, snap.Objects[VirtualUser.Oid1].Blob);
     }
 
     [Fact]

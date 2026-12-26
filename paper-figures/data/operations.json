@@ -1,0 +1,72 @@
+[
+ {
+  "operation": "Import DXF",
+  "seconds": 3.62,
+  "peak_mb": 314
+ },
+ {
+  "operation": "First commit",
+  "seconds": 28.92,
+  "peak_mb": 370
+ },
+ {
+  "operation": "First push",
+  "seconds": 10.67,
+  "peak_mb": 217
+ },
+ {
+  "operation": "Clone",
+  "seconds": 35.91,
+  "peak_mb": 657
+ },
+ {
+  "operation": "Status",
+  "seconds": 3.42,
+  "peak_mb": 346
+ },
+ {
+  "operation": "Diff",
+  "seconds": 3.82,
+  "peak_mb": 346
+ },
+ {
+  "operation": "Commit, 105 changes",
+  "seconds": 6.89,
+  "peak_mb": 459
+ },
+ {
+  "operation": "Push, 105 changes",
+  "seconds": 3.27,
+  "peak_mb": 147
+ },
+ {
+  "operation": "Fetch",
+  "seconds": 3.93,
+  "peak_mb": 290
+ },
+ {
+  "operation": "Pull with merge",
+  "seconds": 8.6,
+  "peak_mb": 491
+ },
+ {
+  "operation": "Pull, fast-forward",
+  "seconds": 8.1,
+  "peak_mb": 437
+ },
+ {
+  "operation": "Pull with conflicts",
+  "seconds": 8.1,
+  "peak_mb": 453
+ },
+ {
+  "operation": "Resolve 6 conflicts",
+  "seconds": 10.82,
+  "peak_mb": 513
+ },
+ {
+  "operation": "Switch branch",
+  "seconds": 6.74,
+  "peak_mb": 428
+ }
+]

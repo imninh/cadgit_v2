@@ -3,11 +3,11 @@ import {GitPullRequestIcon} from '@primer/octicons-react';
 import {Box, Button, Flash, FormControl, Heading, Textarea, TextInput} from '@primer/react';
 import {useNavigate} from 'react-router-dom';
 
-import {ApiError} from '../api/client';
 import {useCreatePull} from '../api/pullQueries';
+import {apiErrorText, useT} from '../i18n';
 
 /**
- * Form mở pull request từ trang so sánh (DESIGN_SYSTEM §7.1, github.com
+ * Form mở pull request từ trang so sánh (quy tắc giao diện §7.1, github.com
  * "Create pull request"). Chỉ hiện khi có quyền Write; giữ nguyên nội dung khi
  * lỗi; nút bị khóa trong lúc gửi để không tạo trùng.
  */
@@ -24,6 +24,7 @@ export function OpenPullForm({
   head: string;
   defaultTitle: string;
 }) {
+  const t = useT();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(defaultTitle);
@@ -35,7 +36,7 @@ export function OpenPullForm({
     event.preventDefault();
     if (create.isPending) return;
     if (title.trim().length === 0) {
-      setTitleError('Thiếu tiêu đề.');
+      setTitleError(t('pulls.openForm.titleMissing'));
       return;
     }
     setTitleError(null);
@@ -59,7 +60,7 @@ export function OpenPullForm({
             setOpen(true);
           }}
         >
-          Tạo pull request
+          {t('pulls.openForm.create')}
         </Button>
       </Box>
     );
@@ -73,15 +74,15 @@ export function OpenPullForm({
       sx={{borderWidth: 1, borderStyle: 'solid', borderColor: 'border.default', borderRadius: 2, p: 3, mb: 3}}
     >
       <Heading as="h3" id="open-pull-heading" sx={{fontSize: 2, mb: 3}}>
-        Mở pull request: {head} vào {base}
+        {t('pulls.openForm.heading', {head, base})}
       </Heading>
       {create.isError ? (
         <Flash variant="danger" sx={{mb: 3}} role="alert">
-          {create.error instanceof ApiError ? create.error.message : 'Không tạo được pull request. Hãy thử lại.'}
+          {apiErrorText(create.error, t('pulls.openForm.createFailed'))}
         </Flash>
       ) : null}
       <FormControl required id="pull-title">
-        <FormControl.Label>Tiêu đề</FormControl.Label>
+        <FormControl.Label>{t('pulls.openForm.titleLabel')}</FormControl.Label>
         <TextInput
           block
           value={title}
@@ -97,7 +98,7 @@ export function OpenPullForm({
         ) : null}
       </FormControl>
       <FormControl id="pull-body" sx={{mt: 3}}>
-        <FormControl.Label>Mô tả (không bắt buộc)</FormControl.Label>
+        <FormControl.Label>{t('pulls.openForm.bodyLabel')}</FormControl.Label>
         <Textarea
           block
           rows={5}
@@ -109,7 +110,7 @@ export function OpenPullForm({
       </FormControl>
       <Box sx={{mt: 3, display: 'flex', gap: 2}}>
         <Button type="submit" variant="primary" loading={create.isPending} disabled={create.isPending}>
-          Tạo pull request
+          {t('pulls.openForm.create')}
         </Button>
         <Button
           type="button"
@@ -118,7 +119,7 @@ export function OpenPullForm({
             setOpen(false);
           }}
         >
-          Hủy
+          {t('common.actions.cancel')}
         </Button>
       </Box>
     </Box>

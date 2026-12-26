@@ -37,7 +37,7 @@ function signedArea(ring: readonly (readonly [number, number])[]): number {
   return twice / 2;
 }
 
-describe('georeference repo (P3-14)', () => {
+describe('georeference repo', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

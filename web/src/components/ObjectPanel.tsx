@@ -3,7 +3,9 @@ import {Box, Button, Heading, IconButton, Link, Text} from '@primer/react';
 import {useEffect, useRef, useState} from 'react';
 import {Link as RouterLink} from 'react-router-dom';
 
+import {useT} from '../i18n';
 import {copyText} from '../lib/clipboard';
+import {objectHistoryPath} from '../lib/objectHistoryPath';
 import type {SelectedObject} from './MapView';
 
 /**
@@ -14,18 +16,22 @@ export function ObjectPanel({
   info,
   owner,
   repo,
+  historyRef,
   onClose,
 }: {
   info: SelectedObject;
   owner: string;
   repo: string;
+  /** Nhánh hoặc commit của bản vẽ đang xem. */
+  historyRef: string;
   onClose: () => void;
 }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
   // Panel nằm dưới bản đồ: cuộn tối thiểu để thấy khi vừa chọn.
-  // Tôn trọng prefers-reduced-motion (DESIGN_SYSTEM.md §11).
+  // Tôn trọng prefers-reduced-motion.
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     boxRef.current?.scrollIntoView({block: 'nearest', behavior: reduced ? 'auto' : 'smooth'});
@@ -43,7 +49,7 @@ export function ObjectPanel({
     <Box
       ref={boxRef}
       role="dialog"
-      aria-label={`Thông tin object ${info.oid.slice(0, 8)}`}
+      aria-label={t('repo.panel.label', {oid: info.oid.slice(0, 8)})}
       sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3, mt: 3, bg: 'canvas.default'}}
     >
       <Box sx={{display: 'flex', alignItems: 'center', gap: 2, mb: 2}}>
@@ -51,7 +57,7 @@ export function ObjectPanel({
           {info.entityType} · {info.layerName}
         </Heading>
         <Box sx={{flexGrow: 1}} />
-        <IconButton icon={XIcon} aria-label="Đóng panel thông tin" variant="invisible" onClick={onClose} />
+        <IconButton icon={XIcon} aria-label={t('repo.panel.close')} variant="invisible" onClick={onClose} />
       </Box>
       <Box sx={{display: 'flex', alignItems: 'center', gap: 2, mb: 2}}>
         <Text className="mono" sx={{fontSize: 1}}>
@@ -65,10 +71,10 @@ export function ObjectPanel({
           }}
           aria-live="polite"
         >
-          {copied ? 'Đã sao chép' : 'Sao chép oid'}
+          {copied ? t('repo.panel.copied') : t('repo.panel.copyOid')}
         </Button>
-        <Link as={RouterLink} to={`/${owner}/${repo}/object/${info.oid}`} sx={{fontSize: 1, flexShrink: 0}}>
-          Lịch sử object
+        <Link as={RouterLink} to={objectHistoryPath(owner, repo, info.oid, historyRef)} sx={{fontSize: 1, flexShrink: 0}}>
+          {t('repo.panel.history')}
         </Link>
       </Box>
       <Box
@@ -76,7 +82,7 @@ export function ObjectPanel({
         sx={{m: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', fontSize: 1}}
       >
         <Text as="dt" sx={{color: 'fg.muted'}}>
-          Màu
+          {t('repo.panel.color')}
         </Text>
         <Text as="dd" sx={{m: 0, display: 'flex', alignItems: 'center', gap: 1}}>
           <Box
@@ -92,13 +98,13 @@ export function ObjectPanel({
           )}
         </Text>
         <Text as="dt" sx={{color: 'fg.muted'}}>
-          Linetype
+          {t('repo.panel.linetype')}
         </Text>
         <Text as="dd" sx={{m: 0}}>
           {info.linetypeRaw}
         </Text>
         <Text as="dt" sx={{color: 'fg.muted'}}>
-          Lineweight
+          {t('repo.panel.lineweight')}
         </Text>
         <Text as="dd" sx={{m: 0}}>
           {info.lineweight}

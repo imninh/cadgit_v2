@@ -297,7 +297,7 @@ public class StatusServiceTests : WtTestBase
             new KeyValuePair<string, SnapshotObject>(Oid1, Obj("A", BlobOf(original)))));
         repo.WriteIndex(new Dictionary<string, IndexEntry>
         {
-            [Oid1] = new IndexEntry { Handle = 101, Layer = "A", Blob = BlobOf(original) },
+            [Oid1] = new IndexEntry { Handle = 0x101, Layer = "A", Blob = BlobOf(original) },
         });
         var copy = WtEntity("102", "A", Oid1, "Line", LineGeom(5.0));
         WriteWt(path, new JArray(original, copy), head);

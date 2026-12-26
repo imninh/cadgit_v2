@@ -3,7 +3,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Net
 {
-    /// <summary>Chuẩn hóa URL server (dùng chung CLI + plugin, P5-01).</summary>
+    /// <summary>Chuẩn hóa URL server (dùng chung CLI + plugin).</summary>
     public sealed class ServerUrlTests
     {
         [Theory]

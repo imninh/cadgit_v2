@@ -24,7 +24,7 @@ function renderSearch(oids: string[], onPick: (row: unknown) => void) {
   return renderWithProviders(<ObjectSearch rows={rows} onPick={onPick} />);
 }
 
-describe('tìm object theo oid (P6-15)', () => {
+describe('tìm object theo oid', () => {
   it('chưa đủ 4 ký tự thì không tìm', async () => {
     const onPick = vi.fn();
     renderSearch(['abcd1111-0000', 'abcd2222-0000'], onPick);

@@ -3,7 +3,7 @@ import {render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {describe, expect, it} from 'vitest';
 
-import type {ImpactFlag} from './api/impactQueries';
+import {groupImpactFlags, type ImpactFlag} from './api/impactQueries';
 import {ImpactFlagsPanel, formatDistance, shortOid} from './components/ImpactFlagsPanel';
 import {PullImpactBox} from './components/PullImpactBox';
 import {ImpactRulesPage, validateRuleDraft} from './pages/repoSettings/ImpactRulesPage';
@@ -51,11 +51,29 @@ describe('ImpactFlagsPanel', () => {
     );
     expect(screen.getByRole('heading', {name: /Cần xem lại · 1 object/})).toBeTruthy();
     const source = screen.getByRole('link', {name: shortOid(SOURCE)});
-    expect(source.getAttribute('href')).toBe(`/mo-than-a/du-an/object/${SOURCE}`);
+    expect(source.getAttribute('href')).toBe(`/mo-than-a/du-an/object/${SOURCE}?ref=${COMMIT}`);
     const commit = screen.getByRole('link', {name: COMMIT.slice(0, 8)});
     expect(commit.getAttribute('href')).toBe(`/mo-than-a/du-an/commit/${COMMIT}`);
     expect(screen.getByText(/cách 0\.2 m/)).toBeTruthy();
     expect(screen.queryByRole('button', {name: 'Đã xem'})).toBeNull();
+  });
+
+  it('hai co cung object, khac nguon: tieu de ghi 1 object, danh sach du hai co', () => {
+    renderWithProviders(
+      <ImpactFlagsPanel
+        owner="chu"
+        repo="repo"
+        units="m"
+        flags={[flag(), flag({id: 2, sourceOid: '00000000-0000-4000-8000-000000000009'})]}
+        layerNames={new Map()}
+        layerFilter=""
+        onLayerFilter={() => undefined}
+        canWrite={false}
+        onShowOnMap={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('heading', {name: 'Cần xem lại · 1 object'})).toBeTruthy();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('nguoi co Write thay nut "Da xem" va goi API resolve', async () => {
@@ -81,7 +99,7 @@ describe('ImpactFlagsPanel', () => {
     });
   });
 
-  it('loc theo layer: chi hien dong cua layer da chon va bao khi khong co dong nao', async () => {
+  it('loc theo label: chi hien dong cua label da chon va bao khi khong co dong nao', async () => {
     const flags = [flag(), flag({id: 2, targetOid: SOURCE, targetLayer: 'THIET_KE_DEN'})];
     const picks: string[] = [];
     const {rerender} = renderWithProviders(
@@ -98,7 +116,7 @@ describe('ImpactFlagsPanel', () => {
       />,
     );
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    await user.selectOptions(screen.getByLabelText('Lọc theo layer của object cần xem lại'), 'THIET_KE_CUA');
+    await user.selectOptions(screen.getByLabelText('Lọc theo label của object cần xem lại'), 'THIET_KE_CUA');
     expect(picks).toEqual(['THIET_KE_CUA']);
     rerender(<div />);
   });
@@ -186,8 +204,8 @@ describe('ImpactRulesPage', () => {
     const calls = renderPage('admin', []);
     expect(await screen.findByText('Chưa có quy tắc nào')).toBeInTheDocument();
     expect(screen.getAllByText(/Khoảng cách d/).length).toBeGreaterThan(0);
-    await user.type(screen.getByLabelText('Layer nguồn'), 'HIEN_TRANG_*');
-    await user.type(screen.getByLabelText('Layer phụ thuộc'), 'THIET_KE_*');
+    await user.type(screen.getByLabelText('Label nguồn'), 'HIEN_TRANG_*');
+    await user.type(screen.getByLabelText('Label phụ thuộc'), 'THIET_KE_*');
     await user.type(screen.getByLabelText(/Khoảng cách d/), '2');
     await user.click(screen.getByRole('button', {name: 'Thêm quy tắc'}));
     await waitFor(() => {
@@ -199,7 +217,7 @@ describe('ImpactRulesPage', () => {
     const calls = renderPage('admin', []);
     await screen.findByText('Chưa có quy tắc nào');
     await user.click(screen.getByRole('button', {name: 'Thêm quy tắc'}));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/mẫu layer/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/mẫu label/i);
     expect(calls.some(call => call.startsWith('POST'))).toBe(false);
   });
 
@@ -210,5 +228,94 @@ describe('ImpactRulesPage', () => {
     expect(await screen.findByText('HIEN_TRANG_*')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Thêm quy tắc'})).toBeNull();
     expect(screen.getByText(/Chỉ Admin/)).toBeInTheDocument();
+  });
+});
+
+describe('ImpactFlagsPanel: gop theo nguyen nhan', () => {
+  const OTHER = '00000000-0000-4000-8000-000000000009';
+  const COMMIT2 = 'b'.repeat(64);
+  const target = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`;
+  // Nhóm A (SOURCE, COMMIT): 3 object, gần nhất 0.5. Nhóm B (OTHER, COMMIT): 1 object, cách 0.1.
+  // Nhóm C (SOURCE, COMMIT2): 1 object, cách 0.4. Cùng object nguồn nhưng khác commit nên khác nhóm.
+  const flags = [
+    flag({id: 1, targetOid: target(1), distance: 1.5}),
+    flag({id: 2, targetOid: target(2), distance: 0.5}),
+    flag({id: 3, targetOid: target(3), distance: 1}),
+    flag({id: 4, targetOid: target(4), sourceOid: OTHER, distance: 0.1}),
+    flag({id: 5, targetOid: target(5), sourceCommit: COMMIT2, distance: 0.4}),
+  ];
+
+  function panel(canWrite: boolean, input: ImpactFlag[] = flags) {
+    return (
+      <ImpactFlagsPanel
+        owner="chu"
+        repo="repo"
+        units="m"
+        flags={input}
+        layerNames={new Map()}
+        layerFilter=""
+        onLayerFilter={() => undefined}
+        canWrite={canWrite}
+        onShowOnMap={() => undefined}
+      />
+    );
+  }
+
+  it('groupImpactFlags: nhom nhieu object truoc, bang nhau thi gan hon truoc, dong con gan nhat truoc', () => {
+    const groups = groupImpactFlags(flags);
+    expect(groups.map(group => group.flags.length)).toEqual([3, 1, 1]);
+    expect(groups[0]?.flags.map(item => item.id)).toEqual([2, 3, 1]);
+    expect(groups[0]?.nearest).toBe(0.5);
+    expect(groups.slice(1).map(group => group.sourceOid + group.sourceCommit.slice(0, 1))).toEqual([OTHER + 'a', SOURCE + 'b']);
+  });
+
+  it('nhom nhieu object co dong tom tat, nut ca nhom; mo ra moi thay tung dong', async () => {
+    renderWithProviders(panel(true));
+    // Chỉ nhóm A có nút cả nhóm; hai nhóm một object vẫn là một dòng với nút "Đã xem" riêng.
+    expect(screen.getAllByRole('button', {name: /Đã xem cả nhóm/})).toHaveLength(1);
+    expect(screen.getAllByRole('button', {name: 'Đã xem'})).toHaveLength(2);
+    expect(screen.getByText(/3 object bị ảnh hưởng, gần nhất cách 0\.5 m/)).toBeTruthy();
+    expect(screen.getAllByRole('button', {name: /trên bản đồ/})).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', {name: 'Xem từng object'}));
+    expect(screen.getAllByRole('button', {name: /trên bản đồ/})).toHaveLength(5);
+    expect(screen.getByRole('button', {name: 'Thu gọn'}).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('"Da xem ca nhom" goi dung route voi dung nhom', async () => {
+    const calls = mockFetch([
+      {method: 'POST', match: url => url.includes('/impact-flags/resolve-group'), status: 200, body: {resolved: 3}},
+    ]);
+    const bodies: string[] = [];
+    const inner = global.fetch;
+    global.fetch = (async (input: unknown, init?: {method?: string; body?: unknown}) => {
+      if (typeof init?.body === 'string') bodies.push(init.body);
+      return inner(input as RequestInfo, init as RequestInit);
+    }) as typeof fetch;
+    renderWithProviders(panel(true));
+    await user.click(screen.getByRole('button', {name: /Đã xem cả nhóm/}));
+    await waitFor(() => {
+      expect(calls.some(call => call.startsWith('POST') && call.includes('/impact-flags/resolve-group'))).toBe(true);
+    });
+    expect(bodies.map(body => JSON.parse(body))).toEqual([{sourceOid: SOURCE, sourceCommit: COMMIT}]);
+  });
+
+  it('khong co quyen Write thi an ca hai nut; loi cua route nhom duoc hien', async () => {
+    const {unmount} = renderWithProviders(panel(false));
+    expect(screen.queryByRole('button', {name: /Đã xem/})).toBeNull();
+    expect(screen.getByRole('button', {name: 'Xem từng object'})).toBeTruthy();
+    unmount();
+
+    mockFetch([
+      {
+        method: 'POST',
+        match: url => url.includes('/impact-flags/resolve-group'),
+        status: 403,
+        body: {error: {code: 'forbidden', message: 'x'}},
+      },
+    ]);
+    renderWithProviders(panel(true));
+    await user.click(screen.getByRole('button', {name: /Đã xem cả nhóm/}));
+    expect(await screen.findByRole('alert')).toBeTruthy();
   });
 });

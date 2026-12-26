@@ -6,6 +6,7 @@ import {ApiError} from '../../api/client';
 import {useAuth} from '../../auth/AuthContext';
 import {useResendEmail, useUpdateEmail} from '../../api/queries';
 import {LoadingState} from '../../components/states';
+import {apiErrorText, useT} from '../../i18n';
 
 /**
  * Email (`/settings/emails`): địa chỉ hiện tại + trạng thái xác thực, nút
@@ -14,6 +15,7 @@ import {LoadingState} from '../../components/states';
  */
 export function AccountEmailsPage() {
   const {me, loading} = useAuth();
+  const t = useT();
   const resendMutation = useResendEmail();
   const updateMutation = useUpdateEmail();
 
@@ -22,7 +24,7 @@ export function AccountEmailsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  if (loading) return <LoadingState label="Đang tải…" />;
+  if (loading) return <LoadingState label={t('account.settings.loading')} />;
   if (me === null) return null;
 
   const verified = me.emailVerified === true;
@@ -31,20 +33,20 @@ export function AccountEmailsPage() {
     setNotice(null);
     try {
       await resendMutation.mutateAsync();
-      setNotice('Đã gửi mail xác thực. Hãy kiểm tra hộp thư.');
+      setNotice(t('account.emails.resent'));
     } catch (error) {
-      setNotice(error instanceof ApiError ? error.message : 'Gửi lại thất bại.');
+      setNotice(apiErrorText(error, t('account.emails.resendFailed')));
     }
   }
 
   async function onChangeEmail(event: FormEvent) {
     event.preventDefault();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
-      setFormError('Địa chỉ email chưa đúng.');
+      setFormError(t('account.emailInvalid'));
       return;
     }
     if (password === '') {
-      setFormError('Hãy nhập mật khẩu hiện tại để đổi email.');
+      setFormError(t('account.emails.needPassword'));
       return;
     }
     setFormError(null);
@@ -53,16 +55,17 @@ export function AccountEmailsPage() {
       await updateMutation.mutateAsync({email: email.trim(), password});
       setEmail('');
       setPassword('');
-      setNotice('Đã nhận. Mail xác thực đã gửi tới địa chỉ mới; địa chỉ cũ vẫn dùng tới khi bạn xác thực xong.');
+      setNotice(t('account.emails.changed'));
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Đổi email thất bại.');
+      const mailFailed = error instanceof ApiError && error.status === 503;
+      setFormError(mailFailed ? t('account.emails.mailFailed') : apiErrorText(error, t('account.emails.changeFailed')));
     }
   }
 
   return (
     <Box sx={{maxWidth: '640px'}}>
       <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-        Email
+        {t('account.emails.title')}
       </Heading>
       {notice !== null ? (
         <Flash variant="success" sx={{mb: 3}}>
@@ -71,14 +74,14 @@ export function AccountEmailsPage() {
       ) : null}
       <Box sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3, mb: 3}}>
         <Box sx={{display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap'}}>
-          <Text sx={{fontWeight: '600'}}>{me.email ?? '(chưa đặt email)'}</Text>
+          <Text sx={{fontWeight: '600'}}>{me.email ?? t('account.emails.noEmail')}</Text>
           {verified ? (
             <Label variant="success" size="small">
-              đã xác thực
+              {t('account.emails.verified')}
             </Label>
           ) : (
             <Label variant="attention" size="small">
-              chưa xác thực
+              {t('account.emails.unverified')}
             </Label>
           )}
           <Box sx={{flexGrow: 1}} />
@@ -90,19 +93,19 @@ export function AccountEmailsPage() {
                 void resend();
               }}
             >
-              {resendMutation.isPending ? 'Đang gửi…' : 'Gửi lại mail xác thực'}
+              {resendMutation.isPending ? t('account.emails.sending') : t('account.emails.resend')}
             </Button>
           ) : null}
         </Box>
         {!verified ? (
           <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 2}}>
-            Chưa xác thực email thì chưa tạo kho bản vẽ/tổ chức và chưa đẩy commit được.
+            {t('account.emails.unverifiedHint')}
           </Text>
         ) : null}
       </Box>
       <Box sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3}}>
         <Heading as="h3" sx={{fontSize: 1, mb: 2}}>
-          Đổi email
+          {t('account.emails.changeTitle')}
         </Heading>
         {formError !== null ? (
           <Flash variant="danger" sx={{mb: 2}} role="alert">
@@ -116,7 +119,7 @@ export function AccountEmailsPage() {
           }}
         >
           <FormControl required id="change-email">
-            <FormControl.Label>Email mới</FormControl.Label>
+            <FormControl.Label>{t('account.emails.newEmail')}</FormControl.Label>
             <TextInput
               type="email"
               value={email}
@@ -124,13 +127,13 @@ export function AccountEmailsPage() {
                 setEmail(e.target.value);
               }}
               autoComplete="email"
-              aria-label="Email mới"
+              aria-label={t('account.emails.newEmail')}
               block
             />
           </FormControl>
           <Box sx={{mt: 2}}>
             <FormControl required id="change-email-password">
-              <FormControl.Label>Mật khẩu hiện tại</FormControl.Label>
+              <FormControl.Label>{t('account.fields.currentPassword')}</FormControl.Label>
               <TextInput
                 type="password"
                 value={password}
@@ -138,13 +141,13 @@ export function AccountEmailsPage() {
                   setPassword(e.target.value);
                 }}
                 autoComplete="current-password"
-                aria-label="Mật khẩu hiện tại"
+                aria-label={t('account.fields.currentPassword')}
                 block
               />
             </FormControl>
           </Box>
           <Button type="submit" variant="primary" disabled={updateMutation.isPending} sx={{mt: 3}}>
-            {updateMutation.isPending ? 'Đang đổi…' : 'Đổi email'}
+            {updateMutation.isPending ? t('account.emails.changing') : t('account.emails.change')}
           </Button>
         </Box>
       </Box>

@@ -1,5 +1,5 @@
 /**
- * API chủ sở hữu layer (P7-05, D48).
+ * API chủ sở hữu layer.
  *
  * Chỉ để cảnh báo: không route nào của task này (và không route ghi nào khác)
  * từ chối push hay merge vì quyền sở hữu layer.

@@ -30,7 +30,7 @@ const COMMENTS = [
   },
 ];
 
-describe('CommentThread (P7-04)', () => {
+describe('CommentThread', () => {
   it('hiện nội dung HTML như văn bản thuần, không tạo phần tử script/img', async () => {
     mockFetch([{match: url => url.includes('/pulls/1/comments'), status: 200, body: COMMENTS}]);
     const {container} = renderWithProviders(
@@ -67,7 +67,7 @@ describe('CommentThread (P7-04)', () => {
   });
 });
 
-describe('CommentBox (P7-04)', () => {
+describe('CommentBox', () => {
   it('không gửi bình luận rỗng hoặc oid sai; gửi đúng thì POST và xóa ô nhập', async () => {
     const calls = mockFetch([
       {method: 'POST', match: url => url.includes('/pulls/1/comments'), status: 201, body: COMMENTS[0]},
@@ -123,7 +123,7 @@ function item(partial: Partial<NotificationItem>): NotificationItem {
   };
 }
 
-describe('describeNotification (P7-04)', () => {
+describe('describeNotification', () => {
   it('diễn giải từng loại và có chữ dự phòng cho loại lạ', () => {
     expect(describeNotification(item({data: {branch: 'main', commitCount: 3, headMessage: 'sửa'}}))).toEqual({
       title: 'bob đã push 3 commit mới vào main',
@@ -131,7 +131,7 @@ describe('describeNotification (P7-04)', () => {
       to: '/chu/repo/commits/main',
     });
     expect(describeNotification(item({kind: 'pull_open', data: {number: 4, title: 'Thêm'}})).to).toBe('/chu/repo/pull/4');
-    expect(describeNotification(item({kind: 'pull_merge', data: {number: 4}})).title).toBe('bob đã merge pull request #4');
+    expect(describeNotification(item({kind: 'pull_merge', data: {number: 4}})).title).toBe('bob đã gộp pull request #4');
     const comment = describeNotification(item({kind: 'pull_comment', data: {number: 4, title: 'T', excerpt: 'Xem'}}));
     expect(comment).toMatchObject({title: 'bob đã bình luận ở pull request #4: T', detail: 'Xem'});
     const unknown = describeNotification(item({kind: 'loai_moi', actor: null}));
@@ -139,7 +139,7 @@ describe('describeNotification (P7-04)', () => {
   });
 });
 
-describe('NotificationsPage (P7-04)', () => {
+describe('NotificationsPage', () => {
   it('hiện danh sách với trạng thái chữ "Chưa đọc"/"Đã đọc", đánh dấu tất cả đã đọc', async () => {
     const calls = mockFetch([
       {

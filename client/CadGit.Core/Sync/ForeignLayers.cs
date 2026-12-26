@@ -7,7 +7,7 @@ using CadGit.Core.Net;
 namespace CadGit.Core.Sync;
 
 /// <summary>
-/// Giao diện tùy chọn của `ISyncUi` (P7-05, D48): hỏi người dùng "tiếp tục hay dừng"
+/// Giao diện tùy chọn của `ISyncUi`: hỏi người dùng "tiếp tục hay dừng"
 /// khi sắp gửi commit sửa layer của đội khác. Chỉ là cảnh báo: người dùng chọn tiếp
 /// thì làm bình thường. `ISyncUi` nào không cài giao diện này thì `SyncService`
 /// không kiểm tra gì (không thêm lời gọi mạng).

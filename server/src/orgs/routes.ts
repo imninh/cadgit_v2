@@ -1,7 +1,7 @@
 /**
  * Route tổ chức, thành viên và team.
  *
- * Quyền (theo `docs/plan/plan.md` §6.14):
+ * Quyền:
  *  - **người ngoài** tổ chức không biết tổ chức tồn tại → `404` (không phải 403);
  *  - **thành viên** nhưng không phải Owner, gọi hành động của Owner → `403`;
  *  - **site admin** có quyền như Owner với mọi tổ chức.
@@ -90,7 +90,7 @@ function requireUser(req: AuthenticatedRequest): { accountId: number; isSiteAdmi
  * Nạp tổ chức và kiểm tra quyền.
  *
  * `min = 'read'`: thành viên, hoặc người đọc được ít nhất một repo của tổ chức.
- * `min = 'member'`: chỉ thành viên hoặc site admin (P3-03a: danh sách thành viên và team).
+ * `min = 'member'`: chỉ thành viên hoặc site admin (danh sách thành viên và team).
  * `min = 'owner'`: phải là Owner (site admin được coi như Owner).
  *
  * Người ngoài luôn nhận `404` — không tiết lộ tổ chức có tồn tại hay không.
@@ -124,7 +124,7 @@ async function loadOrg(
   const isOwner = role === 'owner' || user.isSiteAdmin;
 
   if (!isMember && !user.isSiteAdmin) {
-    // Mở rộng (P3-04): người không phải thành viên nhưng đọc được ít nhất một
+    // Mở rộng: người không phải thành viên nhưng đọc được ít nhất một
     // repo của tổ chức thì vẫn thấy tổ chức (chỉ mức đọc).
     const visible = await canReadAnyOrgRepo(pool, user.accountId, org.id);
     if (!visible) {

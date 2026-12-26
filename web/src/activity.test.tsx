@@ -30,7 +30,7 @@ const DELETED_EVENT = {
   data: {},
 };
 
-describe('EventRow (P6-12)', () => {
+describe('EventRow', () => {
   it('su kien cu (thieu commitCount) van hien duoc', async () => {
     mockFetch([]);
     const {container} = renderWithProviders(

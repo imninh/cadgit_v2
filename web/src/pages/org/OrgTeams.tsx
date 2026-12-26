@@ -2,7 +2,6 @@ import {useRef, useState} from 'react';
 import {Box, Button, Flash, FormControl, Heading, Link, Text, TextInput} from '@primer/react';
 import {Link as RouterLink, useNavigate, useParams} from 'react-router-dom';
 
-import {ApiError} from '../../api/client';
 import {
   useAddTeamMember,
   useCreateTeam,
@@ -22,6 +21,7 @@ import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {EmptyState, ErrorState, LoadingState} from '../../components/states';
 import {PermissionSelect, UserPicker} from '../../components/UserPicker';
 import type {RepoPermission} from '../../lib/permissions';
+import {apiErrorText, useT} from '../../i18n';
 import {OrgShell, canSeeOrgMembers} from './OrgShell';
 
 /** Tab Teams: danh sách team + tạo team (Owner). */
@@ -29,6 +29,7 @@ export function OrgTeamsPage() {
   const params = useParams();
   const orgLogin = params.org ?? params.owner ?? '';
   const {me} = useAuth();
+  const t = useT();
   const orgQuery = useOrg(orgLogin);
   const teamsQuery = useTeams(orgLogin, orgQuery.isSuccess && canSeeOrgMembers(orgQuery.data, me));
   const createMutation = useCreateTeam();
@@ -43,7 +44,7 @@ export function OrgTeamsPage() {
   async function createTeam() {
     const trimmed = name.trim();
     if (trimmed === '') {
-      setFormError('Tên team không được để trống.');
+      setFormError(t('org.teams.nameEmpty'));
       return;
     }
     setFormError(null);
@@ -51,21 +52,21 @@ export function OrgTeamsPage() {
       await createMutation.mutateAsync({org: orgLogin, name: trimmed});
       setName('');
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Tạo team thất bại.');
+      setFormError(apiErrorText(error, t('org.teams.createFailed')));
     }
   }
 
   return (
     <OrgShell tab="teams">
       <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-        Teams
+        {t('org.teams.heading')}
       </Heading>
       {canEdit ? (
         <Box sx={{mb: 3, maxWidth: '480px'}}>
           <Box sx={{display: 'flex', gap: 2, alignItems: 'flex-end'}}>
             <Box sx={{flexGrow: 1}}>
               <FormControl>
-                <FormControl.Label>Tên team mới</FormControl.Label>
+                <FormControl.Label>{t('org.teams.newName')}</FormControl.Label>
                 <TextInput
                   value={name}
                   onChange={e => {
@@ -84,7 +85,7 @@ export function OrgTeamsPage() {
                 void createTeam();
               }}
             >
-              {createMutation.isPending ? 'Đang tạo…' : 'Tạo team'}
+              {createMutation.isPending ? t('org.teams.creating') : t('org.teams.create')}
             </Button>
           </Box>
           {formError !== null ? (
@@ -95,16 +96,16 @@ export function OrgTeamsPage() {
         </Box>
       ) : null}
       {teamsQuery.isLoading ? (
-        <LoadingState label="Đang tải team…" />
+        <LoadingState label={t('org.teams.loading')} />
       ) : teamsQuery.isError ? (
         <ErrorState
-          message="Không tải được danh sách team."
+          message={t('org.teams.loadFailed')}
           onRetry={() => {
             void teamsQuery.refetch();
           }}
         />
       ) : teams.length === 0 ? (
-        <EmptyState title="Chưa có team nào" />
+        <EmptyState title={t('org.teams.empty')} />
       ) : (
         <Box
           as="ul"
@@ -124,7 +125,7 @@ export function OrgTeamsPage() {
               </Box>
               <Box sx={{flexGrow: 1}} />
               <Text sx={{color: 'fg.muted', fontSize: 1}}>
-                {team.memberCount ?? 0} thành viên · {team.repoCount ?? 0} kho bản vẽ
+                {t('org.teams.counts', {members: team.memberCount ?? 0, repos: team.repoCount ?? 0})}
               </Text>
             </Box>
           ))}
@@ -145,6 +146,7 @@ function OrgTeamInner() {
   const orgLogin = params.org ?? params.owner ?? '';
   const slug = params.slug !== undefined ? decodeURIComponent(params.slug) : '';
   const {me} = useAuth();
+  const t = useT();
   const orgQuery = useOrg(orgLogin);
   const canSee = orgQuery.isSuccess && canSeeOrgMembers(orgQuery.data, me);
   const teamQuery = useTeam(orgLogin, slug, canSee);
@@ -174,14 +176,14 @@ function OrgTeamInner() {
     try {
       await addMember.mutateAsync({org: orgLogin, slug, login});
     } catch (error) {
-      setMemberError(error instanceof ApiError ? error.message : 'Thêm vào team thất bại.');
+      setMemberError(apiErrorText(error, t('org.teams.addFailed')));
     }
   }
 
   if (teamQuery.isLoading) {
     return (
       <OrgShell tab="teams">
-        <LoadingState label="Đang tải team…" />
+        <LoadingState label={t('org.teams.loading')} />
       </OrgShell>
     );
   }
@@ -189,7 +191,7 @@ function OrgTeamInner() {
     return (
       <OrgShell tab="teams">
         <ErrorState
-          message="Không tải được team."
+          message={t('org.teams.loadOneFailed')}
           onRetry={() => {
             void teamQuery.refetch();
           }}
@@ -210,7 +212,7 @@ function OrgTeamInner() {
         </Flash>
       ) : null}
       <Heading as="h3" sx={{fontSize: 1, mb: 2}}>
-        Thành viên ({members.length})
+        {t('org.teams.members', {count: members.length})}
       </Heading>
       {canEdit ? (
         <Box sx={{mb: 2, maxWidth: '480px'}}>
@@ -220,7 +222,7 @@ function OrgTeamInner() {
             onPick={account => {
               void addLogin(account.login);
             }}
-            label="Thêm từ thành viên tổ chức"
+            label={t('org.teams.addFromOrg')}
           />
         </Box>
       ) : null}
@@ -230,7 +232,7 @@ function OrgTeamInner() {
       >
         {members.length === 0 ? (
           <Box as="li" sx={{p: 2}}>
-            <Text sx={{color: 'fg.muted', fontSize: 1}}>Chưa có thành viên nào.</Text>
+            <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('org.teams.noMembers')}</Text>
           </Box>
         ) : (
           members.map(member => (
@@ -252,19 +254,19 @@ function OrgTeamInner() {
                   removeMember.mutate(
                     {org: orgLogin, slug, login: member.login},
                     {onError: error => {
-                      setMemberError(error instanceof ApiError ? error.message : 'Bỏ khỏi team thất bại.');
+                      setMemberError(apiErrorText(error, t('org.teams.removeFailed')));
                     }},
                   );
                 }}
               >
-                Bỏ
+                {t('org.teams.remove')}
               </Button>
             ) : null}
           </Box>
           )))}
       </Box>
       <Heading as="h3" sx={{fontSize: 1, mb: 2}}>
-        Kho bản vẽ của team ({teamRepos.length})
+        {t('org.teams.repos', {count: teamRepos.length})}
       </Heading>
       <Box
         as="ul"
@@ -272,7 +274,7 @@ function OrgTeamInner() {
       >
         {teamRepos.length === 0 ? (
           <Box as="li" sx={{p: 2}}>
-            <Text sx={{color: 'fg.muted', fontSize: 1}}>Team chưa có quyền trên kho bản vẽ nào.</Text>
+            <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('org.teams.noRepos')}</Text>
           </Box>
         ) : (
           teamRepos.map(entry => (
@@ -297,7 +299,7 @@ function OrgTeamInner() {
                     permission,
                   });
                 }}
-                label={`Quyền của team trên ${entry.repo.name}`}
+                label={t('org.teams.permissionOn', {repo: entry.repo.name})}
               />
             ) : (
               <Text sx={{color: 'fg.muted', fontSize: 1}}>{entry.permission}</Text>
@@ -308,19 +310,19 @@ function OrgTeamInner() {
       {canEdit ? (
         <Box sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3}}>
           <Heading as="h3" sx={{fontSize: 1, mb: 1, color: 'danger.fg'}}>
-            Xóa team
+            {t('org.teams.deleteHeading')}
           </Heading>
           <Button variant="danger" ref={deleteTrigger} onClick={() => setConfirmDelete(true)}>
-            Xóa team {team.slug}
+            {t('org.teams.deleteButton', {slug: team.slug})}
           </Button>
         </Box>
       ) : null}
       {confirmDelete ? (
         <ConfirmDialog
-          title={`Xóa team ${team.slug}?`}
-          description="Thành viên mất quyền từ team này (quyền trực tiếp và team khác giữ nguyên)."
+          title={t('org.teams.deleteTitle', {slug: team.slug})}
+          description={t('org.teams.deleteDescription')}
           expected={team.slug}
-          confirmLabel="Xóa team"
+          confirmLabel={t('org.teams.deleteConfirm')}
           triggerRef={deleteTrigger}
           onConfirm={() => {
             setConfirmDelete(false);

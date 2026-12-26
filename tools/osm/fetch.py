@@ -1,7 +1,7 @@
-"""Tai snapshot OSM lich su cho demo cadgit (P4-03, D38).
+"""Tai snapshot OSM lich su cho demo cadgit.
 
 Chi goi mang o buoc nay (tai MOT LAN, roi commit snapshot vao repo).
-Dung demo (`seed-demo.ps1`) va test KHONG goi mang.
+Dung DXF va test KHONG goi mang.
 
 Dung Overpass API voi cai dat lich su [date:"..."] de lay du lieu
 that trong qua khu (way building + highway, kem hinh hoc `out geom;`).
@@ -170,7 +170,7 @@ def main(out_dir: str) -> int:
                 "sha256": digest,
             }
         )
-        # Gian cach giua cac truy van: Overpass hay ban khi goi lien (PM gap 502).
+        # Gian cach giua cac truy van: Overpass hay ban khi goi lien (loi 502).
         if date != SNAPSHOT_DATES[-1]:
             print("  nghi 10s truoc truy van tiep theo ...", flush=True)
             time.sleep(10)

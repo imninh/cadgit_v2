@@ -1,5 +1,5 @@
 /**
- * Đăng nhập bằng Google/GitHub (D31, P3-12).
+ * Đăng nhập bằng Google/GitHub.
  *
  * Luồng trình duyệt: `GET /auth/oauth/:provider/start` (302 tới nhà cung cấp
  * kèm PKCE) → `GET .../callback` (đổi code, liên kết hoặc tạo phiếu) →
@@ -9,14 +9,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 
-import {
-  acceptTerms,
-  createUser,
-  findUserByEmail,
-  findUserById,
-  findUserByLogin,
-  verifyUserEmail,
-} from '../accounts/repository.js';
+import { createOAuthUser, findUserByEmail, findUserById } from '../accounts/repository.js';
 import type { Config } from '../config.js';
 import { ApiError } from '../http/errors.js';
 import { parseOrThrow } from '../http/validate.js';
@@ -30,11 +23,12 @@ import {
   createSignupTicket,
   exchangeCode,
   fetchProviderProfile,
+  OAUTH_STATE_TTL_MS,
   providerCredentials,
   sanitizeRedirect,
 } from './oauth.js';
 
-import { authenticate, type AuthenticatedRequest } from './middleware.js';
+import { authenticate, readCookie, type AuthenticatedRequest } from './middleware.js';
 import { createSession } from './sessions.js';
 import { sessionCookie, toAccount } from './routes.js';
 
@@ -44,6 +38,16 @@ const completeBodySchema = z.object({
   acceptTerms: z.boolean(),
   termsVersion: z.string().min(1, 'Thiếu phiên bản điều khoản.'),
 });
+
+/** Giữ `state` ở trình duyệt đã bấm đăng nhập, để không ai đưa được liên kết callback của mình cho người khác mở. */
+const STATE_COOKIE = 'cadgit_oauth_state';
+
+function stateCookie(state: string, secure: boolean): string {
+  const maxAge = state === '' ? 0 : OAUTH_STATE_TTL_MS / 1000;
+  const parts = [`${STATE_COOKIE}=${state}`, 'Path=/api/v1/auth/oauth', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
 
 /** Tạo router OAuth. */
 export function oauthRoutes(pool: Parameters<typeof createSession>[0], config: Config, secureCookie: boolean): Router {
@@ -62,6 +66,7 @@ export function oauthRoutes(pool: Parameters<typeof createSession>[0], config: C
     const { state, challenge } = createOAuthState(provider, redirect);
     const redirectUri = `${config.publicUrl.replace(/\/$/, '')}/api/v1/auth/oauth/${provider}/callback`;
     const scope = provider === 'google' ? 'openid email profile' : 'read:user user:email';
+    res.setHeader('Set-Cookie', stateCookie(state, secureCookie));
     res.redirect(302, authorizeUrl(provider, credentials, redirectUri, scope, state, challenge));
   });
 
@@ -75,7 +80,8 @@ export function oauthRoutes(pool: Parameters<typeof createSession>[0], config: C
       throw new ApiError(404, 'not_found', 'Nhà cung cấp chưa được cấu hình.');
     }
     const state = typeof req.query.state === 'string' ? req.query.state : '';
-    const stored = consumeOAuthState(state);
+    // So cookie trước khi dùng `state`: người mở nhầm liên kết không làm hỏng phiên của người bấm đăng nhập.
+    const stored = state !== '' && readCookie(req, STATE_COOKIE) === state ? consumeOAuthState(state) : undefined;
     if (stored === undefined || stored.provider !== provider) {
       throw new ApiError(400, 'invalid_token', 'Phiên đăng nhập không đúng, đã dùng hoặc hết hạn.');
     }
@@ -92,7 +98,10 @@ export function oauthRoutes(pool: Parameters<typeof createSession>[0], config: C
       const session = await createSession(pool, linked.accountId);
       res
         .status(302)
-        .setHeader('Set-Cookie', sessionCookie(session.token, 7 * 24 * 60 * 60, secureCookie))
+        .setHeader('Set-Cookie', [
+          sessionCookie(session.token, 7 * 24 * 60 * 60, secureCookie),
+          stateCookie('', secureCookie),
+        ])
         .setHeader('Location', stored.redirect)
         .end();
       return;
@@ -104,7 +113,10 @@ export function oauthRoutes(pool: Parameters<typeof createSession>[0], config: C
       const session = await createSession(pool, existing.id);
       res
         .status(302)
-        .setHeader('Set-Cookie', sessionCookie(session.token, 7 * 24 * 60 * 60, secureCookie))
+        .setHeader('Set-Cookie', [
+          sessionCookie(session.token, 7 * 24 * 60 * 60, secureCookie),
+          stateCookie('', secureCookie),
+        ])
         .setHeader('Location', stored.redirect)
         .end();
       return;
@@ -113,6 +125,7 @@ export function oauthRoutes(pool: Parameters<typeof createSession>[0], config: C
     if (config.signupMode === 'closed') {
       throw new ApiError(403, 'signup_closed', 'Máy chủ không mở đăng ký công khai.');
     }
+    res.setHeader('Set-Cookie', stateCookie('', secureCookie));
     const ticket = createSignupTicket({ provider, subject: profile.subject, email: profile.email, name: profile.name });
     res.redirect(302, `${config.publicUrl.replace(/\/$/, '')}/signup/oauth?ticket=${encodeURIComponent(ticket)}`);
   });
@@ -142,38 +155,28 @@ export function oauthRoutes(pool: Parameters<typeof createSession>[0], config: C
         fields: [{ path: 'termsVersion', message: 'Phiên bản điều khoản đã cũ.' }],
       });
     }
-    if ((await findUserByLogin(pool, login)) !== undefined) {
-      throw new ApiError(409, 'conflict', 'Tên đăng nhập đã tồn tại.', { field: 'login' });
+    const created = await createOAuthUser(pool, {
+      login,
+      email: ticket.email,
+      termsVersion: config.termsVersion,
+      provider: ticket.provider,
+      subject: ticket.subject,
+    });
+    if ('taken' in created) {
+      const message = {
+        login: 'Tên đăng nhập đã tồn tại.',
+        email: 'Email đã được dùng.',
+        ticket: 'Tài khoản ngoài đã được liên kết.',
+      }[created.taken];
+      throw new ApiError(409, 'conflict', message, { field: created.taken });
     }
-    const created = await createUser(pool, { login, passwordHash: null, isSiteAdmin: false });
-    if (created === undefined) {
-      throw new ApiError(409, 'conflict', 'Tên đăng nhập đã tồn tại.', { field: 'login' });
-    }
-    try {
-      await acceptTerms(pool, created.id, config.termsVersion);
-      await verifyUserEmail(pool, created.id, ticket.email);
-      const linked = await createIdentity(pool, {
-        accountId: created.id,
-        provider: ticket.provider,
-        subject: ticket.subject,
-        email: ticket.email,
-      });
-      if (!linked) {
-        throw new ApiError(409, 'conflict', 'Tài khoản ngoài đã được liên kết.', { field: 'ticket' });
-      }
-    } catch (error) {
-      if (error instanceof ApiError) throw error;
-      if ((error as { code?: string }).code === '23505') {
-        throw new ApiError(409, 'conflict', 'Email đã được dùng.', { field: 'email' });
-      }
-      throw error;
-    }
-    const session = await createSession(pool, created.id);
     const account = await findUserById(pool, created.id);
+    if (account === undefined) throw new Error('khong doc duoc tai khoan vua tao');
+    const session = await createSession(pool, created.id);
     res
       .status(201)
       .setHeader('Set-Cookie', sessionCookie(session.token, 7 * 24 * 60 * 60, secureCookie))
-      .json(toAccount(account ?? created, false, true));
+      .json(toAccount(account, false, true));
   });
 
   router.get('/me/identities', authenticate(pool), async (req: AuthenticatedRequest, res: Response) => {

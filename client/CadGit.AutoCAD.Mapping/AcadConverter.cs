@@ -49,6 +49,18 @@ namespace CadGit.AutoCAD.Mapping
             return g;
         }
 
+        /// <summary>
+        /// Tham số ellipse → góc (đo từ trục lớn) mà hàm dựng/`Ellipse.Set` của
+        /// AutoCAD nhận: tan(góc) = radiusRatio·tan(tham số), cùng góc phần tư,
+        /// trong [0, 2π).
+        /// </summary>
+        public static double EllipseAngleFromParam(double param, double radiusRatio)
+        {
+            double angle = Math.Atan2(radiusRatio * Math.Sin(param), Math.Cos(param));
+            if (angle < 0.0) angle += 2.0 * Math.PI;
+            return angle;
+        }
+
         public static JObject EllipseToWt(AcadEllipse d)
         {
             if (d.RadiusRatio <= 0.0 || d.RadiusRatio > 1.0)
@@ -111,6 +123,46 @@ namespace CadGit.AutoCAD.Mapping
             return g;
         }
 
+        /// <summary>`TextHorizontalMode.TextAlign` (Aligned).</summary>
+        public const int HAlignAligned = 3;
+
+        /// <summary>`TextHorizontalMode.TextFit` (Fit).</summary>
+        public const int HAlignFit = 5;
+
+        /// <summary>
+        /// Text căn lề khác trái mà AutoCAD suy `Position` từ điểm
+        /// căn. Aligned và Fit thì cả hai điểm là dữ liệu của người vẽ.
+        /// </summary>
+        public static bool PositionDerivedFromAlignPoint(int hAlign, int vAlign) =>
+            (hAlign != 0 || vAlign != 0) && hAlign != HAlignAligned && hAlign != HAlignFit;
+
+        /// <summary>
+        /// Aligned và Fit — hai điểm là dữ liệu gốc; góc,
+        /// chiều cao (Aligned) và hệ số rộng (Fit) mà AutoCAD suy từ hai điểm được
+        /// tính lại từ hai điểm đã lượng tử q6 (và pháp tuyến đã lượng tử q9),
+        /// để bản gốc và bản clone cho cùng giá trị. Hai điểm trùng nhau thì giữ
+        /// giá trị AutoCAD báo.
+        /// </summary>
+        public static (double Rotation, double Height, double WidthFactor) TwoPointDerived(AcadText d)
+        {
+            double rx = Q6Round(d.X), ry = Q6Round(d.Y), rz = Q6Round(d.Z);
+            double ax = Q6Round(d.Ax), ay = Q6Round(d.Ay), az = Q6Round(d.Az);
+            double dx = ax - rx, dy = ay - ry, dz = az - rz;
+            double rounded = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            double ux = d.Ax - d.X, uy = d.Ay - d.Y, uz = d.Az - d.Z;
+            double raw = Math.Sqrt(ux * ux + uy * uy + uz * uz);
+            if (rounded == 0.0 || raw == 0.0) return (d.Rotation, d.Height, d.WidthFactor);
+            double nx = Q9Round(d.Nx), ny = Q9Round(d.Ny), nz = Q9Round(d.Nz);
+            double rotation = OcsTransform.AngleInOcs(dx, dy, dz, nx, ny, nz);
+            double ratio = rounded / raw;
+            if (d.HAlign == HAlignAligned) return (rotation, d.Height * ratio, d.WidthFactor);
+            return (rotation, d.Height, d.WidthFactor * ratio);
+        }
+
+        private static double Q6Round(double v) => CadGit.Core.Numbers.Q6(v) / (double)CadGit.Core.Numbers.Q6Scale;
+
+        private static double Q9Round(double v) => CadGit.Core.Numbers.Q9(v) / (double)CadGit.Core.Numbers.Q9Scale;
+
         public static JObject TextToWt(AcadText d)
         {
             RequireContents(d.Contents);
@@ -120,15 +172,21 @@ namespace CadGit.AutoCAD.Mapping
                 throw new MappingException("thiếu alignPoint khi căn lề");
             if (!aligned && d.HasAlignPoint)
                 throw new MappingException("thừa alignPoint khi không căn lề");
+            // Position suy ra bị AutoCAD tính lại từ điểm căn đã làm tròn
+            // sau clone; lấy bằng điểm căn để không sinh thay đổi giả.
+            bool derived = PositionDerivedFromAlignPoint(d.HAlign, d.VAlign);
+            double rotation = d.Rotation, height = d.Height, widthFactor = d.WidthFactor;
+            if (aligned && (d.HAlign == HAlignAligned || d.HAlign == HAlignFit))
+                (rotation, height, widthFactor) = TwoPointDerived(d);
             var g = new JObject
             {
-                ["position"] = Pt(d.X, d.Y, d.Z),
-                ["height"] = d.Height,
-                ["rotation"] = d.Rotation,
+                ["position"] = derived ? Pt(d.Ax, d.Ay, d.Az) : Pt(d.X, d.Y, d.Z),
+                ["height"] = height,
+                ["rotation"] = rotation,
                 ["contents"] = d.Contents,
                 ["style"] = PropMapping.FoldName(d.Style),
             };
-            if (d.WidthFactor != 1.0) g["widthFactor"] = d.WidthFactor;
+            if (widthFactor != 1.0) g["widthFactor"] = widthFactor;
             if (d.Oblique != 0.0) g["oblique"] = d.Oblique;
             if (d.HAlign != 0) g["hAlign"] = d.HAlign;
             if (d.VAlign != 0) g["vAlign"] = d.VAlign;

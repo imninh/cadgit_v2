@@ -10,7 +10,7 @@ export interface HoverInfo {
 }
 
 /**
- * Chú thích nổi khi rê chuột (P6-15): kiểu entity, layer, 8 ký tự đầu của
+ * Chú thích nổi khi rê chuột: kiểu entity, layer, 8 ký tự đầu của
  * oid; bản đồ diff thêm trạng thái. `pointer-events: none` để không chặn
  * thao tác bản đồ; vị trí kẹp trong khung để không tràn mép.
  */

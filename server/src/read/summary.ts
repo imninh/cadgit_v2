@@ -1,5 +1,5 @@
 /**
- * Đọc lịch sử commit và tóm tắt commit — dùng chung cho API đọc (P3-08).
+ * Đọc lịch sử commit và tóm tắt commit — dùng chung cho API đọc.
  */
 
 import type { Pool } from 'pg';
@@ -30,7 +30,7 @@ export interface CommitSummaryOut {
   readonly pushedBy?: UserRefOut;
   readonly generation?: number;
   readonly changeCount?: number;
-  /** Layer bị sửa ngoài quyền sở hữu (P7-05); chỉ là cảnh báo. */
+  /** Layer bị sửa ngoài quyền sở hữu; chỉ là cảnh báo. */
   readonly foreignLayers?: string[];
 }
 

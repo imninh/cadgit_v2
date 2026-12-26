@@ -3,7 +3,7 @@
  *
  * Ở task này chỉ ghi `push` / `branch_create` / `branch_delete`; ghi đủ và API đọc
  * làm ở P3-10. Sự kiện `push` (nhánh mặc định), `pull_open`, `pull_merge` còn sinh
- * thông báo (P7-04).
+ * thông báo.
  */
 
 import type { Pool, PoolClient } from 'pg';
@@ -28,7 +28,7 @@ export type EventType =
   | 'pull_merge';
 
 /**
- * Dữ liệu giàu cho sự kiện `push` (P6-12): đếm commit mới (tối đa 100; vượt
+ * Dữ liệu giàu cho sự kiện `push`: đếm commit mới (tối đa 100; vượt
  * thì `commitCountCapped: true`) và lời nhắn commit mới nhất. Tính ngay lúc
  * ghi, trong cùng transaction với cập nhật ref.
  */
@@ -96,7 +96,7 @@ export async function writeEvent(
       input.data === undefined ? null : JSON.stringify(input.data),
     ],
   );
-  // Thông báo trong ứng dụng (P7-04), cùng transaction với sự kiện.
+  // Thông báo trong ứng dụng, cùng transaction với sự kiện.
   if (input.repoId !== undefined && input.repoId !== null) {
     await notifyForEvent(client, {
       repoId: input.repoId,

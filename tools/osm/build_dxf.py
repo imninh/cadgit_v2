@@ -1,4 +1,4 @@
-"""Dung DXF tu snapshot OSM cho demo cadgit (P4-03, D38).
+"""Dung DXF tu snapshot OSM cho demo cadgit.
 
 KHONG goi mang: chi doc snapshot JSON da commit trong `data/osm/`.
 
@@ -146,7 +146,7 @@ def purge_netdxf_drops(dxf_path: str, keep: frozenset = frozenset()) -> dict:
 
     `DxfWorkingTree` dem so luong tung loai (ma nhom `0`) trong ENTITIES /
     BLOCKS / OBJECTS truoc va sau khi ghi; loai nao giam ma khong phai do
-    xoa co chu dich thi bao `lossy_write` (D37). File do ezdxf tao co san
+    xoa co chu dich thi bao `lossy_write`. File do ezdxf tao co san
     MATERIAL, MLEADERSTYLE, ACDBDICTIONARYWDFLT, ACDBPLACEHOLDER,
     DICTIONARYVAR va hai DICTIONARY chua chung ma netDxf bo khi ghi, nen lan
     ghi dau tien (diem dong bo) da kich hoat rao nay. Ham nay xoa cac object

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {formatPercent} from './lib/formatPercent';
 
-describe('phan tram kieu GitHub (P6-13)', () => {
+describe('phan tram kieu GitHub', () => {
   it('duoi 0,1% nhung co object thi ghi "< 0,1%"', () => {
     expect(formatPercent(5, 24280)).toBe('< 0,1%');
     expect(formatPercent(1, 1001)).toBe('< 0,1%');

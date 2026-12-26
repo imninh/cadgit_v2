@@ -53,8 +53,7 @@ namespace CadGit.AutoCAD.Commands
                 using (var dialog = new LayerPickerDialog(entries, "cadgit - Thêm layer theo dõi"))
                 {
                     if (AcApp.ShowModalDialog(dialog) != DialogResult.OK) return;
-                    foreach (string key in dialog.SelectedKeys)
-                        AddService.AddLayer(repo, tree, key);
+                    AddService.AddLayers(repo, tree, dialog.SelectedKeys);
                     ed.WriteMessage("\nĐã theo dõi " + dialog.SelectedKeys.Count + " layer.\n");
                     CadGitLog.Info("CG_ADD: +" + dialog.SelectedKeys.Count);
                 }

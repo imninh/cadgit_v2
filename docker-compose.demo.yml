@@ -1,0 +1,130 @@
+# Goi demo cadgit: chi can Docker. Huong dan: README.md
+#
+#   docker compose -f docker-compose.demo.yml up -d
+#   docker compose -f docker-compose.demo.yml logs seed     # dia chi web, tai khoan thu
+#   docker compose -f docker-compose.demo.yml down -v       # xoa sach, ve ban dau
+#
+# Chi nghe 127.0.0.1 va tat co Secure cua cookie: KHONG dung file nay cho may chu
+# that. Mat khau DB, SESSION_SECRET va mat khau tai
+# khoan thu sinh ngau nhien vao volume o lan chay dau.
+name: cadgit-demo
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+x-image: &image
+  image: cadgit-demo:latest
+  build:
+    context: .
+    target: demo
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
+
+x-server-env: &server-env
+  NODE_ENV: production
+  NODE_OPTIONS: "--max-old-space-size=768"
+  PORT: "3400"
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_USER: cadgit
+  DB_NAME: cadgit
+  DB_PASSWORD_FILE: /var/lib/cadgit-secrets/db_password
+  SESSION_SECRET_FILE: /var/lib/cadgit-secrets/session_secret
+  COOKIE_SECURE: "false"
+  PUBLIC_URL: "http://localhost:${CADGIT_DEMO_PORT:-3480}"
+  CORS_ORIGIN: "http://localhost:${CADGIT_DEMO_PORT:-3480}"
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_SECURE: "false"
+  MAIL_FROM: cadgit@localhost
+
+services:
+  # Chay mot lan: sinh mat khau DB va SESSION_SECRET neu volume con trong.
+  secrets:
+    <<: *image
+    network_mode: none
+    environment:
+      DEMO_SECRETS_DIR: /var/lib/cadgit-secrets
+    entrypoint: ["node", "server/dist/demo/cli.js"]
+    command: ["secrets"]
+    volumes:
+      - secrets:/var/lib/cadgit-secrets
+    mem_limit: 256m
+
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: cadgit
+      POSTGRES_DB: cadgit
+      POSTGRES_PASSWORD_FILE: /var/lib/cadgit-secrets/db_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - secrets:/var/lib/cadgit-secrets:ro
+    healthcheck:
+      # Qua TCP: luc khoi tao lan dau, Postgres tam chi nghe socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cadgit", "-d", "cadgit"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    mem_limit: 1g
+    logging: *logging
+
+  mailpit:
+    image: axllent/mailpit:v1.32.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CADGIT_DEMO_MAIL_PORT:-3481}:8025"
+    mem_limit: 128m
+    logging: *logging
+
+  # Chay mot lan: migrate, nap du lieu demo neu DB con trong, in tai khoan thu.
+  seed:
+    <<: *image
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *server-env
+      DEMO_DATA_FILE: /app/demo/demo-data.jsonl.gz
+      DEMO_ACCOUNTS_FILE: /var/lib/cadgit-accounts/accounts.txt
+    entrypoint: ["./docker-entrypoint.sh", "node", "server/dist/demo/cli.js"]
+    command: ["seed"]
+    volumes:
+      - secrets:/var/lib/cadgit-secrets:ro
+      - accounts:/var/lib/cadgit-accounts
+    mem_limit: 1g
+
+  app:
+    <<: *image
+    restart: unless-stopped
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    environment:
+      <<: *server-env
+      RASTER_CACHE_DIR: /var/lib/cadgit-raster
+      RASTER_CACHE_MAX_MB: "512"
+    ports:
+      - "127.0.0.1:${CADGIT_DEMO_PORT:-3480}:3400"
+    volumes:
+      - secrets:/var/lib/cadgit-secrets:ro
+      - raster:/var/lib/cadgit-raster
+    mem_limit: 1g
+
+volumes:
+  secrets:
+  pgdata:
+  accounts:
+  # Cache o anh cua ban do: xoa duoc, server ve lai.
+  raster:

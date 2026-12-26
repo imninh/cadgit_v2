@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    publish-cli: dong goi CLI cadgit (P9-04).
+    publish-cli: dong goi CLI cadgit.
 .DESCRIPTION
     `dotnet publish client/CadGit.Cli` self-contained + single file cho
     win-x64 (zip) va linux-x64 (tar.gz), kem SHA256SUMS, ra thu muc artifacts/
@@ -20,9 +20,8 @@ $Root = Split-Path -Parent $scriptDir
 $OutDir = Join-Path $Root 'artifacts'
 
 $ErrorActionPreference = 'Stop'
-$env:DOTNET_ROOT = "$env:LOCALAPPDATA\Microsoft\dotnet"
-$env:PATH = "$env:DOTNET_ROOT;$env:PATH"
-$env:NUGET_PACKAGES = 'C:\cadgit-work\nuget-packages'
+$localDotnet = "$env:LOCALAPPDATA\Microsoft\dotnet"
+if (Test-Path -LiteralPath (Join-Path $localDotnet 'dotnet.exe')) { $env:DOTNET_ROOT = $localDotnet; $env:PATH = "$localDotnet;$env:PATH" }
 
 if ($Version -eq '') {
     $props = [xml](Get-Content (Join-Path $Root 'client\Directory.Build.props'))

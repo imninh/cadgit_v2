@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    install-cli: cai cadgit.exe vao PATH nguoi dung (P5-07).
+    install-cli: cai cadgit.exe vao PATH nguoi dung.
 
 .DESCRIPTION
     Chep cadgit.exe vao %LOCALAPPDATA%\Programs\cadgit\ roi them thu muc do

@@ -1,7 +1,8 @@
 import {GitCommitIcon} from '@primer/octicons-react';
-import {Box, RelativeTime, Text, Truncate} from '@primer/react';
+import {Box, Text, Truncate} from '@primer/react';
 
 import type {CommitSummary} from '../api/client';
+import {RelativeTime} from '../i18n';
 import {Avatar} from './Avatar';
 
 /**

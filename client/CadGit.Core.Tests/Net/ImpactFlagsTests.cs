@@ -7,7 +7,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Net;
 
-/// <summary>P7-07: cờ "cần xem lại" cho CG_PULL (handler giả, không cần server).</summary>
+/// <summary>cờ "cần xem lại" cho CG_PULL (handler giả, không cần server).</summary>
 public class ImpactFlagsTests
 {
     private const string Body =

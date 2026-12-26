@@ -2,7 +2,7 @@
  * Hình học hiển thị — suy ra hình 2D từ blob để **nhìn** (web, PostGIS).
  *
  * Kết quả ở đây **không bao giờ** tham gia tính mã băm hay so sánh
- * (`AGENTS.md` mục 8). Hai blob khác nhau có thể cho cùng một hình; điều đó
+ *. Hai blob khác nhau có thể cho cùng một hình; điều đó
  * không sao.
  *
  * Quy tắc cố định:
@@ -16,6 +16,7 @@
 import { parseCanonical } from './canonical.js';
 import { blobEntitySchema } from './entities.js';
 import { hashObject } from './hash.js';
+import { startsAtPosition, textDisplayOf } from './textDisplay.js';
 
 /** Toạ độ hiển thị: [x, y] theo đơn vị bản vẽ. */
 export type Position = readonly [number, number];
@@ -34,6 +35,9 @@ export interface FeatureProperties {
   readonly blob?: string;
   readonly closed?: boolean;
   readonly text?: string;
+  readonly height?: number;
+  readonly rotation?: number;
+  readonly anchor?: string;
   readonly approx?: boolean;
 }
 
@@ -211,7 +215,6 @@ export function blobToFeature(oid: string, layer: string, blobBody: string): Fea
 
   let geometry: Geometry | null = null;
   let closed = false;
-  let text: string | undefined;
 
   switch (entity.type) {
     case 'Line': {
@@ -332,15 +335,17 @@ export function blobToFeature(oid: string, layer: string, blobBody: string): Fea
 
     case 'Text': {
       const g = entity.geom;
-      geometry = { type: 'Point', coordinates: position(g.position[0] / 1e6, g.position[1] / 1e6) };
-      text = g.contents;
+      // chu can le ma AutoCAD suy Position tu diem can thi neo theo
+      // alignPoint (ca blob cu, noi position la gia tri suy ra). Aligned (3) va
+      // Fit (5): position la diem dau do nguoi ve dat, giu nguyen.
+      const anchor = g.alignPoint === undefined || startsAtPosition(g.hAlign) ? g.position : g.alignPoint;
+      geometry = { type: 'Point', coordinates: position(anchor[0] / 1e6, anchor[1] / 1e6) };
       break;
     }
 
     case 'MText': {
       const g = entity.geom;
       geometry = { type: 'Point', coordinates: position(g.location[0] / 1e6, g.location[1] / 1e6) };
-      text = g.contents;
       break;
     }
   }
@@ -354,7 +359,7 @@ export function blobToFeature(oid: string, layer: string, blobBody: string): Fea
     blob: hashObject('blob', blobBody),
     ...(approx ? { approx: true } : {}),
     ...(closed ? { closed: true } : {}),
-    ...(text !== undefined ? { text } : {}),
+    ...textDisplayOf(entity),
   };
 
   return { type: 'Feature', geometry, properties };

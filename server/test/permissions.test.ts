@@ -12,7 +12,7 @@ import { createRepo } from '../src/repos/repository.js';
 import { resetDb, testPool } from './helpers.js';
 
 /**
- * Ma trận quyền — `docs/plan/plan.md` §6.14.
+ * Ma trận quyền — tài liệu thiết kế
  *
  * Mỗi hàng là một tổ hợp nguồn; kết quả mong đợi viết tay.
  */
@@ -28,7 +28,7 @@ interface MatrixRow {
   readonly expectedSource?: string;
 }
 
-describe('ma tran quyen (P3-04)', () => {
+describe('ma tran quyen', () => {
   let pool: Pool;
 
   beforeAll(() => {

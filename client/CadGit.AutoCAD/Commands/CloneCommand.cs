@@ -20,7 +20,8 @@ namespace CadGit.AutoCAD.Commands
     /// `CG_CLONE`: tải repo về bản vẽ trống đã Save As (đặt INSUNITS theo
     /// repo, áp cây, QSAVE). Chế độ gắn lại (`attach`, khi kho `.cadgit` đã
     /// mất nhưng entity còn `oid`): chỉ tải lịch sử, khớp theo `oid`, không
-    /// vẽ lại hình học.
+    /// vẽ lại hình học; HEAD đặt đúng commit mà bản vẽ đang phản ánh (lưu trong
+    /// bản vẽ), không phải commit mới nhất trên máy chủ.
     ///
     /// MỘT hộp tiến trình cho cả quá trình. Bước chọn repo được hỏi trên
     /// luồng chính qua `AsyncRunner.AskOnUiThread` (không lồng thêm
@@ -51,15 +52,17 @@ namespace CadGit.AutoCAD.Commands
                     return;
                 }
                 bool empty = CommandHelpers.ModelSpaceIsEmpty(doc.Database);
+                var drawing = DrawingPoint(doc);
                 var settings = PluginSettings.Load();
                 var ui = new CollectingSyncUi();
                 AsyncRunner.RunWithToken<CloneStep>(
                     doc,
                     "cadgit - Clone",
                     settings.ServerUrl,
-                    CredentialStore.LoadToken() ?? string.Empty,
+                    RepoServer.TokenFor(settings.ServerUrl),
                     async (client, ct, progress) =>
                     {
+                        ui.Progress = progress;
                         var repos = await client.ListMyReposAsync(ct, progress).ConfigureAwait(false);
                         var choice = await AsyncRunner.AskOnUiThread(
                             doc, () => ChooseRepo(doc, repos, empty)).ConfigureAwait(false);
@@ -67,7 +70,7 @@ namespace CadGit.AutoCAD.Commands
 
                         var info = await client.GetRepoAsync(choice.Owner, choice.Repo, ct, progress).ConfigureAwait(false);
                         CadGitLog.Info("CG_CLONE: repo fetched, units=" + info.Units);
-                        var local = LocalRepo.Init(repoDir, new RepoConfig
+                        var staged = StagedRepo.Create(repoDir, new RepoConfig
                         {
                             Remote = null,
                             TrackedLayers = new List<string>(),
@@ -75,17 +78,40 @@ namespace CadGit.AutoCAD.Commands
                             AutoSave = true,
                             Format = 1,
                         });
-                        string head = choice.Attach
-                            ? await AttachFetchAsync(client, local, choice.Owner, choice.Repo, info, ct).ConfigureAwait(false)
-                            : await new SyncService(client, ui).CloneFetchAsync(
-                                local, choice.Owner, choice.Repo, info, ct).ConfigureAwait(false);
-                        CadGitLog.Info("CG_CLONE: fetch done, HEAD " + head);
-                        return new CloneStep(info, local, head, choice.Owner, choice.Repo, choice.Attach);
+                        try
+                        {
+                            string head;
+                            AttachPoint? point = null;
+                            if (choice.Attach)
+                            {
+                                var service = new SyncService(client, ui);
+                                point = await service.AttachFetchAsync(
+                                    staged.Repo, choice.Owner, choice.Repo, info, drawing.Commit, drawing.Branch, ct).ConfigureAwait(false);
+                                CadGitLog.Info("CG_CLONE: attach, drawing at " + (drawing.Commit ?? "null") + ", found=" + point.Found + ", branch " + point.Branch);
+                                if (!point.Found && !await AsyncRunner.AskOnUiThread(
+                                        doc, () => ConfirmAttachLatest(point, drawing.Commit)).ConfigureAwait(false))
+                                    throw new OperationCanceledException();
+                                service.CompleteAttach(staged.Repo, point);
+                                head = point.Commit;
+                            }
+                            else
+                            {
+                                head = await FetchCloneAsync(client, staged.Repo, choice.Owner, choice.Repo, info, ct, ui).ConfigureAwait(false);
+                            }
+                            CadGitLog.Info("CG_CLONE: fetch done, HEAD " + head);
+                            return new CloneStep(info, staged, head, choice.Owner, choice.Repo, point);
+                        }
+                        catch
+                        {
+                            staged.Dispose();
+                            throw;
+                        }
                     },
                     step => (step.Attach ? "Đã gắn lại, HEAD " : "Đã clone, HEAD ") + step.Head.Substring(0, 8) + ".",
                     (active, step) => FinishClone(active, step, ui),
                     clearTokenOn401: true,
-                    lockApply: false);
+                    lockApply: false,
+                    discard: step => step.Staged.Dispose());
             }
             catch (System.Exception ex)
             {
@@ -97,11 +123,11 @@ namespace CadGit.AutoCAD.Commands
         /// <summary>Hỏi repo trên luồng chính; trả null nếu người dùng hủy.</summary>
         private static CloneChoice? ChooseRepo(Document doc, IReadOnlyList<RepoListItem> repos, bool empty)
         {
-            var writable = RepoPickerDialog.WritableOnly(repos);
             string owner;
             string repo;
-            using (var dialog = new RepoPickerDialog(writable, "cadgit - Chọn kho bản vẽ cho CG_CLONE"))
+            using (var dialog = new RepoPickerDialog(repos, "cadgit - Chọn kho bản vẽ cho CG_CLONE"))
             {
+                dialog.ListTitle = "Kho bản vẽ đọc được:";
                 if (AcApp.ShowModalDialog(dialog) != DialogResult.OK) return null;
                 if (dialog.Choice == null) return null;
                 owner = dialog.Choice.Owner;
@@ -161,11 +187,10 @@ namespace CadGit.AutoCAD.Commands
                 }
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
-                    var current = SyncPointStore.Read(doc.Database, tr);
                     SyncPointStore.Write(doc.Database, tr,
                         owner + "/" + repoName,
                         head,
-                        current?.Branch ?? defaultBranch);
+                        repo.Refs.ReadHead().Branch ?? defaultBranch);
                     tr.Commit();
                 }
             }
@@ -182,47 +207,55 @@ namespace CadGit.AutoCAD.Commands
         {
             var ed = doc.Editor;
             CadGitLog.Info("CG_CLONE: applying to drawing, HEAD " + step.Head.Substring(0, 8));
-            ApplyCloneToDrawing(doc, step.Repo, step.Head, step.Owner, step.RepoName,
-                step.Info.DefaultBranch, step.Attach);
+            using (step.Staged)
+            {
+                // Đường dẫn lấy lúc áp: bản vẽ có thể đã được Save As trong lúc tải.
+                LocalRepo repo = step.Staged.Publish(CommandHelpers.RepoDirOf(doc.Name));
+                ApplyCloneToDrawing(doc, repo, step.Head, step.Owner, step.RepoName,
+                    step.Info.DefaultBranch, step.Attach);
+                step.Staged.Complete();
+            }
+            if (step.Point != null && step.Point.Commit != step.Point.RemoteHead)
+                ed.WriteMessage("\nBản vẽ đang ở commit " + ShortHash(step.Head) + " của nhánh " + step.Point.Branch
+                    + ", máy chủ đã có commit mới hơn (" + ShortHash(step.Point.RemoteHead) + "). Chạy CG_PULL để lấy về.\n");
             foreach (var warning in ui.Warnings)
                 ed.WriteMessage("\nCảnh báo: " + warning + "\n");
             CadGitLog.Info("CG_CLONE: applied " + step.Owner + "/" + step.RepoName
                 + (step.Attach ? " (attach)" : string.Empty) + " HEAD " + step.Head.Substring(0, 8));
         }
 
-        /// <summary>
-        /// Gắn lại: tải object + refs, theo dõi mọi layer HEAD, khớp theo
-        /// `oid` sẵn có (không áp hình học, không động vào bản vẽ).
-        /// </summary>
-        private static async Task<string> AttachFetchAsync(
-            CadGitClient client, LocalRepo repo, string owner, string repoName, RepoInfo info, CancellationToken ct)
+        /// <summary>Điểm đồng bộ và nhánh lưu trong bản vẽ (luồng chính).</summary>
+        internal static (string? Commit, string? Branch) DrawingPoint(Document doc)
         {
-            var refs = await client.GetRefsAsync(owner, repoName, ct).ConfigureAwait(false);
-            string? head = null;
-            foreach (var r in refs.Refs)
+            using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
-                if (r.Name == "refs/heads/" + info.DefaultBranch) head = r.Commit;
+                var saved = SyncPointStore.Read(doc.Database, tr);
+                tr.Commit();
+                return (saved?.SyncCommit, saved?.Branch);
             }
-            if (head == null)
-                throw new CadGit.Core.CoreException(CadGit.Core.CoreErrorCode.InvalidSnapshot, "nhánh mặc định chưa có commit");
-            var fetched = await client.FetchAsync(owner, repoName, new List<string> { head }, new List<string>(), ct).ConfigureAwait(false);
-            foreach (var wire in fetched.Objects)
-                repo.Objects.Put(wire.ToObjectKind(), wire.Body);
-            foreach (var r in refs.Refs)
-            {
-                string name = r.Name.StartsWith("refs/heads/") ? r.Name.Substring(11) : r.Name;
-                repo.Refs.WriteRemote(name, r.Commit);
-            }
-            repo.Refs.WriteBranch(info.DefaultBranch, head, "attach");
-            repo.Refs.SetHeadToBranch(info.DefaultBranch, "attach");
-            repo.Config.Remote = new RemoteConfig { Url = string.Empty, Owner = owner, Repo = repoName };
-            repo.Config.TrackedLayers.Clear();
-            var snapshot = repo.LoadSnapshot(head);
-            foreach (var key in snapshot.Layers.Keys)
-                repo.Config.TrackedLayers.Add(key);
-            repo.SaveConfig();
-            return head;
         }
+
+        /// <summary>
+        /// Không biết bản vẽ ứng với commit nào. Mặc định là không gắn: gắn vào commit mới nhất thì
+        /// phần bản vẽ còn cũ thành "thay đổi của tôi", commit rồi push sẽ hoàn tác việc của người khác.
+        /// </summary>
+        private static bool ConfirmAttachLatest(AttachPoint point, string? drawingCommit)
+        {
+            string why = drawingCommit == null
+                ? "Bản vẽ không lưu commit nào đã đồng bộ."
+                : "Không tìm thấy commit " + ShortHash(drawingCommit) + " của bản vẽ trong lịch sử kho bản vẽ "
+                    + point.Owner + "/" + point.RepoName + " (chọn nhầm kho bản vẽ, hoặc commit đó chưa từng được push).";
+            return MessageBox.Show(
+                why + "\n\nVẫn gắn vào commit mới nhất " + ShortHash(point.Commit) + " của nhánh " + point.Branch + "?\n"
+                    + "Khi đó mọi chỗ bản vẽ khác commit này đều thành thay đổi của bạn: nếu bản vẽ đang cũ hơn, commit rồi push sẽ hoàn tác việc của người khác.\n\n"
+                    + "Chọn No để không gắn (nên clone vào một bản vẽ trống).",
+                "cadgit - CG_CLONE",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
+        private static string ShortHash(string hash) => hash.Length <= 8 ? hash : hash.Substring(0, 8);
 
         private sealed class CloneChoice
         {
@@ -240,28 +273,31 @@ namespace CadGit.AutoCAD.Commands
 
         private sealed class CloneStep
         {
-            public CloneStep(RepoInfo info, LocalRepo repo, string head, string owner, string repoName, bool attach)
+            public CloneStep(RepoInfo info, StagedRepo staged, string head, string owner, string repoName, AttachPoint? point)
             {
                 Info = info;
-                Repo = repo;
+                Staged = staged;
                 Head = head;
                 Owner = owner;
                 RepoName = repoName;
-                Attach = attach;
+                Point = point;
             }
 
             public RepoInfo Info { get; }
-            public LocalRepo Repo { get; }
+            public StagedRepo Staged { get; }
             public string Head { get; }
             public string Owner { get; }
             public string RepoName { get; }
-            public bool Attach { get; }
+
+            /// <summary>Chỗ gắn lại; null khi clone vào bản vẽ trống.</summary>
+            public AttachPoint? Point { get; }
+            public bool Attach => Point != null;
         }
 
         internal sealed class CollectingSyncUi : ISyncUi
         {
             public List<string> Warnings { get; } = new List<string>();
-            public IProgress<SyncProgress> Progress { get; } = new Progress<SyncProgress>(_ => { });
+            public IProgress<SyncProgress> Progress { get; set; } = new Progress<SyncProgress>(_ => { });
             public void Warn(string message) => Warnings.Add(message);
         }
     }

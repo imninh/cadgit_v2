@@ -23,24 +23,50 @@ public class RefStoreTests : RepoTestBase
         Assert.Equal("main", head.Branch);
     }
 
+    // Cung danh sach ten voi server/test/refs.test.ts.
     [Theory]
     [InlineData("a")]
+    [InlineData("Z")]
+    [InlineData("7")]
     [InlineData("main")]
     [InlineData("feature/x")]
     [InlineData("a-b_c.d/e")]
     [InlineData("X1")]
+    [InlineData("x_")]
+    [InlineData("a.lockb")]
+    [InlineData("x.locked/y")]
+    [InlineData("a.lock_")]
     public void TenNhanhHopLeDuocChapNhan(string name)
     {
         Assert.True(RefStore.IsValidBranchName(name), name);
     }
 
+    [Fact]
+    public void TenNhanhDaiToiDa100KyTu()
+    {
+        Assert.True(RefStore.IsValidBranchName(new string('a', 100)));
+        Assert.False(RefStore.IsValidBranchName(new string('a', 101)));
+    }
+
     [Theory]
     [InlineData("")]
+    [InlineData("_")]
+    [InlineData(".")]
     [InlineData("-a")]
+    [InlineData("/a")]
+    [InlineData("a/")]
+    [InlineData("a.")]
+    [InlineData("a-")]
     [InlineData("a//b")]
     [InlineData("a..b")]
-    [InlineData("a.lock")]
-    [InlineData("a.")]
+    [InlineData("a b")]
+    [InlineData("é")]
+    [InlineData("x.lock")]
+    [InlineData("x.lock/y")]
+    [InlineData("a/b.lock")]
+    [InlineData("a/.lock")]
+    [InlineData("a\n")]
+    [InlineData("main\n")]
     public void TenNhanhKhongHopLeBiTuChoi(string name)
     {
         Assert.False(RefStore.IsValidBranchName(name), name);

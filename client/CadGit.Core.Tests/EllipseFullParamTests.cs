@@ -5,7 +5,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests;
 
-/// <summary>Ellipse đầy đủ bằng tham số: C# và core-ts cho cùng blob và cùng hash (P1-01b).</summary>
+/// <summary>Ellipse đầy đủ bằng tham số: C# và core-ts cho cùng blob và cùng hash.</summary>
 public class EllipseFullParamTests
 {
     private const string PropsJson = "{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}";

@@ -1,5 +1,5 @@
 /**
- * Theo dõi repo và thông báo trong ứng dụng (P7-04).
+ * Theo dõi repo và thông báo trong ứng dụng.
  *
  * `/notifications` chỉ trả thông báo của người đang đăng nhập, và chỉ những
  * thông báo của repo mà người đó **hiện còn** quyền Read (mất quyền thì thông
@@ -55,7 +55,8 @@ async function readableRepoIds(pool: Pool, accountId: number, isSiteAdmin: boole
   return ids;
 }
 
-async function unreadCount(pool: Pool, accountId: number, repoIds: number[]): Promise<number> {
+/** Số thông báo chưa đọc trong các repo đã cho. */
+export async function unreadCount(pool: Pool, accountId: number, repoIds: readonly number[]): Promise<number> {
   const result = await pool.query<{ count: string }>(
     `SELECT count(*)::text AS count FROM notifications
       WHERE account_id = $1 AND read_at IS NULL AND repo_id = ANY($2::bigint[])`,

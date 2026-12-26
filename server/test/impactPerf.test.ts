@@ -1,5 +1,5 @@
 /**
- * P7-07: thời gian tính cờ khi kho có 10.000 object (FIXTURE tự dựng).
+ * thời gian tính cờ khi kho có 10.000 object (FIXTURE tự dựng).
  *
  * 5.000 đoạn HIEN_TRANG_TUONG (nguồn) và 5.000 đoạn THIET_KE_CUA (đích) trên
  * lưới 100 x 50, mỗi cửa cách một tường 1 đơn vị. Quy tắc d = 2. Đo thời gian

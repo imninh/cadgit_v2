@@ -112,7 +112,7 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
       const client = await pool.connect();
       let accepted = 0;
       let existing = 0;
-      // P4-04b: do tung buoc khi bat CADGIT_SERVER_TIMING=1 (khong doi response).
+      // do tung buoc khi bat CADGIT_SERVER_TIMING=1 (khong doi response).
       let lastMark = Date.now();
       const mark = (label: string): void => {
         if (process.env.CADGIT_SERVER_TIMING !== '1') return;
@@ -140,7 +140,7 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
         mark('existing');
 
         // Blob khong co tham chieu: ghi ca lo truoc de cay/commit doc duoc
-        // trong cung transaction (P4-04a). Cây/commit van ghi tung object theo
+        // trong cung transaction. Cây/commit van ghi tung object theo
         // thu tu de giu kiem tra tham chieu.
         const blobsToStore = batch.filter((object) => object.kind === 'blob' && !present.has(object.hash));
         for (const blob of blobsToStore) known.set(blob.hash, 'blob');
@@ -153,7 +153,7 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
           mark('geometry');
         }
 
-        // P4-04b: nap truoc loai cua moi tham chieu trong MOT truy van. Ban cu
+        // nap truoc loai cua moi tham chieu trong MOT truy van. Ban cu
         // hoi DB tung blob khi bucket tham chieu hang nghin blob.
         const referenceHashes = new Set<string>();
         for (const object of batch) {
@@ -199,7 +199,7 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
       } catch (error) {
         await client.query('ROLLBACK');
         // Moi thân do client gui deu khong dang tin: loi phai ra 422, KHONG bao gio
-        // la 5xx (xem docs/review/BATCH-1.md).
+        // la 5xx.
         throw toApiError(error);
       } finally {
         client.release();
@@ -270,7 +270,7 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
 }
 
 /**
- * Ghi hình hiển thị của nhiều blob trong ít lệnh SQL (P4-04a). Chỉ blob hiển
+ * Ghi hình hiển thị của nhiều blob trong ít lệnh SQL. Chỉ blob hiển
  * thị được mới có dòng; lô 500 dòng để số tham số còn xa giới hạn của PostgreSQL.
  */
 async function writeGeometries(
@@ -406,7 +406,7 @@ async function snapshotOfCommit(
   const tree = commitRow.rows[0]?.tree;
   if (tree === undefined) return emptySnapshot();
 
-  // flatten chi can root/layer/bucket, khong can blob (P4-04b).
+  // flatten chi can root/layer/bucket, khong can blob.
   const store = await loadTreeClosure(client, repoId, [tree], false);
   const loader: Loader = (hash) => store.get(hash);
   return snapshotOf(tree, loader);

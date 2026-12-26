@@ -11,7 +11,7 @@ dist/
 coverage/
 .npm/
 
-# --- Phat hanh (P9-04): goi CLI dong san, khong commit ---
+# --- Phat hanh: goi CLI dong san, khong commit ---
 artifacts/
 
 # --- .NET ---
@@ -36,7 +36,7 @@ __pycache__/
 
 # --- Dữ liệu thô (giữ lại bản đã xử lý trong data/osm/) ---
 # Ghi chú Windows: pattern *.dxf khớp cả thư mục "CadGit.Dxf" (không phân biệt
-# hoa/thường) nên phải mở lại tường minh cho project và fixture nhỏ (P4-02).
+# hoa/thường) nên phải mở lại tường minh cho project và fixture nhỏ.
 data/raw/
 *.dxf
 !client/CadGit.Dxf/
@@ -51,17 +51,5 @@ Thumbs.db
 # data/osm/*.json  : dữ liệu demo thật (OpenStreetMap, ODbL)
 # data/SOURCES.md  : ghi nguồn dữ liệu
 
-# --- Kho kiểm thử cadgit_v2: KHÔNG đưa tài liệu nội bộ lên ---
-docs/
-AGENTS.md
-CLAUDE.md
-STATUS.md
-HANDOFF*.md
-PROGRESS*.html
-audit-*.html
-seed-demo.log
-/deploy/*
-!/deploy/docker-entrypoint.sh
-docker-compose.prod.yml
-.env.prod*
-.github/
+# --- Tệp phát hành ---
+dist-plugin/

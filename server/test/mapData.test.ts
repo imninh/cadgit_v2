@@ -1,6 +1,6 @@
 /**
  * Dữ liệu bản đồ: `features`, diff GeoJSON, tóm tắt layer, cache snapshot
- * (P3-09).
+ *.
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -22,7 +22,7 @@ const OID_B = 'bf2a9c10-7b1e-4d2a-9c55-0a1b2c3d4e5f';
 const OID_C = 'cf2a9c10-7b1e-4d2a-9c55-0a1b2c3d4e5f';
 const PROPS = { color: 'aci:7', linetype: 'continuous', lineweight: 'default' };
 
-describe('du lieu ban do (P3-09)', () => {
+describe('du lieu ban do', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

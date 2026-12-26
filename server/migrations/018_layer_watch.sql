@@ -1,7 +1,7 @@
--- 018_layer_watch.sql — theo doi layer (P7-06, D48).
+-- 018_layer_watch.sql — theo doi layer.
 --
 -- `pattern` la layerKey (chu hoa ASCII, NFC) cua ten layer, hoac tien to ket thuc
--- bang `*`, cung quy uoc voi `layer_owners.pattern` (P7-05). Mot nguoi co the theo
+-- bang `*`, cung quy uoc voi `layer_owners.pattern`. Mot nguoi co the theo
 -- doi nhieu mau trong cung mot kho. Thong bao (`notifications`) khong doi cau
 -- truc: loai moi chi them `kind` (layer_watch, layer_foreign, impact_review).
 

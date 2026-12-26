@@ -2,7 +2,7 @@ using Newtonsoft.Json.Linq;
 
 namespace CadGit.Core.Wt;
 
-/// <summary>Loại thao tác áp vào working tree (docs/plan/plan.md §6.9).</summary>
+/// <summary>Loại thao tác áp vào working tree.</summary>
 public static class WtOperationKind
 {
     public const string CreateLayer = "create-layer";

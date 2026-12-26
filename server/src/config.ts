@@ -6,7 +6,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { config as loadDotenv } from 'dotenv';
 import { z } from 'zod';
@@ -15,6 +16,8 @@ import { z } from 'zod';
 export interface Config {
   readonly port: number;
   readonly nodeEnv: string;
+  /** Cookie phiên có cờ `Secure`: theo `COOKIE_SECURE`, không đặt thì bật khi production. */
+  readonly secureCookie: boolean;
   readonly db: {
     readonly host: string;
     readonly port: number;
@@ -41,6 +44,11 @@ export interface Config {
   };
   readonly mailFrom: string;
   readonly publicUrl: string;
+  /** Cache ô ảnh PNG trên đĩa. Xóa thư mục lúc nào cũng được, server vẽ lại. */
+  readonly rasterCache: {
+    readonly dir: string;
+    readonly maxBytes: number;
+  };
 }
 
 /** Lỗi cấu hình: nêu tên biến, không nêu giá trị. */
@@ -57,12 +65,14 @@ export class ConfigError extends Error {
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3400),
   NODE_ENV: z.string().default('development'),
+  // Chỉ gói demo chạy http trên 127.0.0.1 đặt `false`.
+  COOKIE_SECURE: z.enum(['0', '1', 'true', 'false']).optional(),
   DB_HOST: z.string().min(1).default('127.0.0.1'),
   DB_PORT: z.coerce.number().int().min(1).max(65535).default(5437),
   DB_USER: z.string().min(1).default('cadgit'),
   DB_PASSWORD: z.string().min(1, 'không được rỗng'),
   DB_NAME: z.string().min(1).default('cadgit'),
-  // PaaS (D30, P9-01): mot bien DATABASE_URL thay cho ca bo DB_*.
+  // PaaS: mot bien DATABASE_URL thay cho ca bo DB_*.
   // Khi co thi thang, ke ca DB_PASSWORD rieng le (van bat buoc theo schema).
   DATABASE_URL: z.string().min(1).optional(),
   SESSION_SECRET: z.string().min(32, 'phải có ít nhất 32 ký tự'),
@@ -78,6 +88,9 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().default(''),
   MAIL_FROM: z.string().min(1).default('cadgit@localhost'),
   PUBLIC_URL: z.string().min(1).default('http://localhost:3400'),
+  // Để trống = thư mục tạm của hệ điều hành.
+  RASTER_CACHE_DIR: z.string().default(''),
+  RASTER_CACHE_MAX_MB: z.coerce.number().int().min(1).default(1024),
 });
 
 /**
@@ -96,7 +109,7 @@ export function loadEnvFiles(cwd: string = process.cwd()): void {
 
 /**
  * Tach `DATABASE_URL` dang `postgres://user:pass@host:port/db` (PaaS cap,
- * D30, P9-01). Mat khau URL-encode duoc giai ma. Sai dinh dang thi nem
+ * D30). Mat khau URL-encode duoc giai ma. Sai dinh dang thi nem
  * ConfigError neu TEN BIEN (khong in gia tri).
  */
 export function parseDatabaseUrl(url: string): {
@@ -174,6 +187,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: value.PORT,
     nodeEnv: value.NODE_ENV,
+    secureCookie:
+      value.COOKIE_SECURE === undefined
+        ? value.NODE_ENV === 'production'
+        : value.COOKIE_SECURE === '1' || value.COOKIE_SECURE === 'true',
     db,
     sessionSecret: value.SESSION_SECRET,
     corsOrigin: value.CORS_ORIGIN,
@@ -190,5 +207,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     mailFrom: value.MAIL_FROM,
     publicUrl: value.PUBLIC_URL,
+    rasterCache: {
+      dir: value.RASTER_CACHE_DIR === '' ? join(tmpdir(), 'cadgit-raster-cache') : resolve(value.RASTER_CACHE_DIR),
+      maxBytes: value.RASTER_CACHE_MAX_MB * 1024 * 1024,
+    },
   };
 }

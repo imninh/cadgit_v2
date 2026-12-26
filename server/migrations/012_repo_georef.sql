@@ -1,4 +1,4 @@
--- 012_repo_georef.sql — vị trí địa lý tùy chọn của bản vẽ (P3-14, D45).
+-- 012_repo_georef.sql — vị trí địa lý tùy chọn của bản vẽ.
 --
 -- Chỉ là siêu dữ liệu của repo: KHÔNG nằm trong blob/tree/commit và không
 -- ảnh hưởng mã băm. Dạng JSON:

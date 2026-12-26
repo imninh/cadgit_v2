@@ -8,6 +8,7 @@ import {useAuth} from '../auth/AuthContext';
 import {useAuthConfig, useLoginAvailability, useOAuthComplete} from '../api/queries';
 import {TermsLinks} from '../components/OAuthButtons';
 import {EmptyState, LoadingState} from '../components/states';
+import {apiErrorText, useT} from '../i18n';
 
 const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
@@ -18,6 +19,7 @@ const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export function OAuthCompletePage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const t = useT();
   const {refresh} = useAuth();
   const configQuery = useAuthConfig();
   const completeMutation = useOAuthComplete();
@@ -36,17 +38,17 @@ export function OAuthCompletePage() {
     return (
       <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
         <EmptyState
-          title="Thiếu phiếu đăng ký"
-          description="Hãy bấm nút Tiếp tục với Google/GitHub từ trang đăng nhập."
+          title={t('account.oauthComplete.missingTicketTitle')}
+          description={t('account.oauthComplete.missingTicketDescription')}
         />
       </Box>
     );
   }
-  if (configQuery.isLoading) return <LoadingState label="Đang tải…" />;
+  if (configQuery.isLoading) return <LoadingState label={t('account.settings.loading')} />;
   if (configQuery.isError || configQuery.data === undefined) {
     return (
       <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
-        <EmptyState title="Không tải được trang" description="Hãy tải lại trang." />
+        <EmptyState title={t('account.oauthComplete.loadFailedTitle')} description={t('account.signup.reload')} />
       </Box>
     );
   }
@@ -55,15 +57,15 @@ export function OAuthCompletePage() {
     event.preventDefault();
     const trimmed = login.trim();
     if (!LOGIN_PATTERN.test(trimmed)) {
-      setFormError('Tên đăng nhập: chữ/số, bắt đầu bằng chữ/số, tối đa 39 ký tự, gạch nối ở giữa.');
+      setFormError(t('account.loginPattern'));
       return;
     }
     if (availabilityQuery.data === true) {
-      setFormError('Tên đăng nhập đã được dùng.');
+      setFormError(t('account.loginTaken'));
       return;
     }
     if (!acceptTerms) {
-      setFormError('Bạn cần đồng ý Điều khoản dịch vụ và Chính sách quyền riêng tư.');
+      setFormError(t('account.mustAcceptTerms'));
       return;
     }
     setFormError(null);
@@ -78,11 +80,11 @@ export function OAuthCompletePage() {
       navigate('/');
     } catch (error) {
       if (error instanceof ApiError && error.status === 400) {
-        setFormError('Phiếu sai, đã dùng hoặc hết hạn. Hãy đăng nhập OAuth lại từ đầu.');
+        setFormError(t('account.oauthComplete.badTicket'));
       } else if (error instanceof ApiError && error.status === 409) {
-        setFormError('Tên đăng nhập đã được dùng.');
+        setFormError(t('account.loginTaken'));
       } else {
-        setFormError(error instanceof ApiError ? error.message : 'Hoàn tất thất bại.');
+        setFormError(apiErrorText(error, t('account.oauthComplete.failed')));
       }
     }
   }
@@ -90,7 +92,7 @@ export function OAuthCompletePage() {
   return (
     <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
       <Heading as="h1" sx={{fontSize: 4, mb: 1, textAlign: 'center'}}>
-        Chọn tên đăng nhập
+        {t('account.oauthComplete.title')}
       </Heading>
       <Box
         as="form"
@@ -105,7 +107,7 @@ export function OAuthCompletePage() {
           </Flash>
         ) : null}
         <FormControl required id="oauth-login">
-          <FormControl.Label>Tên đăng nhập</FormControl.Label>
+          <FormControl.Label>{t('account.fields.username')}</FormControl.Label>
           <TextInput
             value={login}
             onChange={e => {
@@ -113,13 +115,13 @@ export function OAuthCompletePage() {
               setFormError(null);
             }}
             autoComplete="username"
-            aria-label="Tên đăng nhập"
+            aria-label={t('account.fields.username')}
             block
           />
           {availabilityQuery.data === true ? (
-            <FormControl.Validation variant="error">Tên đăng nhập đã được dùng.</FormControl.Validation>
+            <FormControl.Validation variant="error">{t('account.loginTaken')}</FormControl.Validation>
           ) : (
-            <FormControl.Caption>Dùng trong URL, không đổi được sau khi tạo.</FormControl.Caption>
+            <FormControl.Caption>{t('account.loginHint')}</FormControl.Caption>
           )}
         </FormControl>
         <Box sx={{mt: 3}}>
@@ -131,12 +133,12 @@ export function OAuthCompletePage() {
               }}
             />
             <FormControl.Label>
-              Tôi đồng ý với <TermsLinks />
+              {t.rich('account.iAgree', {terms: <TermsLinks />})}
             </FormControl.Label>
           </FormControl>
         </Box>
         <Button type="submit" variant="primary" block disabled={completeMutation.isPending} sx={{mt: 3}}>
-          {completeMutation.isPending ? 'Đang tạo…' : 'Hoàn tất đăng ký'}
+          {completeMutation.isPending ? t('account.signup.submitting') : t('account.oauthComplete.submit')}
         </Button>
       </Box>
     </Box>

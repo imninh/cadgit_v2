@@ -30,20 +30,18 @@ public static class RevertService
                 throw TreeErrors.InvalidSnapshot("mục được chọn không tồn tại: " + id);
         }
 
-        var headHash = repo.Refs.ReadHead().Hash;
-        var head = headHash == null ? EmptyHead() : repo.LoadSnapshot(headHash);
-        var tracked = repo.Config.TrackedLayers;
-        var current = wt.ListEntities(tracked);
-        var currentLayers = wt.ListLayers();
-
-        string? BlobLoader(string hash)
+        // Chỉ tính thao tác cho mục được chọn, không cho cả bản vẽ.
+        var oids = new HashSet<string>();
+        var layerKeys = new HashSet<string>();
+        foreach (var item in items)
         {
-            return repo.Objects.Has(hash) ? repo.Objects.Get(hash).Body : null;
+            if (!selected.Contains(item.Id)) continue;
+            if (item.Kind == StatusKind.LayerModified) layerKeys.Add(item.Layer!);
+            else if (item.Kind != StatusKind.New && item.Oid != null) oids.Add(item.Oid);
         }
 
-        var plan = ApplyPlanner.Plan(current, currentLayers, head, BlobLoader);
+        var plan = PlanFor(repo, wt, oids, layerKeys);
         var ops = new List<WtOperation>();
-
         foreach (var item in items)
         {
             if (!selected.Contains(item.Id)) continue;
@@ -55,16 +53,10 @@ public static class RevertService
                 case StatusKind.Modified:
                 case StatusKind.Moved:
                 case StatusKind.Deleted:
-                    foreach (var op in plan)
-                    {
-                        if (MatchesEntity(op, item)) ops.Add(op);
-                    }
+                    if (plan.TryGetValue("oid:" + item.Oid, out var entityOps)) ops.AddRange(entityOps);
                     break;
                 case StatusKind.LayerModified:
-                    foreach (var op in plan)
-                    {
-                        if (MatchesLayer(op, item)) ops.Add(op);
-                    }
+                    if (plan.TryGetValue("layer:" + item.Layer, out var layerOps)) ops.AddRange(layerOps);
                     break;
                 default:
                     throw TreeErrors.InvalidSnapshot("không thể revert mục " + item.Kind + ": " + item.Id);
@@ -74,17 +66,43 @@ public static class RevertService
         return ops;
     }
 
-    private static bool MatchesEntity(WtOperation op, StatusItem item)
+    /// <summary>Thao tác đưa các object và layer này về HEAD, theo khóa `oid:…` hoặc `layer:…`.</summary>
+    private static Dictionary<string, List<WtOperation>> PlanFor(
+        LocalRepo repo, IWorkingTree wt, HashSet<string> oids, HashSet<string> layerKeys)
     {
-        if (item.Oid != null && op.Oid == item.Oid) return true;
-        if (item.Handle != null && op.Handle == item.Handle) return true;
-        return false;
-    }
+        var plan = new Dictionary<string, List<WtOperation>>();
+        if (oids.Count == 0 && layerKeys.Count == 0) return plan;
 
-    private static bool MatchesLayer(WtOperation op, StatusItem item)
-    {
-        return (op.Kind == WtOperationKind.CreateLayer || op.Kind == WtOperationKind.UpdateLayerProps)
-            && op.Key == item.Layer;
+        var headHash = repo.Refs.ReadHead().Hash;
+        var head = headHash == null ? EmptyHead() : repo.LoadSnapshot(headHash);
+        var layers = new Dictionary<string, LayerInfo>();
+        foreach (var key in layerKeys)
+        {
+            if (head.Layers.TryGetValue(key, out var info)) layers[key] = info;
+        }
+        var objects = new Dictionary<string, SnapshotObject>();
+        foreach (var oid in oids)
+        {
+            if (head.Objects.TryGetValue(oid, out var state)) objects[oid] = state;
+        }
+        var current = new List<WtEntity>();
+        foreach (var entity in wt.ListEntities(repo.Config.TrackedLayers))
+        {
+            if (entity.Oid != null && oids.Contains(entity.Oid)) current.Add(entity);
+        }
+
+        foreach (var op in ApplyPlanner.Plan(current, wt.ListLayers(), new Snapshot(layers, objects),
+            hash => repo.Objects.Has(hash) ? repo.Objects.Get(hash).Body : null))
+        {
+            var key = op.Key != null ? "layer:" + op.Key : "oid:" + op.Oid;
+            if (!plan.TryGetValue(key, out var group))
+            {
+                group = new List<WtOperation>();
+                plan[key] = group;
+            }
+            group.Add(op);
+        }
+        return plan;
     }
 
     private static Snapshot EmptyHead()

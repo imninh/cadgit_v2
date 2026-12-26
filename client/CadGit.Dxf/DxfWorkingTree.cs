@@ -16,15 +16,16 @@ namespace CadGit.Dxf;
 /// <summary>
 /// Bản cài `IWorkingTree` bằng file DXF thật (không cần AutoCAD), dùng netDxf
 /// 2023.11.10 (plan §6.16). "Handle" là handle DXF; `oid` trong XData ứng dụng
-/// `CADGIT`; điểm đồng bộ trong XData `CADGIT` của layer `0` (D37).
+/// `CADGIT`; điểm đồng bộ trong XData `CADGIT` của layer `0`.
 ///
 /// Mọi lần ghi đều qua rào `lossy_write`: ghi ra file tạm, đếm thô từng loại
 /// trong `ENTITIES`/`BLOCKS`/`OBJECTS` của file gốc và file tạm; loại nào giảm
 /// mà không phải do thao tác xóa có chủ đích thì hủy ghi, giữ nguyên file gốc.
 /// </summary>
-public sealed class DxfWorkingTree : IWorkingTree, IDisposable
+public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposable
 {
     private readonly string _path;
+    private readonly List<string> _written = new List<string>();
     private DxfDocument _doc;
 
     private DxfWorkingTree(string path, DxfDocument doc)
@@ -109,11 +110,27 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
         var result = new List<WtEntity>();
         foreach (var entity in _doc.Entities.All)
         {
-            // Chỉ làm việc trên không gian mẫu (model space), giống plugin.
-            if (entity.Owner == null || entity.Owner.Name != "*Model_Space") continue;
+            if (!InModelSpace(entity)) continue;
             string key = Names.LayerKey(entity.Layer.Name);
             if (!tracked.Contains(key)) continue;
             result.Add(DxfConvert.ToWtEntity(entity, key));
+        }
+        return result;
+    }
+
+    /// <summary>Chỉ làm việc trên không gian mẫu (model space), giống plugin.</summary>
+    private static bool InModelSpace(EntityObject entity) =>
+        entity.Owner != null && entity.Owner.Name == "*Model_Space";
+
+    public IReadOnlyList<string> WrittenHandles => _written;
+
+    public IReadOnlyList<WtEntity> ReadEntities(IReadOnlyCollection<string> handles)
+    {
+        var result = new List<WtEntity>();
+        foreach (var handle in handles)
+        {
+            if (_doc.GetObjectByHandle(handle) is EntityObject entity && InModelSpace(entity))
+                result.Add(DxfConvert.ToWtEntity(entity, Names.LayerKey(entity.Layer.Name)));
         }
         return result;
     }
@@ -143,7 +160,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
     }
 
     /// <summary>
-    /// Gán nhiều `oid` một lần rồi ghi file một lần (P4-04): commit đầu tiên
+    /// Gán nhiều `oid` một lần rồi ghi file một lần: commit đầu tiên
     /// của bản vẽ lớn không còn ghi lại cả file cho từng object.
     /// </summary>
     public void AssignOids(IReadOnlyList<KeyValuePair<string, string>> assignments)
@@ -162,7 +179,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
     }
 
     /// <summary>
-    /// Nhập DXF ngoài (P4-04): đọc file nguồn (không bao giờ ghi vào đó), chép
+    /// Nhập DXF ngoài: đọc file nguồn (không bao giờ ghi vào đó), chép
     /// object thuộc kiểu được hỗ trợ ở model space sang bản vẽ này.
     ///
     /// - `--layers A,B`: chỉ chép các layer đó (so theo KEY, không phân biệt
@@ -303,6 +320,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
     public void ApplyOperations(IReadOnlyList<WtOperation> ops)
     {
         var allowed = new Dictionary<(string Section, string Type), int>();
+        _written.Clear();
         foreach (var op in ops)
         {
             switch (op.Kind)
@@ -317,7 +335,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
                     ApplyCreate(op);
                     break;
                 case WtOperationKind.Update:
-                    ApplyUpdate(op);
+                    ApplyUpdate(op, allowed);
                     break;
                 case WtOperationKind.ChangeLayer:
                     ApplyChangeLayer(op);
@@ -438,16 +456,20 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
         var layer = RequireLayer(op.Layer!);
         var entity = DxfConvert.CreateEntity(_doc, layer, op.Type!, (JObject)op.Geom!, (JObject)op.Props!);
         _doc.Entities.Add(entity);
+        _written.Add(entity.Handle);
         if (op.Oid != null)
             DxfConvert.WriteOid(_doc, entity.XData, op.Oid);
     }
 
-    private void ApplyUpdate(WtOperation op)
+    private void ApplyUpdate(WtOperation op, Dictionary<(string Section, string Type), int> allowed)
     {
         var entity = FindByHandle(op.Handle!);
         if (entity == null)
             throw new CoreException(CoreErrorCode.InvalidSnapshot, "không tìm thấy entity có handle: " + op.Handle);
+        int vertices = VertexRecords(entity);
         DxfConvert.UpdateEntity(_doc, entity, op.Type!, (JObject)op.Geom!, (JObject)op.Props!);
+        Allow(allowed, "VERTEX", vertices - VertexRecords(entity));
+        _written.Add(entity.Handle);
         if (op.Oid != null)
             DxfConvert.WriteOid(_doc, entity.XData, op.Oid);
     }
@@ -458,6 +480,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
         if (entity == null)
             throw new CoreException(CoreErrorCode.InvalidSnapshot, "không tìm thấy entity có handle: " + op.Handle);
         entity.Layer = RequireLayer(op.Layer!);
+        _written.Add(entity.Handle);
     }
 
     private void ApplyDelete(WtOperation op, Dictionary<(string Section, string Type), int> allowed)
@@ -474,14 +497,26 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
         if (entity == null)
             throw new CoreException(CoreErrorCode.InvalidSnapshot, "không tìm thấy entity để xóa");
         string dxfType = DxfTypeName(entity);
+        int vertices = VertexRecords(entity);
         _doc.Entities.Remove(entity);
-        // Xóa model entity làm giảm đúng một dòng ở ENTITIES và một ở BLOCKS (*Model_Space).
+        Allow(allowed, dxfType, 1);
+        Allow(allowed, "VERTEX", vertices);
+        if (vertices > 0) Allow(allowed, "SEQEND", 1);
+    }
+
+    /// <summary>Cho phép loại `dxfType` giảm thêm `count` bản ghi ở ENTITIES và ở BLOCKS (*Model_Space).</summary>
+    private static void Allow(Dictionary<(string Section, string Type), int> allowed, string dxfType, int count)
+    {
+        if (count <= 0) return;
         foreach (var section in new[] { "ENTITIES", "BLOCKS" })
         {
             var key = (section, dxfType);
-            allowed[key] = allowed.TryGetValue(key, out var count) ? count + 1 : 1;
+            allowed[key] = allowed.TryGetValue(key, out var before) ? before + count : count;
         }
     }
+
+    /// <summary>Số bản ghi VERTEX riêng của entity: polyline 3D ghi mỗi đỉnh một bản ghi, kèm một SEQEND.</summary>
+    private static int VertexRecords(EntityObject entity) => entity is Polyline3D polyline ? polyline.Vertexes.Count : 0;
 
     /// <summary>Tên loại DXF đúng như netDxf ghi ra file (để đối chiếu bộ đếm lossy).</summary>
     internal static string DxfTypeName(EntityObject entity) => entity switch
@@ -514,8 +549,8 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
             SavePlain(_doc, temp);
             if (File.Exists(_path))
             {
-                var before = DxfSections.CountTypes(File.ReadAllText(_path));
-                var after = DxfSections.CountTypes(File.ReadAllText(temp));
+                var before = DxfSections.CountFile(_path);
+                var after = DxfSections.CountFile(temp);
                 var lost = new SortedDictionary<string, SortedDictionary<string, long>>(StringComparer.Ordinal);
                 foreach (var pair in before)
                 {
@@ -554,7 +589,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IDisposable
         {
             if (temp.Length > 0)
             {
-                try { File.Delete(temp); } catch (IOException) { }
+                try { File.Delete(temp); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
             }
         }
     }
@@ -572,13 +607,22 @@ internal static class DxfSections
         "ENTITIES", "BLOCKS", "OBJECTS",
     };
 
-    public static Dictionary<(string Section, string Type), long> CountTypes(string text)
+    /// <summary>
+    /// Đếm theo luồng: đọc cả tệp 300 MB thành chuỗi rồi cắt dòng thì tốn hơn 2 GB.
+    /// </summary>
+    public static Dictionary<(string Section, string Type), long> CountFile(string path)
+    {
+        using var reader = new StreamReader(path);
+        return CountTypes(reader);
+    }
+
+    public static Dictionary<(string Section, string Type), long> CountTypes(TextReader reader)
     {
         var counts = new Dictionary<(string Section, string Type), long>();
         string? section = null;
         bool expectSectionName = false;
         string? code = null;
-        foreach (var rawLine in text.Split('\n'))
+        foreach (var rawLine in Lines(reader))
         {
             string line = rawLine.Trim();
             if (code == null)
@@ -613,5 +657,30 @@ internal static class DxfSections
             }
         }
         return counts;
+    }
+
+    /// <summary>
+    /// Cắt dòng đúng ở `\n`. Không dùng `ReadLine`: nó cắt cả ở `\r` đứng một mình, làm lệch
+    /// các cặp mã và giá trị.
+    /// </summary>
+    private static IEnumerable<string> Lines(TextReader reader)
+    {
+        var buffer = new char[64 * 1024];
+        var line = new System.Text.StringBuilder();
+        int read;
+        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            int start = 0;
+            for (int i = 0; i < read; i++)
+            {
+                if (buffer[i] != '\n') continue;
+                line.Append(buffer, start, i - start);
+                yield return line.ToString();
+                line.Clear();
+                start = i + 1;
+            }
+            line.Append(buffer, start, read - start);
+        }
+        yield return line.ToString();
     }
 }

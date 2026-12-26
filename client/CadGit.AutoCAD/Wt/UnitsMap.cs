@@ -3,7 +3,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 namespace CadGit.AutoCAD.Wt
 {
     /// <summary>
-    /// `INSUNITS` (`UnitsValue`) → đơn vị repo (`mm/cm/m/km/in/ft`, D15).
+    /// `INSUNITS` (`UnitsValue`) → đơn vị repo (`mm/cm/m/km/in/ft`).
     /// Giá trị khác ném `Mapping.MappingException` (repo từ chối ở CG_INIT).
     /// </summary>
     public static class UnitsMap

@@ -15,6 +15,14 @@ namespace CadGit.AutoCAD.Ui
         private readonly Dictionary<int, string> _keys = new Dictionary<int, string>();
 
         public LayerPickerDialog(IReadOnlyList<(string Key, string Name)> layers, string title)
+            : this(layers, title, true)
+        {
+        }
+
+        /// <param name="layers">Layer để chọn (KEY, tên hiển thị).</param>
+        /// <param name="title">Tiêu đề hộp thoại.</param>
+        /// <param name="checkAll">Tích sẵn mọi layer. Việc làm mất object khỏi kho (CG_UNTRACK) phải là false.</param>
+        public LayerPickerDialog(IReadOnlyList<(string Key, string Name)> layers, string title, bool checkAll)
         {
             Text = title;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -32,7 +40,7 @@ namespace CadGit.AutoCAD.Ui
             for (int i = 0; i < layers.Count; i++)
             {
                 _keys[i] = layers[i].Key;
-                _listBox.Items.Add(layers[i].Name, true);
+                _listBox.Items.Add(layers[i].Name, checkAll);
             }
             var allButton = new Button { Text = "Tất cả", Location = new Point(16, 284), Size = new Size(96, 28) };
             var noneButton = new Button { Text = "Bỏ hết", Location = new Point(120, 284), Size = new Size(96, 28) };

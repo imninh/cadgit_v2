@@ -1,4 +1,4 @@
--- 009_identities.sql — đăng nhập OAuth (D31, P3-12).
+-- 009_identities.sql — đăng nhập OAuth.
 
 CREATE TABLE identities (
   account_id bigint NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

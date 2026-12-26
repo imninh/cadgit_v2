@@ -6,7 +6,7 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace CadGit.AutoCAD
 {
     /// <summary>
-    /// Bộ dò lỗi luồng/ngoại lệ cho smoke test GUI (P5-08). CHỈ GHI NHẬN:
+    /// Bộ dò lỗi luồng/ngoại lệ cho smoke test GUI. CHỈ GHI NHẬN:
     /// không đánh dấu Handled cho ngoại lệ của AutoCAD, không nuốt lỗi.
     ///
     /// - `Application.Idle` phải chạy trên đúng luồng mà `UiThread` chụp lúc
@@ -24,7 +24,7 @@ namespace CadGit.AutoCAD
         private static int _idleWrongThread;
         private static int _unhandled;
 
-        /// <summary>Đã thấy `Application.Idle` chạy sai luồng (P5-07a).</summary>
+        /// <summary>Đã thấy `Application.Idle` chạy sai luồng.</summary>
         public static bool HasThreadViolation => Volatile.Read(ref _idleWrongThread) > 0;
 
         /// <summary>Đã thấy ngoại lệ không bắt (chỉ để báo kết quả).</summary>

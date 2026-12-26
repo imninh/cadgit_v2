@@ -86,7 +86,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// P5-12: tóm tắt theo layer của những gì remote mang tới, dạng nhiều dòng; rỗng khi không có commit mới.
+        /// tóm tắt theo layer của những gì remote mang tới, dạng nhiều dòng; rỗng khi không có commit mới.
         /// Chỉ đọc file `.cadgit` (an toàn trên luồng nền). Lỗi ở đây không được làm hỏng fetch/pull.
         /// </summary>
         internal static string SummaryText(LocalRepo repo)
@@ -109,7 +109,7 @@ namespace CadGit.AutoCAD.Commands
         internal static string RemoteName(LocalRepo repo) =>
             repo.Config.Remote != null ? repo.Config.Remote.Repo : string.Empty;
 
-        /// <summary>Phần "làm" của `CG_FETCH` (P5-08): chỉ mạng + file `.cadgit`.</summary>
+        /// <summary>Phần "làm" của `CG_FETCH`: chỉ mạng + file `.cadgit`.</summary>
         internal static System.Threading.Tasks.Task FetchCore(
             SyncService service, LocalRepo repo, string owner, string repoName,
             System.Threading.CancellationToken ct)
@@ -117,7 +117,7 @@ namespace CadGit.AutoCAD.Commands
             return service.FetchAsync(repo, owner, repoName, ct);
         }
 
-        /// <summary>Phần "làm" của `CG_PUSH` (P5-08): chỉ mạng + file `.cadgit`.</summary>
+        /// <summary>Phần "làm" của `CG_PUSH`: chỉ mạng + file `.cadgit`.</summary>
         internal static System.Threading.Tasks.Task<PushResult> PushCore(
             SyncService service, LocalRepo repo, System.Threading.CancellationToken ct)
         {
@@ -128,21 +128,24 @@ namespace CadGit.AutoCAD.Commands
             Func<SyncService, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>> work,
             Func<T, string> describe)
         {
-            var settings = PluginSettings.Load();
-            string token = CredentialStore.LoadToken() ?? string.Empty;
+            string serverUrl = RepoServer.UrlOf(repo);
             var ui = new CollectingSyncUi(doc);
             AsyncRunner.RunWithToken<T>(
-                doc, title, settings.ServerUrl, token,
+                doc, title, serverUrl, RepoServer.TokenFor(serverUrl),
                 (client, ct, progress) =>
                 {
+                    ui.Progress = progress;
                     var service = new SyncService(client, ui);
                     return work(service, ct);
                 },
                 result =>
                 {
+                    // Trả về một chuỗi, vì `AsyncRunner` mới biết ghi vào dòng lệnh nào
+                    // khi người dùng đã sang bản vẽ khác.
+                    var text = new System.Text.StringBuilder();
                     foreach (var warning in ui.Warnings)
-                        doc.Editor.WriteMessage("\nCảnh báo: " + warning + "\n");
-                    return describe(result);
+                        text.Append("Cảnh báo: ").Append(warning).Append('\n');
+                    return text.Append(describe(result)).ToString();
                 },
                 apply: null,
                 clearTokenOn401: false,
@@ -184,7 +187,7 @@ namespace CadGit.AutoCAD.Commands
             }
 
             /// <summary>
-            /// P7-05 (D48): hỏi tiếp hay dừng trên luồng chính, trước khi gửi gì lên server
+            /// hỏi tiếp hay dừng trên luồng chính, trước khi gửi gì lên server
             /// (không giữ transaction). Chỉ cảnh báo: chọn tiếp thì push bình thường.
             /// </summary>
             public System.Threading.Tasks.Task<bool> ConfirmForeignLayersAsync(
@@ -195,7 +198,7 @@ namespace CadGit.AutoCAD.Commands
             }
 
             public System.Collections.Generic.List<string> Warnings { get; } = new System.Collections.Generic.List<string>();
-            public System.IProgress<CadGit.Core.Net.SyncProgress> Progress { get; } = new System.Progress<CadGit.Core.Net.SyncProgress>(_ => { });
+            public System.IProgress<CadGit.Core.Net.SyncProgress> Progress { get; set; } = new System.Progress<CadGit.Core.Net.SyncProgress>(_ => { });
             public void Warn(string message) => Warnings.Add(message);
         }
     }

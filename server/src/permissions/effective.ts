@@ -1,5 +1,5 @@
 /**
- * Quyền thực tế trên một repo — `docs/plan/plan.md` §6.14.
+ * Quyền thực tế trên một repo — tài liệu thiết kế
  *
  * Quyền thực tế là **mức cao nhất** trong sáu nguồn:
  *  1. chủ repo (repo thuộc tài khoản người dùng) → `admin`;

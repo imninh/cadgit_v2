@@ -18,58 +18,71 @@ export interface CommitGraph {
   parents(hash: string): string[];
 }
 
+/** Đồ thị hỏi lại cùng một commit thì không nạp lại: mỗi commit nạp tối đa một lần. */
+function cached(graph: CommitGraph): CommitGraph {
+  const loaded = new Map<string, string[]>();
+  return {
+    parents: (hash) => {
+      let parents = loaded.get(hash);
+      if (parents === undefined) {
+        parents = graph.parents(hash);
+        loaded.set(hash, parents);
+      }
+      return parents;
+    },
+  };
+}
+
 /**
- * `generation` của một commit.
+ * Ghi vào `memo` generation của `commit` và mọi tổ tiên chưa có trong đó.
  *
  * Duyệt bằng stack (không đệ quy) để không vỡ ngăn xếp khi lịch sử dài.
  */
-export function generation(commit: string, graph: CommitGraph): number {
-  const memo = new Map<string, number>();
-  const state = new Map<string, 'visiting' | 'done'>();
+function fillGenerations(commit: string, graph: CommitGraph, memo: Map<string, number>): void {
   const stack: string[] = [commit];
 
   while (stack.length > 0) {
     const hash = stack[stack.length - 1];
     if (hash === undefined) break;
 
-    if (state.get(hash) === 'done') {
+    if (memo.has(hash)) {
       stack.pop();
       continue;
     }
 
-    const parents = graph.parents(hash);
-    const pending = parents.filter((parent) => state.get(parent) !== 'done');
-
-    if (pending.length === 0) {
-      let best = 0;
-      for (const parent of parents) {
-        const parentGeneration = memo.get(parent) ?? 0;
-        if (parentGeneration + 1 > best) best = parentGeneration + 1;
+    let best = 0;
+    let ready = true;
+    for (const parent of graph.parents(hash)) {
+      const parentGeneration = memo.get(parent);
+      if (parentGeneration === undefined) {
+        ready = false;
+        stack.push(parent);
+      } else if (parentGeneration + 1 > best) {
+        best = parentGeneration + 1;
       }
-      memo.set(hash, best);
-      state.set(hash, 'done');
-      stack.pop();
-      continue;
     }
 
-    state.set(hash, 'visiting');
-    for (const parent of pending) {
-      if (state.get(parent) !== 'visiting') stack.push(parent);
+    if (ready) {
+      memo.set(hash, best);
+      stack.pop();
     }
   }
+}
 
+/** `generation` của một commit. */
+export function generation(commit: string, graph: CommitGraph): number {
+  const memo = new Map<string, number>();
+  fillGenerations(commit, cached(graph), memo);
   return memo.get(commit) ?? 0;
 }
 
 /**
  * `a` có là tổ tiên của `b` không (`spec/protocol.md` §9).
  *
- * Có thể cắt tỉa: không duyệt commit có `generation` nhỏ hơn `generation(a)`.
+ * Không cắt tỉa theo `generation`: muốn biết generation thì phải nạp hết tổ
+ * tiên, tốn hơn chính việc duyệt từ `b`.
  */
 export function isAncestor(a: string, b: string, graph: CommitGraph): boolean {
-  if (a === b) return true;
-
-  const generationA = generation(a, graph);
   const seen = new Set<string>();
   const stack: string[] = [b];
 
@@ -79,7 +92,6 @@ export function isAncestor(a: string, b: string, graph: CommitGraph): boolean {
     if (hash === a) return true;
     if (seen.has(hash)) continue;
     seen.add(hash);
-    if (generation(hash, graph) < generationA) continue;
     for (const parent of graph.parents(hash)) stack.push(parent);
   }
 
@@ -109,15 +121,19 @@ export function ancestors(commit: string, graph: CommitGraph): Set<string> {
  * byte. Không có tổ tiên chung thì `null`.
  */
 export function mergeBase(a: string, b: string, graph: CommitGraph): string | null {
-  const ancestorsA = ancestors(a, graph);
-  const ancestorsB = ancestors(b, graph);
+  const once = cached(graph);
+  const ancestorsA = ancestors(a, once);
+  const ancestorsB = ancestors(b, once);
+  // Dùng chung cho mọi ứng viên: mỗi generation chỉ tính một lần.
+  const generations = new Map<string, number>();
 
   let best: string | null = null;
   let bestGeneration = -1;
 
   for (const hash of ancestorsA) {
     if (!ancestorsB.has(hash)) continue;
-    const candidate = generation(hash, graph);
+    fillGenerations(hash, once, generations);
+    const candidate = generations.get(hash) ?? 0;
     if (
       candidate > bestGeneration ||
       (candidate === bestGeneration && best !== null && compareCodePoints(hash, best) < 0)

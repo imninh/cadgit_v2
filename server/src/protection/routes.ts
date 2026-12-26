@@ -1,5 +1,5 @@
 /**
- * API bảo vệ nhánh (P7-03): `GET` (Read), `PUT` và `DELETE` (Admin).
+ * API bảo vệ nhánh: `GET` (Read), `PUT` và `DELETE` (Admin).
  *
  * Mọi route dưới `/repos/:owner/:repo` đi qua `repoAccess`; repo private mà
  * người gọi không có Read trả 404. Mẫu nhánh nằm trong path và được mã hóa URL

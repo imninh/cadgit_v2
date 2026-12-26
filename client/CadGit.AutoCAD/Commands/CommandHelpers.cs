@@ -31,6 +31,19 @@ namespace CadGit.AutoCAD.Commands
             }
         }
 
+        /// <summary>
+        /// Đang merge dở thì báo và trả true (lệnh gọi dừng trước khi hỏi gì). `SyncService`
+        /// cũng tự từ chối; kiểm ở đây để người dùng không điền xong hộp thoại mới biết.
+        /// </summary>
+        internal static bool RefuseWhileMerging(Document doc, CadGit.Core.Repo.LocalRepo repo, string command)
+        {
+            if (repo.ReadMergeHead() == null) return false;
+            doc.Editor.WriteMessage("\nĐang có merge dở nên chưa chạy được " + command +
+                ". Chạy CG_RESOLVE để giải xung đột rồi tạo commit merge, hoặc bấm Hủy merge ở đó.\n");
+            CadGitLog.Info(command + ": từ chối, đang merge dở");
+            return true;
+        }
+
         public static void Qsave(Document doc)
         {
             UiThread.AssertOnUiThread("CommandHelpers.Qsave");

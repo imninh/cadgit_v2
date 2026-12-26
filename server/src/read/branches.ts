@@ -1,5 +1,5 @@
 /**
- * Danh sách nhánh — `GET …/branches` (P3-08).
+ * Danh sách nhánh — `GET …/branches`.
  *
  * `ahead`/`behind` đếm trên **tập tổ tiên**, không đếm theo đường first-parent.
  */

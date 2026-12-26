@@ -12,7 +12,7 @@ const ME_ADMIN = {id: 1, login: 'root', kind: 'user', isSiteAdmin: true};
 describe('describeSources', () => {
   it('dich nguon quyen sang tieng Viet, la thi giu nguyen', () => {
     expect(describeSources(['owner'])).toBe('chủ kho bản vẽ');
-    expect(describeSources(['team', 'collaborator'])).toBe('team, cộng tác viên');
+    expect(describeSources(['team', 'collaborator'])).toBe('nhóm, cộng tác viên');
     expect(describeSources([])).toBe('không rõ nguồn');
     expect(describeSources(['nguon-la'])).toBe('nguon-la');
   });

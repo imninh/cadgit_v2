@@ -1,27 +1,31 @@
 import {AlertIcon} from '@primer/octicons-react';
 import {Box, Label} from '@primer/react';
 
+import {useT} from '../i18n';
+
 /**
- * Cảnh báo "sửa layer của đội khác" (P7-05, D48): chỉ cảnh báo, không chặn.
+ * Cảnh báo "sửa layer của đội khác": chỉ cảnh báo, không chặn.
  * Có chữ và biểu tượng, không chỉ dựa vào màu. Không có layer thì không hiện gì.
  */
 export function ForeignLayersLabel({layers}: {layers: readonly string[] | undefined}) {
+  const t = useT();
   if (layers === undefined || layers.length === 0) return null;
   return (
     <Label
       variant="attention"
       size="small"
-      title="Commit này sửa layer đã được gán cho người hoặc đội khác"
+      title={t('repo.foreign.labelTitle')}
       sx={{display: 'inline-flex', alignItems: 'center', gap: 1}}
     >
       <AlertIcon size={12} aria-hidden="true" />
-      <span>Sửa layer của đội khác: {layers.join(', ')}</span>
+      <span>{t('repo.foreign.label', {layers: layers.join(', ')})}</span>
     </Label>
   );
 }
 
 /** Khối cảnh báo cho PR: gộp layer của mọi commit, đặt ngay trên khối merge. */
 export function ForeignLayersNotice({layers}: {layers: readonly string[]}) {
+  const t = useT();
   if (layers.length === 0) return null;
   return (
     <Box
@@ -42,7 +46,7 @@ export function ForeignLayersNotice({layers}: {layers: readonly string[]}) {
     >
       <AlertIcon aria-hidden="true" />
       <Box>
-        <strong>Có commit sửa layer của đội khác:</strong> {layers.join(', ')}. Đây chỉ là cảnh báo, vẫn merge được.
+        <strong>{t('repo.foreign.noticeTitle')}</strong> {t('repo.foreign.noticeBody', {layers: layers.join(', ')})}
       </Box>
     </Box>
   );

@@ -3,6 +3,7 @@ import {Button} from '@primer/react';
 
 import {useSetSubscription, useSubscription} from '../api/commentQueries';
 import {useAuth} from '../auth/AuthContext';
+import {useT} from '../i18n';
 
 /**
  * Nút theo dõi kho bản vẽ (ở RepoHeader). Chỉ hiện khi đã đăng nhập; trạng thái lấy
@@ -11,6 +12,7 @@ import {useAuth} from '../auth/AuthContext';
  */
 export function WatchButton({owner, repo}: {owner: string; repo: string}) {
   const {me} = useAuth();
+  const t = useT();
   const subscription = useSubscription(owner, repo, me !== null);
   const setSubscription = useSetSubscription(owner, repo);
   if (me === null || subscription.data === undefined) return null;
@@ -22,12 +24,12 @@ export function WatchButton({owner, repo}: {owner: string; repo: string}) {
       leadingVisual={watching ? BellFillIcon : BellIcon}
       loading={setSubscription.isPending}
       disabled={setSubscription.isPending}
-      title={watching ? 'Bấm để bỏ theo dõi kho bản vẽ này' : 'Bấm để nhận thông báo từ kho bản vẽ này'}
+      title={watching ? t('repo.watch.titleUnwatch') : t('repo.watch.titleWatch')}
       onClick={() => {
         setSubscription.mutate(!watching);
       }}
     >
-      {watching ? 'Đang theo dõi' : 'Theo dõi'}
+      {watching ? t('repo.watch.watching') : t('repo.watch.watch')}
     </Button>
   );
 }

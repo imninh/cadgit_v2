@@ -3,13 +3,14 @@ import request from 'supertest';
 import type { Pool } from 'pg';
 
 import { resetRateLimit } from '../src/auth/rateLimit.js';
+import { isValidRefName } from '../src/git/refs.js';
 import { createRepo } from '../src/repos/repository.js';
 import { findUserByLogin } from '../src/accounts/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { createCommit, eventsOf, refLogOf } from './git.js';
 
-describe('ref (P3-06)', () => {
+describe('ref', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;
@@ -148,6 +149,59 @@ describe('ref (P3-06)', () => {
     }
   });
 
+  it.each([
+    ['Main', 'main'],
+    ['dev', 'dev/x'],
+    ['dev/x', 'dev'],
+    ['dev/x', 'Dev'],
+    ['a/B', 'A/b'],
+    ['Dev/x', 'dev/y'],
+    ['a/Dev/x', 'a/dev/y/z'],
+  ])('P5-27: co nhanh %s thi khong tao duoc %s: 422 neu ca hai ten', async (existing, added) => {
+    const c = await cookie();
+    const commit = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
+    expect((await updateRef({ ref: `refs/heads/${existing}`, old: null, new: commit }, c)).status).toBe(200);
+    const response = await updateRef({ ref: `refs/heads/${added}`, old: null, new: commit }, c);
+    expect(response.status).toBe(422);
+    expect(response.body.error.code).toBe('validation_failed');
+    expect(response.body.error.details.fields[0].path).toBe('ref');
+    expect(response.body.error.message).toContain(`'${existing}'`);
+    expect(response.body.error.message).toContain(`'${added}'`);
+    const refs = await pool.query<{ name: string }>('SELECT name FROM refs');
+    expect(refs.rows.map((row) => row.name)).toEqual([`refs/heads/${existing}`]);
+  });
+
+  it('P5-27: ten chi giong phan dau thi van tao duoc', async () => {
+    const c = await cookie();
+    const commit = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
+    for (const name of ['dev', 'dev-2', 'dev2/x', 'dev2/y', 'dev2/X2/a', 'main']) {
+      expect((await updateRef({ ref: `refs/heads/${name}`, old: null, new: commit }, c)).status).toBe(200);
+    }
+  });
+
+  it('P5-27: cap ten dung nhau co tu truoc van cap nhat va xoa duoc', async () => {
+    const c = await cookie();
+    const first = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
+    const second = await createCommit(app, c, { authorId, parents: [first], message: 'c2' });
+    await updateRef({ ref: 'refs/heads/dev', old: null, new: first }, c);
+    await pool.query(
+      `INSERT INTO refs (repo_id, name, commit_hash) SELECT repo_id, 'refs/heads/Dev', commit_hash FROM refs WHERE name = 'refs/heads/dev'`,
+    );
+    expect((await updateRef({ ref: 'refs/heads/Dev', old: first, new: second }, c)).status).toBe(200);
+    expect((await updateRef({ ref: 'refs/heads/dev', old: first, new: second }, c)).status).toBe(200);
+    expect((await updateRef({ ref: 'refs/heads/Dev', old: second, new: null }, c)).status).toBe(200);
+  });
+
+  it('P5-27: nhieu nguoi tao cung luc cac ten dung nhau thi dung mot ten duoc tao', async () => {
+    const c = await cookie();
+    const commit = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
+    const names = ['dev', 'Dev', 'DEV', 'dev/x', 'Dev/y', 'dEv/x'];
+    const all = await Promise.all(names.map((name) => updateRef({ ref: `refs/heads/${name}`, old: null, new: commit }, c)));
+    const statuses = all.map((response) => response.status).sort();
+    expect(statuses).toEqual([200, 422, 422, 422, 422, 422]);
+    expect((await pool.query('SELECT name FROM refs')).rows).toHaveLength(1);
+  });
+
   it('moi lan ref doi co dung mot dong ref_log', async () => {
     const c = await cookie();
     const first = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
@@ -201,7 +255,7 @@ describe('ref (P3-06)', () => {
     expect(types).toContain('branch_create');
   });
 
-  it('quyen: Read thi bi 403; an danh vao repo private 404 (P3-13)', async () => {
+  it('quyen: Read thi bi 403; an danh vao repo private 404', async () => {
     const c = await cookie();
     const first = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
     await updateRef({ ref: 'refs/heads/main', old: null, new: first }, c);
@@ -219,5 +273,49 @@ describe('ref (P3-06)', () => {
       .post('/api/v1/repos/chu/repo/git/refs/update')
       .send({ ref: 'refs/heads/main', old: first, new: first });
     expect(anonymous.status).toBe(404);
+  });
+});
+
+// Cùng danh sách tên với `client/CadGit.Core.Tests/Repo/RefStoreTests.cs`.
+describe('ten nhanh', () => {
+  it.each([
+    'a',
+    'Z',
+    '7',
+    'main',
+    'feature/x',
+    'a-b_c.d/e',
+    'X1',
+    'x_',
+    'a.lockb',
+    'x.locked/y',
+    'a.lock_',
+    'a'.repeat(100),
+  ])('hop le: %j', (name) => {
+    expect(isValidRefName(`refs/heads/${name}`)).toBe(true);
+  });
+
+  it.each([
+    '',
+    '_',
+    '.',
+    '-a',
+    '/a',
+    'a/',
+    'a.',
+    'a-',
+    'a//b',
+    'a..b',
+    'a b',
+    'é',
+    'x.lock',
+    'x.lock/y',
+    'a/b.lock',
+    'a/.lock',
+    'a\n',
+    'main\n',
+    'a'.repeat(101),
+  ])('khong hop le: %j', (name) => {
+    expect(isValidRefName(`refs/heads/${name}`)).toBe(false);
   });
 });

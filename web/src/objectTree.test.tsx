@@ -41,8 +41,8 @@ function renderTree(
   );
 }
 
-describe('cây object theo layer (P6-15)', () => {
-  it('nhóm theo layer, hiện đếm đúng và mở layer nhiều object nhất', async () => {
+describe('cây object theo label', () => {
+  it('nhóm theo label, hiện đếm đúng và mở label nhiều object nhất', async () => {
     renderTree([
       feature('11111111-0000', 'NHA'),
       feature('22222222-0000', 'NHA', 'Circle'),
@@ -50,7 +50,7 @@ describe('cây object theo layer (P6-15)', () => {
       feature('44444444-0000', 'DUONG'),
       feature('55555555-0000', 'DUONG'),
     ]);
-    expect(screen.getByRole('tree', {name: 'Danh sách object theo layer'})).toBeInTheDocument();
+    expect(screen.getByRole('tree', {name: 'Danh sách object theo label'})).toBeInTheDocument();
     expect(screen.getByText('Nhà')).toBeInTheDocument();
     expect(screen.getByText('Đường')).toBeInTheDocument();
     expect(screen.getByText('2 object')).toBeInTheDocument();
@@ -90,7 +90,7 @@ describe('cây object theo layer (P6-15)', () => {
     expect(onPick.mock.calls[0]?.[0]).toMatchObject({oid: '11111111-0000'});
   });
 
-  it('mở/đóng layer bằng bấm tiêu đề', async () => {
+  it('mở/đóng label bằng bấm tiêu đề', async () => {
     renderTree([feature('11111111-0000', 'NHA')]);
     await screen.findByText('11111111');
     const layerItem = screen.getByText('Nhà').closest('[role="treeitem"]') as HTMLElement;
@@ -100,7 +100,7 @@ describe('cây object theo layer (P6-15)', () => {
     expect(await screen.findByText('11111111')).toBeInTheDocument();
   });
 
-  it('24.000 object: chỉ dựng một trang mỗi layer, có nút Hiện thêm', async () => {
+  it('24.000 object: chỉ dựng một trang mỗi label, có nút Hiện thêm', async () => {
     const features: DisplayFeature[] = [];
     for (let index = 0; index < 24000; index++) {
       features.push(feature(`oid-${String(index).padStart(8, '0')}`, 'NHA'));

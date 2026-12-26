@@ -17,11 +17,12 @@ import { ApiError } from '../http/errors.js';
 import { parseOrThrow } from '../http/validate.js';
 import { findOrg, listOrgsForUser, orgRole } from '../orgs/repository.js';
 import { findTeam } from '../orgs/teams.js';
-import { effectivePermission } from '../permissions/effective.js';
+import { effectivePermission, listEffectivePermissions } from '../permissions/effective.js';
 import { permissionRank, type Permission } from '../permissions/levels.js';
 import { repoAccess, type RepoRequest } from '../permissions/middleware.js';
 import { georefSchema, validateGeoref } from '../read/georef.js';
 import { writeEvent } from '../git/events.js';
+import { isValidRefName, listRefs } from '../git/refs.js';
 
 import {
   listCollaborators,
@@ -60,10 +61,10 @@ const createRepoSchema = z.object({
 });
 
 const patchRepoSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().optional(),
   description: z.string().max(500, 'Mô tả quá dài.').optional(),
   visibility: z.enum(['private', 'public']).optional(),
-  defaultBranch: z.string().min(1).max(100).optional(),
+  defaultBranch: z.string().optional(),
   units: z.enum(UNITS).optional(),
   georef: z.union([georefSchema, z.null()]).optional(),
 });
@@ -99,6 +100,29 @@ function toRepoBody(repo: RepoRow, permission: Permission | null | undefined): R
     ...(permission !== undefined && permission !== null ? { myPermission: permission } : {}),
     empty: repo.empty,
   };
+}
+
+function requireValidName(name: string): void {
+  if (REPO_NAME_PATTERN.test(name)) return;
+  throw new ApiError(422, 'validation_failed', 'Tên kho bản vẽ không hợp lệ.', {
+    fields: [{ path: 'name', message: 'Tên kho bản vẽ không hợp lệ.' }],
+  });
+}
+
+/** Nhánh mặc định mới phải là nhánh đang có; kho chưa có nhánh nào thì chỉ cần tên hợp lệ. */
+async function requireDefaultBranch(pool: Pool, repoId: number, branch: string): Promise<void> {
+  const refName = `refs/heads/${branch}`;
+  if (!isValidRefName(refName)) {
+    throw new ApiError(422, 'validation_failed', 'Tên nhánh không hợp lệ.', {
+      fields: [{ path: 'defaultBranch', message: 'Tên nhánh không hợp lệ.' }],
+    });
+  }
+  const refs = (await listRefs(pool, repoId)).filter((ref) => ref.name.startsWith('refs/heads/'));
+  if (refs.length > 0 && !refs.some((ref) => ref.name === refName)) {
+    throw new ApiError(422, 'validation_failed', 'Nhánh mặc định phải là nhánh đang có trong kho bản vẽ.', {
+      fields: [{ path: 'defaultBranch', message: 'Nhánh không có trong kho bản vẽ.' }],
+    });
+  }
 }
 
 /** Đòi mức quyền tối thiểu (dùng khi mức phụ thuộc nội dung body). */
@@ -159,11 +183,7 @@ export function repoRoutes(pool: Pool, options: RouteOptions): Router {
   router.post('/repos', authenticate(pool), requireVerifiedEmail(pool), async (req: AuthenticatedRequest, res: Response) => {
     requireUser(req);
     const body = parseOrThrow(createRepoSchema, req.body);
-    if (!REPO_NAME_PATTERN.test(body.name)) {
-      throw new ApiError(422, 'validation_failed', 'Tên kho bản vẽ không hợp lệ.', {
-        fields: [{ path: 'name', message: 'Tên kho bản vẽ không hợp lệ.' }],
-      });
-    }
+    requireValidName(body.name);
     const account = await findUserByLogin(pool, req.user?.login ?? '');
     if (account === undefined) {
       throw new ApiError(404, 'not_found', 'Không tìm thấy tài khoản.');
@@ -213,22 +233,19 @@ export function repoRoutes(pool: Pool, options: RouteOptions): Router {
       throw new ApiError(404, 'not_found', 'Không tìm thấy tổ chức.');
     }
     const repos = await listOrgRepos(pool, org.id);
-    const result = [];
-    for (const repo of repos) {
-      const effective = await effectivePermission(pool, user.accountId, repo.id, user.isSiteAdmin);
-      result.push(toRepoBody(repo, effective.permission));
-    }
-    res.json(result);
+    const permissions = await listEffectivePermissions(pool, user.accountId, user.isSiteAdmin);
+    res.json(
+      repos.flatMap((repo) => {
+        const permission = permissions.get(repo.id)?.permission ?? null;
+        return permission === null ? [] : [toRepoBody(repo, permission)];
+      }),
+    );
   });
 
   router.post('/orgs/:org/repos', authenticate(pool), requireVerifiedEmail(pool), async (req: AuthenticatedRequest, res: Response) => {
     const org = await requireOrgOwner(pool, req);
     const body = parseOrThrow(createRepoSchema, req.body);
-    if (!REPO_NAME_PATTERN.test(body.name)) {
-      throw new ApiError(422, 'validation_failed', 'Tên kho bản vẽ không hợp lệ.', {
-        fields: [{ path: 'name', message: 'Tên kho bản vẽ không hợp lệ.' }],
-      });
-    }
+    requireValidName(body.name);
     const created = await createRepo(pool, {
       ownerId: org.id,
       ownerKind: 'org',
@@ -294,20 +311,30 @@ export function repoRoutes(pool: Pool, options: RouteOptions): Router {
       if (repo === undefined) {
         throw new ApiError(404, 'not_found', 'Không tìm thấy kho bản vẽ.');
       }
+      if (body.name !== undefined) requireValidName(body.name);
+      const defaultBranch = body.defaultBranch?.replace(/^refs\/heads\//, '');
+      // Trang Cài đặt luôn gửi kèm giá trị đang có: không đổi thì không kiểm, để sửa mô tả vẫn được
+      // khi nhánh mặc định chưa từng được đẩy lên.
+      if (defaultBranch !== undefined && defaultBranch !== repo.defaultBranch) {
+        await requireDefaultBranch(pool, repo.id, defaultBranch);
+      }
       if (body.georef !== undefined && body.georef !== null) {
         await validateGeoref(pool, body.georef);
       }
-      await updateRepo(pool, repo.id, {
+      const saved = await updateRepo(pool, repo.id, {
         name: body.name,
         description: body.description,
         visibility: body.visibility,
-        defaultBranch: body.defaultBranch,
+        defaultBranch,
         georef: body.georef,
       });
+      if (!saved) {
+        throw new ApiError(409, 'conflict', 'Tên kho bản vẽ đã tồn tại.');
+      }
       const changes: Record<string, unknown> = {};
       if (body.name !== undefined) changes.name = body.name;
       if (body.visibility !== undefined) changes.visibility = body.visibility;
-      if (body.defaultBranch !== undefined) changes.defaultBranch = body.defaultBranch;
+      if (defaultBranch !== undefined) changes.defaultBranch = defaultBranch;
       if (body.georef !== undefined) changes.georef = body.georef;
       if (Object.keys(changes).length > 0) {
         await writeEvent(pool, {
@@ -461,6 +488,10 @@ export function repoRoutes(pool: Pool, options: RouteOptions): Router {
       }
       // Team phai cung to chuc voi repo.
       if (repo.orgId !== org.id) {
+        const user = requireUser(req);
+        const { permission } = await effectivePermission(pool, user.accountId, repo.id, user.isSiteAdmin);
+        // 422 cho biết kho có thật, nên chỉ trả cho người vốn đọc được kho.
+        if (permission === null) throw new ApiError(404, 'not_found', 'Không tìm thấy kho bản vẽ.');
         throw new ApiError(422, 'validation_failed', 'Team và kho bản vẽ phải cùng một tổ chức.', {
           fields: [{ path: 'repo', message: 'Team và kho bản vẽ khác tổ chức.' }],
         });
@@ -490,7 +521,7 @@ export function repoRoutes(pool: Pool, options: RouteOptions): Router {
         String(req.params.owner ?? ''),
         String(req.params.repo ?? ''),
       );
-      if (repo === undefined) {
+      if (repo === undefined || repo.orgId !== org.id) {
         throw new ApiError(404, 'not_found', 'Không tìm thấy kho bản vẽ.');
       }
       const removed = await removeTeamAccess(pool, repo.id, team.id);

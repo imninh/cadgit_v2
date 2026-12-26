@@ -1,5 +1,5 @@
 /**
- * API số liệu repo — `GET …/stats` (P6-10).
+ * API số liệu repo — `GET …/stats`.
  *
  * Đúng số liệu trên dữ liệu fixture, đúng quyền (repo private mà người gọi
  * không có quyền trả 404), repo rỗng trả zeros, ref sai trả 404.
@@ -17,7 +17,7 @@ import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { buildSampleHistory, buildTree, type SampleHistory } from './readFixtures.js';
 import { blobOf, commitObject, lineEntity } from './factories.js';
 
-describe('API stats (P6-10)', () => {
+describe('API stats', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

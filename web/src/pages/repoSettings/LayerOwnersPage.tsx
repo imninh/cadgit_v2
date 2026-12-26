@@ -3,6 +3,7 @@ import {Box, Button, Flash, FormControl, Heading, Text, TextInput} from '@primer
 import {useParams} from 'react-router-dom';
 
 import {ApiError} from '../../api/client';
+import {apiErrorText, useT} from '../../i18n';
 import {
   useDeleteLayerOwners,
   useLayerOwners,
@@ -37,13 +38,14 @@ function ownersText(rule: LayerOwnerRule): string {
 }
 
 /**
- * Cài đặt chủ sở hữu layer (cần Admin; D48). Gán layer hoặc mẫu `TIỀN_TỐ_*` cho
+ * Cài đặt chủ sở hữu layer (cần Admin). Gán layer hoặc mẫu `TIỀN_TỐ_*` cho
  * người hoặc team. Chỉ để cảnh báo: không bao giờ chặn push hay merge.
  */
 export function LayerOwnersPage() {
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
+  const t = useT();
 
   const repoQuery = useRepo(owner, repo);
   const permissionQuery = useMyPermission(owner, repo, repoQuery.isSuccess);
@@ -57,15 +59,15 @@ export function LayerOwnersPage() {
   const isAdmin = hasPermissionAtLeast(permission, 'admin');
   const rulesQuery = useLayerOwners(owner, repo, repoQuery.isSuccess && isAdmin);
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('settings.shared.loadingRepo')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('settings.shared.repoNotFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('settings.shared.repoLoadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -73,7 +75,7 @@ export function LayerOwnersPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('settings.shared.loadingRepo')} />;
   if (!isAdmin) {
     return (
       <Box>
@@ -81,8 +83,8 @@ export function LayerOwnersPage() {
         <RepoTabsBar repo={data} current="settings" />
         <Box sx={{py: 3}}>
           <NoAccessState
-            title="Không có quyền"
-            hint={<>Trang chủ sở hữu layer cần quyền Admin; quyền của bạn: {permission ?? 'không có'}.</>}
+            title={t('settings.shared.noPermissionTitle')}
+            hint={<>{t('settings.layerOwners.noPermissionHint', {permission: permission ?? t('settings.shared.none')})}</>}
           />
         </Box>
       </Box>
@@ -95,20 +97,20 @@ export function LayerOwnersPage() {
     setMessage(null);
     const parsed = parseOwners(owners);
     if (pattern.trim() === '') {
-      setMessage({kind: 'danger', text: 'Nhập tên layer hoặc mẫu, ví dụ HIEN_TRANG_*.'});
+      setMessage({kind: 'danger', text: t('settings.layerOwners.patternEmpty')});
       return;
     }
     if (parsed.length === 0) {
-      setMessage({kind: 'danger', text: 'Nhập ít nhất một chủ (tên người dùng, hoặc team:tên-team).'});
+      setMessage({kind: 'danger', text: t('settings.layerOwners.ownersEmpty')});
       return;
     }
     try {
       await setMutation.mutateAsync({pattern: pattern.trim(), owners: parsed});
-      setMessage({kind: 'success', text: 'Đã lưu. Quy tắc mới chỉ áp dụng cho commit nạp từ giờ.'});
+      setMessage({kind: 'success', text: t('settings.layerOwners.saved')});
       setPattern('');
       setOwners('');
     } catch (error) {
-      setMessage({kind: 'danger', text: error instanceof ApiError ? error.message : 'Lưu thất bại.'});
+      setMessage({kind: 'danger', text: apiErrorText(error, t('settings.shared.saveFailed'))});
     }
   }
 
@@ -118,12 +120,10 @@ export function LayerOwnersPage() {
       <RepoTabsBar repo={data} current="settings" />
       <Box sx={{py: 3}}>
         <Heading as="h2" sx={{fontSize: 2, mb: 1}}>
-          Chủ sở hữu layer
+          {t('settings.layerOwners.heading')}
         </Heading>
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mb: 3}}>
-          Gán layer (hoặc mẫu kết thúc bằng *, ví dụ HIEN_TRANG_*) cho người hoặc team để mọi người biết layer này của
-          ai. Commit sửa layer của đội khác được gắn cờ cảnh báo; push và merge vẫn luôn được phép. Mẫu cụ thể hơn
-          thắng. Đổi quy tắc không sửa cờ của commit đã nạp.
+          {t('settings.layerOwners.intro')}
         </Text>
         {message !== null ? (
           <Flash variant={message.kind} sx={{mb: 3}} role={message.kind === 'danger' ? 'alert' : 'status'}>
@@ -133,7 +133,7 @@ export function LayerOwnersPage() {
 
         <Box sx={{display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'flex-end', mb: 4}}>
           <FormControl>
-            <FormControl.Label>Layer hoặc mẫu</FormControl.Label>
+            <FormControl.Label>{t('settings.layerOwners.pattern')}</FormControl.Label>
             <TextInput
               value={pattern}
               onChange={event => {
@@ -144,7 +144,7 @@ export function LayerOwnersPage() {
             />
           </FormControl>
           <FormControl>
-            <FormControl.Label>Chủ sở hữu</FormControl.Label>
+            <FormControl.Label>{t('settings.layerOwners.owners')}</FormControl.Label>
             <TextInput
               value={owners}
               onChange={event => {
@@ -154,7 +154,7 @@ export function LayerOwnersPage() {
               sx={{minWidth: '280px'}}
             />
             <FormControl.Caption>
-              Tên người dùng, cách nhau dấu phẩy; team ghi dạng team:tên-team (chỉ kho của tổ chức).
+              {t('settings.layerOwners.ownersCaption')}
             </FormControl.Caption>
           </FormControl>
           <Button
@@ -164,21 +164,21 @@ export function LayerOwnersPage() {
               void save();
             }}
           >
-            Lưu quy tắc
+            {t('settings.shared.saveRule')}
           </Button>
         </Box>
 
         {rulesQuery.isLoading ? (
-          <LoadingState label="Đang tải quy tắc…" />
+          <LoadingState label={t('settings.shared.loadingRules')} />
         ) : rulesQuery.isError ? (
           <ErrorState
-            message="Không tải được danh sách quy tắc."
+            message={t('settings.layerOwners.loadFailed')}
             onRetry={() => {
               void rulesQuery.refetch();
             }}
           />
         ) : rules.length === 0 ? (
-          <EmptyState title="Chưa có layer nào được gán chủ" />
+          <EmptyState title={t('settings.layerOwners.empty')} />
         ) : (
           <Box
             as="ul"
@@ -205,28 +205,28 @@ export function LayerOwnersPage() {
                 <Box sx={{flexGrow: 1}} />
                 <Button
                   size="small"
-                  aria-label={`Sửa quy tắc ${rule.pattern}`}
+                  aria-label={t('settings.layerOwners.editLabel', {pattern: rule.pattern})}
                   onClick={() => {
                     setPattern(rule.pattern);
                     setOwners(ownersText(rule));
                   }}
                 >
-                  Sửa
+                  {t('settings.layerOwners.edit')}
                 </Button>
                 <Button
                   size="small"
                   variant="danger"
                   disabled={deleteMutation.isPending}
-                  aria-label={`Bỏ quy tắc ${rule.pattern}`}
+                  aria-label={t('settings.layerOwners.removeLabel', {pattern: rule.pattern})}
                   onClick={() => {
                     setMessage(null);
                     deleteMutation.mutate(rule.pattern, {
                       onError: error =>
-                        setMessage({kind: 'danger', text: error instanceof ApiError ? error.message : 'Gỡ thất bại.'}),
+                        setMessage({kind: 'danger', text: apiErrorText(error, t('settings.shared.removeFailed'))}),
                     });
                   }}
                 >
-                  Gỡ
+                  {t('settings.layerOwners.remove')}
                 </Button>
               </Box>
             ))}

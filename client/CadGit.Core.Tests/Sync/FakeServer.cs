@@ -20,6 +20,13 @@ internal sealed class FakeCadGitClient : CadGitClient
     public int PutCalls;
     public int PutBatches;
 
+    /// <summary>từng lần gọi `PutObjectsAsync`, theo thứ tự nhận; `BeforePut` nhận số lần gọi (từ 1).</summary>
+    public readonly List<List<WireObject>> Batches = new List<List<WireObject>>();
+    public Action<int>? BeforePut;
+
+    /// <summary>mọi mã băm đã hỏi qua `HasObjectsAsync`.</summary>
+    public readonly List<string> Asked = new List<string>();
+
     public FakeCadGitClient()
         : base("http://fake", "token-fake")
     {
@@ -59,6 +66,7 @@ internal sealed class FakeCadGitClient : CadGitClient
 
     public override System.Threading.Tasks.Task<IReadOnlyList<string>> HasObjectsAsync(string owner, string repo, IReadOnlyList<string> hashes, CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
     {
+        Asked.AddRange(hashes);
         var missing = new List<string>();
         foreach (var hash in hashes)
         {
@@ -71,6 +79,8 @@ internal sealed class FakeCadGitClient : CadGitClient
     {
         PutCalls++;
         PutBatches++;
+        BeforePut?.Invoke(PutCalls);
+        Batches.Add(new List<WireObject>(objects));
         int accepted = 0, existing = 0;
         foreach (var o in objects)
         {
@@ -104,7 +114,7 @@ internal sealed class FakeCadGitClient : CadGitClient
         return System.Threading.Tasks.Task.FromResult(new UpdateRefResponse { Ref = @ref, Commit = newHash });
     }
 
-    /// <summary>P7-05: các layer server coi là "của đội khác"; `CheckFails` giả lập server cũ/mất mạng.</summary>
+    /// <summary>các layer server coi là "của đội khác"; `CheckFails` giả lập server cũ/mất mạng.</summary>
     public readonly HashSet<string> ForeignOwned = new HashSet<string>();
     public readonly List<IReadOnlyList<string>> CheckCalls = new List<IReadOnlyList<string>>();
     public Exception? CheckFails;
@@ -121,14 +131,25 @@ internal sealed class FakeCadGitClient : CadGitClient
         return System.Threading.Tasks.Task.FromResult<IReadOnlyList<ForeignLayerInfo>>(found);
     }
 
+    /// <summary>số object trả về của từng lần fetch.</summary>
+    public readonly List<int> Fetched = new List<int>();
+    public Exception? FetchFails;
+
     public override System.Threading.Tasks.Task<FetchResult> FetchAsync(string owner, string repo, IReadOnlyList<string> want, IReadOnlyList<string> have, CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
     {
+        if (FetchFails != null) throw FetchFails;
         var haveSet = new HashSet<string>(have);
         foreach (var h in want) haveSet.Add(h);
         var reachable = Reachable(want);
         foreach (var h in Reachable(have)) reachable.Remove(h);
         var wires = new List<WireObject>();
         var added = new HashSet<string>();
+        // protocol §5 bước 3: bỏ tree và blob của chính các commit trong `have`.
+        foreach (var hash in have)
+        {
+            if (Objects.TryGetValue(hash, out var known) && known.Kind == "commit")
+                CollectTree((string)JObject.Parse(known.Body)["tree"]!, new List<WireObject>(), added);
+        }
         foreach (var hash in reachable)
         {
             if (Objects.TryGetValue(hash, out var o) && added.Add(hash)) wires.Add(o);
@@ -140,6 +161,7 @@ internal sealed class FakeCadGitClient : CadGitClient
             var tree = (string)JObject.Parse(o.Body)["tree"]!;
             CollectTree(tree, wires, added);
         }
+        Fetched.Add(wires.Count);
         return System.Threading.Tasks.Task.FromResult(new FetchResult(wires, new List<string>(reachable)));
     }
 

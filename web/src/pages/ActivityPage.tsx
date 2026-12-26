@@ -1,5 +1,5 @@
 import {GitCommitIcon, GitPullRequestIcon, KeyIcon, PeopleIcon, RepoIcon, TagIcon} from '@primer/octicons-react';
-import {Box, Button, FormControl, Heading, Label, Link, RelativeTime, Select, Text} from '@primer/react';
+import {Box, Button, FormControl, Heading, Label, Link, Select, Text} from '@primer/react';
 import {Link as RouterLink, useParams} from 'react-router-dom';
 import {useMemo, useState} from 'react';
 
@@ -9,30 +9,34 @@ import {Avatar} from '../components/Avatar';
 import {RepoHeader} from '../components/RepoHeader';
 import {RepoTabsBar} from '../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
+import {RelativeTime, useT} from '../i18n';
+import {formatDateTime, translate, type MessageKey} from '../i18n';
 import {feedSegments} from '../lib/feedText';
 import {shortBranchName} from '../lib/modelProjection';
 
-const EVENT_INFO: Record<string, {label: string; icon: typeof RepoIcon}> = {
-  push: {label: 'Push', icon: GitCommitIcon},
-  branch_create: {label: 'Tạo nhánh', icon: TagIcon},
-  branch_delete: {label: 'Xóa nhánh', icon: TagIcon},
-  permission_change: {label: 'Đổi quyền', icon: PeopleIcon},
-  repo_update: {label: 'Đổi cấu hình', icon: RepoIcon},
-  pull_open: {label: 'Mở pull request', icon: GitPullRequestIcon},
-  pull_merge: {label: 'Gộp pull request', icon: GitPullRequestIcon},
+const EVENT_INFO: Record<string, {label: MessageKey; icon: typeof RepoIcon}> = {
+  push: {label: 'history.activity.events.push', icon: GitCommitIcon},
+  branch_create: {label: 'history.activity.events.branch_create', icon: TagIcon},
+  branch_delete: {label: 'history.activity.events.branch_delete', icon: TagIcon},
+  permission_change: {label: 'history.activity.events.permission_change', icon: PeopleIcon},
+  repo_update: {label: 'history.activity.events.repo_update', icon: RepoIcon},
+  pull_open: {label: 'history.activity.events.pull_open', icon: GitPullRequestIcon},
+  pull_merge: {label: 'history.activity.events.pull_merge', icon: GitPullRequestIcon},
 };
 
 function eventPresentation(type: string): {label: string; icon: typeof RepoIcon} {
-  return EVENT_INFO[type] ?? {label: type, icon: KeyIcon};
+  const info = EVENT_INFO[type];
+  return info === undefined ? {label: type, icon: KeyIcon} : {label: translate(info.label), icon: info.icon};
 }
 
 /**
  * Nhật ký hoạt động của repo (`/:owner/:repo/activity`, mới nhất trước):
- * câu kiểu GitHub dùng chung bộ dựng câu với dashboard (P6-12), avatar,
+ * câu kiểu GitHub dùng chung bộ dựng câu với dashboard, avatar,
  * thời gian tương đối (di chuột thấy giờ đầy đủ), lọc theo người và nhánh
  * trên các trang đã tải.
  */
 export function ActivityPage() {
+  const t = useT();
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
@@ -45,8 +49,8 @@ export function ActivityPage() {
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   const actors = useMemo(
     () =>
-      [...new Set(events.map(event => event.actor?.login ?? event.actor?.name ?? 'hệ thống'))].sort(),
-    [events],
+      [...new Set(events.map(event => event.actor?.login ?? event.actor?.name ?? t('history.feed.system')))].sort(),
+    [events, t],
   );
   const branches = useMemo(
     () =>
@@ -58,21 +62,21 @@ export function ActivityPage() {
       events.filter(
         event =>
           (actorFilter === '' ||
-            (event.actor?.login ?? event.actor?.name ?? 'hệ thống') === actorFilter) &&
+            (event.actor?.login ?? event.actor?.name ?? t('history.feed.system')) === actorFilter) &&
           (branchFilter === '' || shortBranchName(event.ref ?? '') === branchFilter),
       ),
-    [events, actorFilter, branchFilter],
+    [events, actorFilter, branchFilter, t],
   );
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('history.repo.loading')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('history.repo.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('history.repo.loadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -80,7 +84,7 @@ export function ActivityPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('history.repo.loading')} />;
 
   return (
     <Box>
@@ -88,32 +92,32 @@ export function ActivityPage() {
       <RepoTabsBar repo={data} current="activity" />
       <Box sx={{py: 3}}>
         <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-          Activity
+          {t('history.activity.heading')}
         </Heading>
         {eventsQuery.isLoading ? (
-          <LoadingState label="Đang tải nhật ký…" />
+          <LoadingState label={t('history.activity.loading')} />
         ) : eventsQuery.isError ? (
           <ErrorState
-            message="Không tải được nhật ký hoạt động."
+            message={t('history.activity.loadFailed')}
             onRetry={() => {
               void eventsQuery.refetch();
             }}
           />
         ) : events.length === 0 ? (
-          <EmptyState title="Chưa có hoạt động nào" />
+          <EmptyState title={t('history.activity.empty')} />
         ) : (
           <Box>
             <Box sx={{display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap'}}>
               <FormControl sx={{width: ['100%', '240px']}}>
-                <FormControl.Label>Lọc theo người (trên trang đã tải)</FormControl.Label>
+                <FormControl.Label>{t('history.activity.filterActorLabel')}</FormControl.Label>
                 <Select
-                  aria-label="Lọc theo người"
+                  aria-label={t('history.activity.filterActorAria')}
                   value={actorFilter}
                   onChange={e => {
                     setActorFilter(e.target.value);
                   }}
                 >
-                  <Select.Option value="">Mọi người</Select.Option>
+                  <Select.Option value="">{t('history.activity.allActors')}</Select.Option>
                   {actors.map(login => (
                     <Select.Option key={login} value={login}>
                       {login}
@@ -122,16 +126,16 @@ export function ActivityPage() {
                 </Select>
               </FormControl>
               <FormControl sx={{width: ['100%', '240px']}}>
-                <FormControl.Label>Lọc theo nhánh (trên trang đã tải)</FormControl.Label>
+                <FormControl.Label>{t('history.activity.filterBranchLabel')}</FormControl.Label>
                 <Select
-                  aria-label="Lọc theo nhánh"
+                  aria-label={t('history.activity.filterBranchAria')}
                   value={branchFilter}
                   onChange={e => {
                     setBranchFilter(e.target.value);
                   }}
                   disabled={branches.length === 0}
                 >
-                  <Select.Option value="">Mọi nhánh</Select.Option>
+                  <Select.Option value="">{t('history.activity.allBranches')}</Select.Option>
                   {branches.map(name => (
                     <Select.Option key={name} value={name}>
                       {name}
@@ -149,12 +153,12 @@ export function ActivityPage() {
                     setBranchFilter('');
                   }}
                 >
-                  Xóa lọc
+                  {t('history.activity.clear')}
                 </Button>
               ) : null}
             </Box>
             {shown.length === 0 ? (
-              <Text sx={{color: 'fg.muted', fontSize: 1}}>Không có sự kiện nào khớp bộ lọc trên trang đã tải.</Text>
+              <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('history.activity.noMatch')}</Text>
             ) : (
               <Box
                 as="ul"
@@ -166,7 +170,7 @@ export function ActivityPage() {
               </Box>
             )}
             <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 2}}>
-              Hết nhật ký ({shown.length}/{events.length} sự kiện).
+              {t('history.activity.end', {shown: shown.length, total: events.length})}
             </Text>
           </Box>
         )}
@@ -176,6 +180,7 @@ export function ActivityPage() {
 }
 
 export function EventRow({event, owner, repo}: {event: EventItem; owner: string; repo: string}) {
+  const t = useT();
   const presented = eventPresentation(event.type);
   const Icon = presented.icon;
   const asSiteAdmin = (event.data as Record<string, unknown> | undefined)?.asSiteAdmin === true;
@@ -212,10 +217,10 @@ export function EventRow({event, owner, repo}: {event: EventItem; owner: string;
       <Box sx={{flexGrow: 1}} />
       {asSiteAdmin ? (
         <Label variant="attention" size="small">
-          với tư cách site admin
+          {t('history.activity.asSiteAdmin')}
         </Label>
       ) : null}
-      <Text sx={{color: 'fg.muted', fontSize: 1}} title={new Date(event.at).toLocaleString('vi-VN')}>
+      <Text sx={{color: 'fg.muted', fontSize: 1}} title={formatDateTime(event.at, t.locale)}>
         <RelativeTime datetime={event.at} />
       </Text>
     </Box>

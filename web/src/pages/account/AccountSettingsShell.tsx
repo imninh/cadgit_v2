@@ -2,13 +2,14 @@ import {Box, Heading} from '@primer/react';
 import {Link, Outlet, useLocation} from 'react-router-dom';
 
 import {Breadcrumb} from '../../components/Breadcrumb';
+import {useT, type MessageKey} from '../../i18n';
 
-const TABS = [
-  {to: '/settings/profile', label: 'Hồ sơ', match: '/settings/profile'},
-  {to: '/settings/emails', label: 'Email', match: '/settings/emails'},
-  {to: '/settings/security', label: 'Mật khẩu và bảo mật', match: '/settings/security'},
-  {to: '/settings/connections', label: 'Liên kết ngoài', match: '/settings/connections'},
-  {to: '/settings/tokens', label: 'Tokens', match: '/settings/tokens'},
+const TABS: {to: string; label: MessageKey; match: string}[] = [
+  {to: '/settings/profile', label: 'account.settings.tabs.profile', match: '/settings/profile'},
+  {to: '/settings/emails', label: 'account.settings.tabs.emails', match: '/settings/emails'},
+  {to: '/settings/security', label: 'account.settings.tabs.security', match: '/settings/security'},
+  {to: '/settings/connections', label: 'account.settings.tabs.connections', match: '/settings/connections'},
+  {to: '/settings/tokens', label: 'account.settings.tabs.tokens', match: '/settings/tokens'},
 ];
 
 /**
@@ -17,11 +18,12 @@ const TABS = [
  */
 export function AccountSettingsShell() {
   const location = useLocation();
+  const t = useT();
   return (
     <Box>
-      <Breadcrumb items={[{label: 'Trang chủ', to: '/'}, {label: 'Cài đặt tài khoản'}]} />
+      <Breadcrumb items={[{label: t('account.home'), to: '/'}, {label: t('account.settings.breadcrumb')}]} />
       <Heading as="h1" sx={{fontSize: 4, fontWeight: '600', mb: 3}}>
-        Cài đặt tài khoản
+        {t('account.settings.title')}
       </Heading>
       <Box
         sx={{
@@ -33,7 +35,7 @@ export function AccountSettingsShell() {
       >
         <Box
           as="nav"
-          aria-label="Cài đặt tài khoản"
+          aria-label={t('account.settings.title')}
           sx={{width: ['100%', '100%', '220px'], flexShrink: 0}}
         >
           <Box
@@ -62,7 +64,7 @@ export function AccountSettingsShell() {
                       textDecoration: 'none',
                     }}
                   >
-                    {tab.label}
+                    {t(tab.label)}
                   </Link>
                 </Box>
               );

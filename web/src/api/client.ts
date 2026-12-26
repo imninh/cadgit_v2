@@ -1,4 +1,5 @@
-import type {components} from './schema';
+import type {components, operations} from './schema';
+import {translate} from '../i18n/LocaleContext';
 
 export type Me = components['schemas']['Me'];
 export type Repo = components['schemas']['Repo'];
@@ -20,8 +21,11 @@ export type Compare = components['schemas']['Compare'];
 export type ObjectHistoryEntry = components['schemas']['ObjectHistoryEntry'];
 export type EventItem = components['schemas']['Event'];
 export type FeedEvent = components['schemas']['FeedEvent'];
+export type Dashboard = components['schemas']['Dashboard'];
 export type AccessToken = components['schemas']['AccessToken'];
 export type PermissionInfo = {permission: string; sources: string[]};
+export type MapInfo = operations['getReposOwnerRepoMapInfo']['responses'][200]['content']['application/json'];
+export type IdentifyResult = operations['getReposOwnerRepoIdentify']['responses'][200]['content']['application/json'];
 export type Pull = components['schemas']['Pull'];
 
 export interface ApiErrorBody {
@@ -69,6 +73,8 @@ export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | number | undefined>;
+  /** Hủy yêu cầu (React Query truyền khi bỏ một truy vấn đang chạy). */
+  signal?: AbortSignal;
 }
 
 function isApiErrorBody(value: unknown): value is ApiErrorBody {
@@ -101,9 +107,10 @@ export async function api<T>(path: string, options?: ApiOptions): Promise<T> {
       credentials: 'include',
       headers: options?.body === undefined ? {} : {'Content-Type': 'application/json'},
       body: options?.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options?.signal,
     });
   } catch {
-    throw new ApiError(0, 'network_error', 'Không nối được tới máy chủ. Hãy kiểm tra mạng rồi thử lại.');
+    throw new ApiError(0, 'network_error', translate('errors.code.network_error'));
   }
   if (response.status === 401 && unauthorizedHandler !== null) {
     unauthorizedHandler();
@@ -129,7 +136,7 @@ export async function api<T>(path: string, options?: ApiOptions): Promise<T> {
         payload.error.details,
       );
     }
-    throw new ApiError(response.status, 'unknown_error', `Máy chủ trả lỗi ${response.status}.`, retryAfter);
+    throw new ApiError(response.status, 'unknown_error', translate('errors.serverStatus', {status: response.status}), retryAfter);
   }
   return payload as T;
 }

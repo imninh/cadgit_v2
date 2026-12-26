@@ -1,27 +1,27 @@
 import {useMemo, useState} from 'react';
-import {Box, Button, FormControl, Heading, Label, Link, RelativeTime, Select, Text, Truncate} from '@primer/react';
+import {Box, Button, FormControl, Heading, Label, Link, Select, Text} from '@primer/react';
 import {CheckIcon, CopyIcon} from '@primer/octicons-react';
 import {Link as RouterLink, useParams} from 'react-router-dom';
 
-import {ApiError, type Change, type DiffGeoJSON} from '../api/client';
-import {useCommitDetail, useCompareDiff, useCommitDiff, useLayers, useRepo} from '../api/queries';
-import {ChangeList, type ChangeSelection} from '../components/ChangeList';
+import {ApiError} from '../api/client';
+import {
+  sourceKey,
+  useCommitDetail,
+  useCompareSummary,
+  useLayers,
+  useRepo,
+  type ChangePage,
+  type ChangeSource,
+} from '../api/queries';
 import {Avatar} from '../components/Avatar';
-import {DiffLegend, LayerChangesSection} from '../components/DiffLegend';
-import {DiffMap} from '../components/DiffMap';
+import {LayerChangesSection} from '../components/DiffLegend';
+import {DiffView} from '../components/DiffView';
 import {ForeignLayersLabel} from '../components/ForeignLayersLabel';
 import {RepoHeader} from '../components/RepoHeader';
 import {RepoTabsBar} from '../components/RepoTabsBar';
-import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
+import {ErrorState, LoadingState, NoAccessState} from '../components/states';
+import {RelativeTime, useT} from '../i18n';
 import {copyText} from '../lib/clipboard';
-
-function useRepoLayerNames(
-  repoData: {owner: {login: string}; name: string; defaultBranch: string},
-  enabled: boolean,
-) {
-  const layers = useLayers(repoData.owner.login, repoData.name, repoData.defaultBranch, enabled);
-  return layers.data ?? [];
-}
 
 /**
  * Trang commit: đầu trang (lời nhắn, tác giả, hash, cha, Merge), bản đồ
@@ -29,6 +29,7 @@ function useRepoLayerNames(
  * Commit merge chọn được cha để so sánh (mặc định cha thứ nhất).
  */
 export function CommitPage() {
+  const t = useT();
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
@@ -37,45 +38,26 @@ export function CommitPage() {
   const repoQuery = useRepo(owner, repo);
   const detailQuery = useCommitDetail(owner, repo, hash, repoQuery.isSuccess);
   const [parentIndex, setParentIndex] = useState(0);
-  const [selection, setSelection] = useState<ChangeSelection>(null);
   const [copied, setCopied] = useState(false);
-  const repoLayerNames = useRepoLayerNames(
-    repoQuery.data === undefined
-      ? {owner: {login: owner}, name: repo, defaultBranch: 'main'}
-      : repoQuery.data,
-    repoQuery.isSuccess,
-  );
+  const layersQuery = useLayers(owner, repo, hash, repoQuery.isSuccess);
 
   const detail = detailQuery.data;
   const parents = useMemo(() => detail?.parents ?? [], [detail]);
   const useSecondParent = parents.length === 2 && parentIndex === 1;
-  const diffQuery = useCommitDiff(owner, repo, hash, detailQuery.isSuccess && !useSecondParent);
-  const compareQuery = useCompareDiff(
-    owner,
-    repo,
-    useSecondParent ? `${parents[1] ?? ''}...${hash}` : '',
-    detailQuery.isSuccess && useSecondParent,
-  );
-  const diff = useSecondParent ? compareQuery.data : diffQuery.data;
-  const diffLoading = useSecondParent ? compareQuery.isLoading : diffQuery.isLoading;
-  const diffError = useSecondParent ? compareQuery.isError : diffQuery.isError;
-  const refetchDiff = useSecondParent
-    ? () => {
-        void compareQuery.refetch();
-      }
-    : () => {
-        void diffQuery.refetch();
-      };
+  const secondRange = `${parents[1] ?? ''}...${hash}`;
+  const secondQuery = useCompareSummary(owner, repo, secondRange, useSecondParent);
+  const source: ChangeSource = useSecondParent ? {kind: 'compare', range: secondRange} : {kind: 'commit', hash};
+  const first: ChangePage | undefined = useSecondParent ? secondQuery.data : detail;
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('history.repo.loading')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('history.repo.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('history.repo.loadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -83,17 +65,17 @@ export function CommitPage() {
     );
   }
   const repoData = repoQuery.data;
-  if (repoData === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoData === undefined) return <LoadingState label={t('history.repo.loading')} />;
 
-  if (detailQuery.isLoading) return <LoadingState label="Đang tải commit…" />;
+  if (detailQuery.isLoading) return <LoadingState label={t('history.commit.loading')} />;
   if (detailQuery.isError || detail === undefined) {
     const error = detailQuery.error;
     if (error instanceof ApiError && error.status === 404) {
-      return <NoAccessState title="Không tìm thấy commit" />;
+      return <NoAccessState title={t('history.commit.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được commit."
+        message={t('history.commit.loadFailed')}
         onRetry={() => {
           void detailQuery.refetch();
         }}
@@ -101,8 +83,6 @@ export function CommitPage() {
     );
   }
 
-  const changes: Change[] = detail.changes ?? [];
-  const presentKinds = diffKindsPresent(detail, diff);
   const isMerge = parents.length === 2;
   const detailHash = detail.hash;
 
@@ -129,7 +109,7 @@ export function CommitPage() {
             <RelativeTime datetime={detail.time} />
             {isMerge ? (
               <Label variant="done" size="small">
-                Merge
+                {t('history.commitRow.merge')}
               </Label>
             ) : null}
             <ForeignLayersLabel layers={detail.foreignLayers} />
@@ -145,12 +125,12 @@ export function CommitPage() {
               onClick={() => {
                 void copyHash();
               }}
-              aria-label={copied ? 'Đã sao chép hash' : 'Sao chép hash đầy đủ'}
+              aria-label={copied ? t('history.commit.copied') : t('history.commit.copyFull')}
             />
           </Box>
           <Box sx={{display: 'flex', alignItems: 'center', gap: 2, mt: 1, flexWrap: 'wrap'}}>
             <Text sx={{color: 'fg.muted', fontSize: 1}}>
-              {parents.length} commit cha:
+              {parents.length === 0 ? t('history.commit.noParents') : t('history.commit.parents', {count: parents.length})}
             </Text>
             {parents.map((parent, index) => (
               <Link
@@ -161,93 +141,55 @@ export function CommitPage() {
                 sx={{fontSize: 1}}
               >
                 {parent.slice(0, 8)}
-                {index === 0 ? ' (thứ nhất)' : ' (thứ hai)'}
+                {index === 0 ? t('history.commit.firstParent') : t('history.commit.secondParent')}
               </Link>
             ))}
             {isMerge ? (
               <FormControl>
-                <FormControl.Label visuallyHidden>So với cha</FormControl.Label>
+                <FormControl.Label visuallyHidden>{t('history.commit.compareParentLabel')}</FormControl.Label>
                 <Select
-                  aria-label="So sánh với cha"
+                  aria-label={t('history.commit.compareParentAria')}
                   size="small"
                   value={String(parentIndex)}
                   onChange={e => {
                     setParentIndex(Number(e.target.value));
-                    setSelection(null);
                   }}
                 >
-                  <Select.Option value="0">So với cha thứ nhất</Select.Option>
-                  <Select.Option value="1">So với cha thứ hai</Select.Option>
+                  <Select.Option value="0">{t('history.commit.vsFirst')}</Select.Option>
+                  <Select.Option value="1">{t('history.commit.vsSecond')}</Select.Option>
                 </Select>
               </FormControl>
             ) : null}
           </Box>
         </Box>
-        {diffLoading ? (
-          <LoadingState label="Đang tải diff…" />
-        ) : diffError || diff === undefined ? (
-          <ErrorState message="Không tải được diff." onRetry={refetchDiff} />
+        {first !== undefined ? (
+          <DiffView
+            key={sourceKey(source)}
+            owner={repoData.owner.login}
+            repo={repoData.name}
+            source={source}
+            first={first}
+            layers={layersQuery.data ?? []}
+            drawingRef={detail.hash}
+          >
+            <LayerChangesSection
+              items={((useSecondParent ? secondQuery.data?.layerChanges : detail.layerChanges) ?? []).map(item => ({
+                layer: String(item.layer ?? ''),
+                change: String(item.change ?? ''),
+              }))}
+            />
+          </DiffView>
+        ) : secondQuery.isError ? (
+          <ErrorState
+            message={t('history.commit.diffFailed')}
+            onRetry={() => {
+              void secondQuery.refetch();
+            }}
+          />
         ) : (
-          <Box>
-            <DiffLegend present={presentKinds} />
-            <Box
-              sx={{
-                display: 'flex',
-                flexDirection: ['column', 'column', 'row'],
-                gap: 3,
-                alignItems: 'flex-start',
-              }}
-            >
-              <Box sx={{flexGrow: 1, minWidth: 0, width: ['100%', '100%', 'auto']}}>
-                <DiffMap diff={diff} selection={selection} onSelectChange={setSelection} />
-              </Box>
-              <Box sx={{width: ['100%', '100%', '360px'], flexShrink: 0}}>
-                <Heading as="h2" sx={{fontSize: 1, mb: 2}}>
-                  Thay đổi ({changes.length})
-                </Heading>
-                <ChangeList
-                  changes={changes}
-                  layers={repoLayerNames}
-                  owner={repoData.owner.login}
-                  repo={repoData.name}
-                  selection={selection}
-                  onSelect={setSelection}
-                />
-                <LayerChangesSection
-                  items={(detail.layerChanges ?? []).map(item => ({
-                    layer: String(item.layer ?? ''),
-                    change: String(item.change ?? ''),
-                  }))}
-                />
-              </Box>
-            </Box>
-          </Box>
+          <LoadingState label={t('history.commit.diffLoading')} />
         )}
       </Box>
     </Box>
   );
-}
-
-function diffKindsPresent(
-  detail: {changes?: Change[]},
-  diff: DiffGeoJSON | undefined,
-): Set<'added' | 'removed' | 'modifiedOld' | 'modifiedNew' | 'moved'> {
-  const kinds = new Set<'added' | 'removed' | 'modifiedOld' | 'modifiedNew' | 'moved'>();
-  if (diff === undefined) {
-    for (const change of detail.changes ?? []) {
-      if (change.change === 'add') kinds.add('added');
-      else if (change.change === 'delete') kinds.add('removed');
-      else if (change.change === 'modify') {
-        kinds.add('modifiedOld');
-        kinds.add('modifiedNew');
-      } else if (change.change === 'move') kinds.add('moved');
-    }
-    return kinds;
-  }
-  if ((diff.added?.features ?? []).length > 0) kinds.add('added');
-  if ((diff.removed?.features ?? []).length > 0) kinds.add('removed');
-  if ((diff.modifiedOld?.features ?? []).length > 0) kinds.add('modifiedOld');
-  if ((diff.modifiedNew?.features ?? []).length > 0) kinds.add('modifiedNew');
-  if ((diff.moved?.features ?? []).length > 0) kinds.add('moved');
-  return kinds;
 }

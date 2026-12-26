@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace CadGit.Dxf;
 
-/// <summary>Tùy chọn lệnh `import` (P4-04).</summary>
+/// <summary>Tùy chọn lệnh `import`.</summary>
 public sealed class DxfImportOptions
 {
     /// <summary>Lọc theo tên layer (so theo KEY); null nghĩa là mọi layer.</summary>
@@ -12,7 +12,7 @@ public sealed class DxfImportOptions
     public bool ExplodeBlocks { get; set; }
 }
 
-/// <summary>Kết quả `DxfWorkingTree.ImportFrom` (P4-04).</summary>
+/// <summary>Kết quả `DxfWorkingTree.ImportFrom`.</summary>
 public sealed class DxfImportResult
 {
     public int Copied { get; }

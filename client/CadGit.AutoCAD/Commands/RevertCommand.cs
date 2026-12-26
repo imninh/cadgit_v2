@@ -73,12 +73,12 @@ namespace CadGit.AutoCAD.Commands
                 }
                 else if (modeResult.StringResult == "Layer")
                 {
-                    var keyOptions = new PromptStringOptions("\nKEY layer cần revert: ");
-                    keyOptions.AllowSpaces = false;
+                    var keyOptions = new PromptStringOptions("\nTên layer cần revert: ");
+                    keyOptions.AllowSpaces = true;
                     var keyResult = ed.GetString(keyOptions);
                     if (keyResult.Status != PromptStatus.OK || string.IsNullOrWhiteSpace(keyResult.StringResult))
                         return;
-                    string key = keyResult.StringResult.Trim();
+                    string key = Names.LayerKey(keyResult.StringResult.Trim());
                     foreach (var item in status.Items)
                     {
                         if ((item.Layer == key || item.OldLayer == key) &&

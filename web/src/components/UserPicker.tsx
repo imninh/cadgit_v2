@@ -3,6 +3,7 @@ import {Box, FormControl, Select, Text, TextInput} from '@primer/react';
 
 import type {Account} from '../api/client';
 import {useSearchUsers} from '../api/queries';
+import {useT} from '../i18n';
 import {Avatar} from './Avatar';
 import {BASE_PERMISSION_INFO, ORG_ROLE_INFO, PERMISSION_INFO, type BasePermission, type OrgRole, type RepoPermission} from '../lib/permissions';
 
@@ -23,6 +24,7 @@ export function UserPicker({
   onPick: (account: Account) => void;
   label: string;
 }) {
+  const t = useT();
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Account | null>(null);
   const searchQuery = useSearchUsers(query, mode === 'search');
@@ -54,13 +56,13 @@ export function UserPicker({
           onChange={e => {
             setQuery(e.target.value);
           }}
-          placeholder="Gõ để tìm…"
+          placeholder={t('settings.userPicker.placeholder')}
           block
           aria-label={label}
         />
       </FormControl>
       {mode === 'search' && searchQuery.isLoading && query.trim() !== '' ? (
-        <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 1}}>Đang tìm…</Text>
+        <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 1}}>{t('settings.userPicker.searching')}</Text>
       ) : null}
       {query.trim() !== '' && results.length > 0 ? (
         <Box
@@ -120,11 +122,11 @@ export function UserPicker({
       ((mode === 'search' && searchQuery.isSuccess) || mode === 'list') &&
       results.length === 0 ? (
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 1}}>
-          Không tìm thấy ai. Chỉ chọn được tài khoản có sẵn.
+          {t('settings.userPicker.none')}
         </Text>
       ) : null}
       {picked !== null && query.trim() === '' ? (
-        <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 1}}>Đã chọn: {picked.login}</Text>
+        <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', mt: 1}}>{t('settings.userPicker.picked', {login: picked.login})}</Text>
       ) : null}
     </Box>
   );
@@ -140,6 +142,8 @@ export function RoleSelect({
   onChange: (role: OrgRole) => void;
   label: string;
 }) {
+  // Đăng ký theo ngôn ngữ để mô tả mức quyền (getter) vẽ lại khi đổi ngôn ngữ.
+  useT();
   return (
     <FormControl>
       <FormControl.Label>{label}</FormControl.Label>
@@ -171,6 +175,8 @@ export function PermissionSelect({
   onChange: (permission: RepoPermission) => void;
   label: string;
 }) {
+  // Đăng ký theo ngôn ngữ để mô tả mức quyền (getter) vẽ lại khi đổi ngôn ngữ.
+  useT();
   return (
     <FormControl>
       <FormControl.Label>{label}</FormControl.Label>
@@ -204,6 +210,8 @@ export function BasePermissionSelect({
   onChange: (permission: BasePermission) => void;
   label: string;
 }) {
+  // Đăng ký theo ngôn ngữ để mô tả mức quyền (getter) vẽ lại khi đổi ngôn ngữ.
+  useT();
   return (
     <FormControl>
       <FormControl.Label>{label}</FormControl.Label>

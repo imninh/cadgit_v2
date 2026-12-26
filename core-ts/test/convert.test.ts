@@ -182,7 +182,7 @@ describe('bo truong mac dinh (spec/format.md §2.6, §6)', () => {
     expect(body).toContain('"alignPoint":[1000000,2000000,3000000]');
   });
 
-  it('can trai thi alignPoint thua bi bo (quy tac 3, PM 22/10/2026)', () => {
+  it('can trai thi alignPoint thua bi bo', () => {
     const { body } = entityToBlob({
       type: 'Text',
       geom: {

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Wt;
 
-/// <summary>CadGit.Core không phụ thuộc AutoCAD/WinForms (AGENTS.md §8, task P2-04).</summary>
+/// <summary>CadGit.Core không phụ thuộc AutoCAD/WinForms.</summary>
 public class NoDependencyTests
 {
     [Fact]

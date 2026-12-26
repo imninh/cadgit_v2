@@ -1,4 +1,6 @@
 import {screen} from '@testing-library/react';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 
 import {renderMarkdown} from './lib/markdown';
@@ -70,5 +72,45 @@ describe('LegalDocPage', () => {
     expect(await screen.findByRole('heading', {name: 'Chính sách quyền riêng tư'})).toBeInTheDocument();
     expect(container.querySelector('table')).not.toBeNull();
     expect(screen.getByText(/Nghị định 13\/2023/)).toBeInTheDocument();
+  });
+});
+
+/** bản dịch English của văn bản pháp lý (`legal/en/*.md`). */
+describe('LegalDocPage bản English', () => {
+  const VIETNAMESE = /[\u00C0-\u1EF9]/;
+  const read = (name: string) => readFileSync(resolve(process.cwd(), '..', 'legal', name), 'utf8');
+
+  it('trang terms hiện bản dịch, không còn dòng "chỉ có tiếng Việt"', async () => {
+    const {container} = renderWithProviders(<LegalDocPage kind="terms" />, '/terms', 'en');
+    expect(await screen.findByRole('heading', {name: 'Terms of Service'})).toBeInTheDocument();
+    expect(screen.getByText(/Reference translation only/)).toBeInTheDocument();
+    expect(screen.getByText(/Who can use it/)).toBeInTheDocument();
+    expect(screen.queryByText(/only available in Vietnamese/)).toBeNull();
+    expect(container.querySelector('[lang="vi"]')).toBeNull();
+    expect(container.textContent ?? '').not.toMatch(VIETNAMESE);
+  });
+
+  it('trang privacy hiện bản dịch và bảng dữ liệu', async () => {
+    const {container} = renderWithProviders(<LegalDocPage kind="privacy" />, '/privacy', 'en');
+    expect(await screen.findByRole('heading', {name: 'Privacy Policy'})).toBeInTheDocument();
+    expect(container.querySelector('table')).not.toBeNull();
+    expect(screen.getByText(/Decree 13\/2023/)).toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(VIETNAMESE);
+  });
+
+  it('bản Việt vẫn hiện bản Việt', async () => {
+    renderWithProviders(<LegalDocPage kind="terms" />, '/terms', 'vi');
+    expect(await screen.findByText(/Ai được dùng/)).toBeInTheDocument();
+  });
+
+  it('ba tệp bản dịch giữ nguyên các chỗ trống, ghi rõ là bản tham khảo, không có chữ Việt', () => {
+    for (const name of ['terms.md', 'privacy.md', 'eula.md']) {
+      const vi = read(name);
+      const en = read(`en/${name}`);
+      const placeholders = (text: string) => [...new Set(text.match(/<[a-z]+(?:-[a-z]+)+>/g) ?? [])].filter(p => !p.startsWith('<id'));
+      expect(placeholders(en).sort(), name).toEqual(placeholders(vi).sort());
+      expect(en).toMatch(/Reference translation only/);
+      expect(en, name).not.toMatch(VIETNAMESE);
+    }
   });
 });

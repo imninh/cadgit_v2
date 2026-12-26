@@ -4,7 +4,7 @@ using CadGit.Core.Repo;
 
 namespace CadGit.Core.Wt;
 
-/// <summary>Loại thay đổi trong working tree (docs/plan/plan.md §6.5).</summary>
+/// <summary>Loại thay đổi trong working tree.</summary>
 public static class StatusKind
 {
     public const string New = "new";
@@ -43,7 +43,10 @@ public sealed class StatusItem
     /// <summary>Thông tin layer mới. Chỉ dùng cho layer-modified.</summary>
     public LayerInfo? NewLayerInfo { get; }
 
-    public StatusItem(string id, string kind, string? oid, string? handle, string? layer, string? oldLayer, string? blob, string? oldBlob, LayerInfo? oldLayerInfo, LayerInfo? newLayerInfo)
+    /// <summary>Lý do entity không đưa vào kho được. Chỉ có ở mục unsupported do đọc/chuyển lỗi.</summary>
+    public string? Reason { get; }
+
+    public StatusItem(string id, string kind, string? oid, string? handle, string? layer, string? oldLayer, string? blob, string? oldBlob, LayerInfo? oldLayerInfo, LayerInfo? newLayerInfo, string? reason = null)
     {
         Id = id;
         Kind = kind;
@@ -55,6 +58,7 @@ public sealed class StatusItem
         OldBlob = oldBlob;
         OldLayerInfo = oldLayerInfo;
         NewLayerInfo = newLayerInfo;
+        Reason = reason;
     }
 }
 
@@ -71,7 +75,49 @@ public sealed class StatusResult
     }
 }
 
-/// <summary>So sánh working tree với cây của HEAD (docs/plan/plan.md §6.5, protocol §8).</summary>
+/// <summary>Mục status ứng với các object đã chọn theo `oid`.</summary>
+public sealed class ObjectSelection
+{
+    /// <summary>`StatusItem.Id` revert được.</summary>
+    public IReadOnlyList<string> Ids { get; }
+
+    /// <summary>Số object đã chọn mà bản vẽ không có thay đổi chưa commit.</summary>
+    public int Unchanged { get; }
+
+    /// <summary>Số object đã chọn đang không hỗ trợ hoặc xung đột (không revert được).</summary>
+    public int Blocked { get; }
+
+    private ObjectSelection(IReadOnlyList<string> ids, int unchanged, int blocked)
+    {
+        Ids = ids;
+        Unchanged = unchanged;
+        Blocked = blocked;
+    }
+
+    /// <summary>
+    /// Danh sách thay đổi của một commit chỉ biết `oid`, còn mục status của object đang có
+    /// trong bản vẽ có khóa `handle:`: ghép theo `oid`.
+    /// </summary>
+    public static ObjectSelection FromOids(StatusResult status, IEnumerable<string> oids)
+    {
+        var byOid = new Dictionary<string, StatusItem>();
+        foreach (var item in status.Items)
+        {
+            if (item.Oid != null) byOid[item.Oid] = item;
+        }
+        var ids = new List<string>();
+        int unchanged = 0, blocked = 0;
+        foreach (var oid in new HashSet<string>(oids))
+        {
+            if (!byOid.TryGetValue(oid, out var item)) unchanged++;
+            else if (item.Kind == StatusKind.Unsupported || item.Kind == StatusKind.Conflicted) blocked++;
+            else ids.Add(item.Id);
+        }
+        return new ObjectSelection(ids, unchanged, blocked);
+    }
+}
+
+/// <summary>So sánh working tree với cây của HEAD.</summary>
 public static class StatusService
 {
     /// <summary>
@@ -79,7 +125,15 @@ public static class StatusService
     /// `sync_mismatch` khi điểm đồng bộ lệch HEAD (kịch bản S14: commit sau đó
     /// sẽ bị từ chối vì không có trạng thái đáng tin).
     /// </summary>
-    public static StatusResult Compute(LocalRepo repo, IWorkingTree wt)
+    public static StatusResult Compute(LocalRepo repo, IWorkingTree wt) =>
+        Compare(repo, wt, repo.Refs.ReadHead().Hash);
+
+    /// <summary>
+    /// Như `Compute` nhưng so bản vẽ với cây của commit `baseHash` thay cho HEAD (B9:
+    /// CG_LOG so với commit đang chọn). Điểm đồng bộ vẫn phải khớp HEAD: bản vẽ lệch HEAD thì
+    /// `oid` trong bản vẽ không đáng tin với commit nào.
+    /// </summary>
+    public static StatusResult Compare(LocalRepo repo, IWorkingTree wt, string? baseHash)
     {
         if (wt.Units != repo.Config.Units)
         {
@@ -97,7 +151,7 @@ public static class StatusService
                 new Dictionary<string, object?> { ["sync"] = sync, ["head"] = headHash });
         }
 
-        var head = headHash == null ? EmptySnapshot() : repo.LoadSnapshot(headHash);
+        var head = baseHash == null ? EmptySnapshot() : repo.LoadSnapshot(baseHash);
         var tracked = new HashSet<string>(repo.Config.TrackedLayers);
         var index = repo.ReadIndex();
 
@@ -123,8 +177,24 @@ public static class StatusService
         }
 
         var observed = new HashSet<string>();
+        Dictionary<long, string>? oidByHandle = null;
         foreach (var single in noOid)
+        {
+            // Entity đọc lỗi tới mức không ra cả `oid`: tra handle trong index,
+            // để object của nó không bị coi là deleted khi còn trong bản vẽ.
+            if (single.Unsupported && TryParseHandle(single.Handle, out var handle))
+            {
+                oidByHandle ??= OidByHandle(index);
+                if (oidByHandle.TryGetValue(handle, out var known)
+                    && head.Objects.ContainsKey(known) && !byOid.ContainsKey(known))
+                {
+                    observed.Add(known);
+                    items.Add(UnsupportedItem(single, known, single.UnsupportedReason));
+                    continue;
+                }
+            }
             items.Add(NewItem(single, null));
+        }
 
         foreach (var pair in byOid)
         {
@@ -152,11 +222,14 @@ public static class StatusService
                 items.Add(NewItem(loser, null));
         }
 
-        // ---- deleted: oid trong HEAD (layer được theo dõi) mà bản vẽ không còn.
+        // ---- deleted: oid trong HEAD mà không còn thấy trên layer được theo dõi.
+        // Object của HEAD nằm trên layer vừa CG_UNTRACK cũng là deleted (plan §4):
+        // entity vẫn ở lại bản vẽ nhưng commit sau bỏ nó khỏi kho bản vẽ. Chỉ
+        // object có trong HEAD mới tính, nên layer chưa từng vào kho không sinh
+        // deleted.
         var deleted = new List<string>();
         foreach (var pair in head.Objects)
         {
-            if (!tracked.Contains(pair.Value.Layer)) continue;
             if (!observed.Contains(pair.Key)) deleted.Add(pair.Key);
         }
         deleted.Sort(Names.CompareCodePoints);
@@ -188,6 +261,12 @@ public static class StatusService
                 items.Add(new StatusItem("layer:" + key, StatusKind.LayerModified, null, null,
                     key, null, null, null, headInfo, info));
             }
+        }
+
+        foreach (var item in items)
+        {
+            if (item.Kind == StatusKind.Unsupported && item.Reason != null)
+                warnings.Add("unsupported handle " + item.Handle + ": " + item.Reason);
         }
 
         // ---- conflicted: oid trong conflicts.json lấn át mục thường.
@@ -237,9 +316,9 @@ public static class StatusService
     {
         if (!head.Objects.TryGetValue(oid, out var headObject))
             return NewItem(winner, oid);
-        var blob = BlobOf(winner);
+        var blob = BlobOf(winner, out var reason);
         if (blob == null)
-            return UnsupportedItem(winner);
+            return UnsupportedItem(winner, oid, reason);
         if (blob != headObject.Blob)
         {
             // Đổi nội dung (kể cả đổi cả layer): "modified" (như Diff.classify).
@@ -256,44 +335,75 @@ public static class StatusService
 
     private static StatusItem NewItem(WtEntity entity, string? keepOid)
     {
-        var blob = BlobOf(entity);
+        var blob = BlobOf(entity, out var reason);
         if (blob == null)
-            return UnsupportedItem(entity);
+            return UnsupportedItem(entity, entity.Oid, reason);
         return new StatusItem("handle:" + entity.Handle, StatusKind.New, keepOid, entity.Handle,
             entity.LayerKey, null, blob, null, null, null);
     }
 
-    private static StatusItem UnsupportedItem(WtEntity entity)
+    private static StatusItem UnsupportedItem(WtEntity entity, string? oid, string? reason)
     {
-        return new StatusItem("handle:" + entity.Handle, StatusKind.Unsupported, entity.Oid, entity.Handle,
-            entity.LayerKey, null, null, null, null, null);
+        return new StatusItem("handle:" + entity.Handle, StatusKind.Unsupported, oid, entity.Handle,
+            entity.LayerKey, null, null, null, null, null, reason);
     }
 
-    private static string? BlobOf(WtEntity entity)
+    /// <summary>Null khi entity không đưa vào kho được (kiểu chưa hỗ trợ, đọc lỗi, quá giới hạn).</summary>
+    private static string? BlobOf(WtEntity entity, out string? reason)
     {
-        if (entity.Unsupported) return null;
-        return EntityConverter.ToBlob(entity.ToWorkingTreeObject()).Hash;
+        if (entity.TryGetBlob(out _, out var hash, out var error))
+        {
+            reason = entity.UnsupportedReason;
+            return hash;
+        }
+        reason = error ?? entity.UnsupportedReason;
+        return null;
+    }
+
+    private static bool TryParseHandle(string text, out long handle)
+    {
+        return long.TryParse(text, System.Globalization.NumberStyles.AllowHexSpecifier,
+            System.Globalization.CultureInfo.InvariantCulture, out handle);
+    }
+
+    private static Dictionary<long, string> OidByHandle(Dictionary<string, IndexEntry> index)
+    {
+        var result = new Dictionary<long, string>();
+        foreach (var pair in index)
+        {
+            if (pair.Value.Handle != null) result[pair.Value.Handle.Value] = pair.Key;
+        }
+        return result;
+    }
+
+    /// <summary>Thứ tự handle theo giá trị số (hex); chuỗi không phải hex xếp sau, so byte.</summary>
+    private static int CompareHandles(string a, string b)
+    {
+        var isA = TryParseHandle(a, out var numberA);
+        var isB = TryParseHandle(b, out var numberB);
+        if (isA && isB) return numberA.CompareTo(numberB);
+        if (isA != isB) return isA ? -1 : 1;
+        return Names.CompareCodePoints(a, b);
     }
 
     /// <summary>
     /// Chọn entity giữ `oid` khi COPY (plan §6.1): entity có handle khớp `index`
     /// giữ; các entity còn lại là mới. Không xác định được thì giữ handle nhỏ
-    /// nhất (so byte) và ghi cảnh báo.
+    /// nhất (so theo số) và ghi cảnh báo.
     /// </summary>
     private static WtEntity ResolveCopy(string oid, List<WtEntity> group, Dictionary<string, IndexEntry> index, List<string> warnings)
     {
         if (index.TryGetValue(oid, out var entry) && entry.Handle != null)
         {
-            var indexed = entry.Handle.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             foreach (var entity in group)
             {
-                if (entity.Handle == indexed) return entity;
+                if (TryParseHandle(entity.Handle, out var handle) && handle == entry.Handle.Value) return entity;
             }
         }
         var winner = group[0];
         foreach (var entity in group)
         {
-            if (Names.CompareCodePoints(entity.Handle, winner.Handle) < 0) winner = entity;
+            if (CompareHandles(entity.Handle, winner.Handle) < 0) winner = entity;
         }
         warnings.Add("COPY trung oid " + oid + ": giu handle " + winner.Handle);
         return winner;

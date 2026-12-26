@@ -1,6 +1,7 @@
-# P9-01: loai khoi context build (image sach, nhe).
+# loai khoi context build (image sach, nhe).
 .env
 .env.prod
+.demo-credentials
 .git
 .gitignore
 node_modules
@@ -12,7 +13,7 @@ client/
 docs/
 data/
 tools/
-C:\cadgit-work\tmp
+paper-figures/
 *.log
 .dockerignore
 Dockerfile

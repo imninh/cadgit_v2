@@ -1,4 +1,4 @@
--- 013_pulls.sql — pull request (P7-01).
+-- 013_pulls.sql — pull request.
 --
 -- `number` tang dan theo repo va duoc cap phat bang mot dong dem (UPSERT co khoa
 -- dong), khong dung MAX()+1 vi de bi dua luong.

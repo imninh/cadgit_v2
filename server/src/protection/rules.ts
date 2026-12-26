@@ -1,5 +1,5 @@
 /**
- * Khớp quy tắc bảo vệ nhánh (P7-03). Hàm thuần, không đụng DB.
+ * Khớp quy tắc bảo vệ nhánh. Hàm thuần, không đụng DB.
  *
  * Mẫu là tên nhánh đầy đủ (`main`) hoặc tiền tố kết thúc bằng đúng một `*`
  * (`release/*`, `*`). Khi nhiều quy tắc cùng khớp, quy tắc cụ thể hơn thắng:

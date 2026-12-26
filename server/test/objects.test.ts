@@ -19,7 +19,7 @@ import {
   type FactoryObject,
 } from './factories.js';
 
-describe('kho object (P3-05)', () => {
+describe('kho object', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 

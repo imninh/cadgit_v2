@@ -1,10 +1,9 @@
 # spec/format.md — Định dạng object và mã băm (phiên bản 1)
 
-> **Trạng thái:** ĐÃ DUYỆT 21/10/2026 (P0-02). Chỉ PM được sửa. Worker thấy sai hoặc thiếu thì ghi vào báo cáo, không tự sửa.
 > **Mục đích:** hai bản cài đặt độc lập (TypeScript ở `core-ts`, C# ở `CadGit.Core`) phải cho ra **cùng từng byte** và **cùng mã băm** từ cùng một dữ liệu. Mọi quy tắc dưới đây tồn tại vì lý do đó.
 > **Từ khóa:** PHẢI, KHÔNG ĐƯỢC, NÊN theo nghĩa thông thường của đặc tả kỹ thuật.
-> Đọc kèm: `docs/plan/plan.md` §6.1–6.5, `spec/protocol.md`.
-> Làm rõ 16/11/2026 (PM, không đổi định dạng, không đổi vector): góc của `Arc` đo trong OCS (mục 6); bề rộng đỉnh của `Polyline2d` không được version (mục 4.3).
+> Đọc kèm: tài liệu thiết kế, `spec/protocol.md`.
+> Làm rõ 16/11/2026 (không đổi định dạng, không đổi vector): góc của `Arc` đo trong OCS (mục 6); bề rộng đỉnh của `Polyline2d` không được version (mục 4.3).
 
 ---
 
@@ -67,7 +66,7 @@ Không dùng `Math.round` của JavaScript (làm tròn nửa lên) hay `Math.Rou
 - `q6(x) = roundHalfEven(x * 1000000)`: **tọa độ, độ dài, chiều cao, bán kính** (đơn vị 1e-6 của đơn vị bản vẽ; bản vẽ tính bằng mét thì là micromet).
 - `q9(x) = roundHalfEven(x * 1000000000)`: **góc, tỉ lệ, bulge, thành phần vectơ pháp tuyến, hệ số**.
 - Kết quả có giá trị tuyệt đối vượt 2⁵³ − 1 là lỗi `number_out_of_range`: từ chối entity đó, không ghi bậy.
-- **Làm rõ (PM, 22/10/2026):** `roundHalfEven` đòi `|v| < 2⁵²` (mục 3.1), nên đầu vào `x` của `q6`/`q9` mà `x·10⁶` hoặc `x·10⁹` có `|v| ≥ 2⁵²` cũng là `number_out_of_range`. Hai điều kiện cùng có hiệu lực, điều kiện chặt hơn thắng. Với `q6` nghĩa là tọa độ phải nhỏ hơn khoảng 4,5·10⁹ đơn vị bản vẽ.
+- **Làm rõ (22/10/2026):** `roundHalfEven` đòi `|v| < 2⁵²` (mục 3.1), nên đầu vào `x` của `q6`/`q9` mà `x·10⁶` hoặc `x·10⁹` có `|v| ≥ 2⁵²` cũng là `number_out_of_range`. Hai điều kiện cùng có hiệu lực, điều kiện chặt hơn thắng. Với `q6` nghĩa là tọa độ phải nhỏ hơn khoảng 4,5·10⁹ đơn vị bản vẽ.
 
 Hằng số `1000000` và `1000000000` đều biểu diễn chính xác trong binary64. Phép nhân là một phép duy nhất, không được thay bằng chia hay nhân hai bước.
 
@@ -165,11 +164,17 @@ Tọa độ lấy theo hệ mà API AutoCAD.NET báo, cụ thể: hệ thế gi�
 
 **Giới hạn đã biết (B4, 12/11/2026):** đường DXF (`CadGit.Dxf`, netDxf) đọc POLYLINE 2D kiểu cũ thành `LWPolyline`, còn plugin trong AutoCAD giữ `Polyline2d`. Cùng một bản vẽ, nhập qua DXF và đọc trong AutoCAD cho ra kiểu object và hash khác nhau. Không trộn hai đường cho cùng một repo; muốn thống nhất phải đổi định dạng (cần chủ dự án duyệt).
 
-Kiểu chưa nằm trong bảng (Hatch, BlockReference, Dimension, Spline, Region, Image…) là **`unsupported`** ở phiên bản 1: không đi vào object, `CG_STATUS` báo cảnh báo (`docs/plan/plan.md` §6.5).
+Kiểu chưa nằm trong bảng (Hatch, BlockReference, Dimension, Spline, Region, Image…) là **`unsupported`** ở phiên bản 1: không đi vào object, `CG_STATUS` báo cảnh báo.
 
 **Giới hạn:** thân blob ≤ 1 MiB; `contents` ≤ 100.000 ký tự; số đỉnh ≤ 100.000. Vượt thì từ chối entity với lỗi `entity_too_large`.
 
 **`alignPoint` của `Text`** (làm rõ 22/10/2026): **bắt buộc** khi `hAlign` hoặc `vAlign` khác 0 (AutoCAD luôn có điểm căn lề khi căn lề khác trái–đường cơ sở), và **không được có** khi cả hai bằng 0. Blob vi phạm bị từ chối (`bad_object`, `bad_schema`).
+
+**Giá trị suy ra của `Text` căn lề** (D50, 03/12/2026; quy ước ở tầng ánh xạ từ bản vẽ, không đổi khóa, kiểu hay `spec/vectors/`). AutoCAD tự tính lại một số thuộc tính của Text căn lề từ điểm căn; nếu lưu giá trị AutoCAD báo thì sau clone chúng lệch một đơn vị làm tròn và sinh thay đổi giả. Vì vậy bên đọc bản vẽ phải ghi:
+
+- `hAlign` hoặc `vAlign` khác 0, và `hAlign` khác 3 (Aligned) và khác 5 (Fit): `position` **lấy bằng** `alignPoint`. Bên ghi ra bản vẽ đặt điểm căn và để AutoCAD tự tính điểm chèn. Bên hiển thị neo chữ tại `alignPoint`.
+- `hAlign` = 3 (Aligned) hoặc 5 (Fit): `position` và `alignPoint` là hai đầu mút do người vẽ đặt, giữ nguyên. `rotation` là góc trong OCS của vectơ từ `position` tới `alignPoint` **sau khi hai điểm đã làm tròn** `q6` (pháp tuyến đã làm tròn `q9`). Với Aligned, `height` bằng chiều cao AutoCAD báo nhân tỉ số (khoảng cách hai điểm đã làm tròn chia khoảng cách hai điểm chưa làm tròn); với Fit, `widthFactor` nhân cùng tỉ số đó và `height` giữ nguyên. Hai điểm trùng nhau thì giữ giá trị AutoCAD báo.
+- Căn trái đường cơ sở (cả hai bằng 0): không đổi.
 
 **Gấp tên (làm rõ 22/10/2026).** Mọi tên theo quy tắc `lowerAscii(NFC(tên))`, thứ tự **NFC trước rồi mới gấp chữ**: áp dụng cho `style` của `Text`/`MText` giống như `linetype` ở mục 4.3. (Thứ tự có ảnh hưởng: `A` + dấu huyền rời → NFC ra `À` rồi giữ nguyên; gấp trước rồi NFC sau ra `à`.)
 
@@ -247,7 +252,7 @@ Snapshot = {
 
 ## 9. Ví dụ chuẩn có mã băm thật
 
-Các ví dụ này được tính bằng một bản cài đặt độc lập nhỏ (không phải `core-ts`). **Worker PHẢI cho `core-ts` và `CadGit.Core` tái tạo đúng từng byte và từng hash** trước khi làm bất kỳ việc gì khác. Nếu không khớp, lỗi nằm ở bản cài đặt của worker hoặc ở đặc tả này: báo PM, không "sửa cho khớp".
+Các ví dụ này được tính bằng một bản cài đặt độc lập nhỏ (không phải `core-ts`). **`core-ts` và `CadGit.Core` PHẢI tái tạo đúng từng byte và từng hash** trước khi làm bất kỳ việc gì khác. Nếu không khớp, lỗi nằm ở bản cài đặt của worker hoặc ở đặc tả này: báo PM, không "sửa cho khớp".
 
 ### 9.1 Làm tròn và góc
 
@@ -349,7 +354,7 @@ Dùng cho `JsonWorkingTree` (test, e2e). Là cách mô phỏng một bản vẽ 
 
 ## 11. Cấu trúc `spec/vectors/` (hợp đồng giữa C# và TypeScript)
 
-`P1-01` sinh ra, PM kiểm tra độc lập rồi **đóng băng**; từ đó không ai được sửa nếu chưa có quyết định của PM.
+`core-ts/scripts` sinh ra, được kiểm độc lập rồi **đóng băng**.
 
 | Thư mục | Nội dung mỗi file | Dùng để kiểm tra |
 |---|---|---|

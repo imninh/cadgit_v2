@@ -37,14 +37,14 @@ namespace CadGit.AutoCAD.Commands
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);
-                var settings = PluginSettings.Load();
-                string token = CredentialStore.LoadToken() ?? string.Empty;
+                if (CommandHelpers.RefuseWhileMerging(doc, repo, "CG_PULL")) return;
+                string serverUrl = RepoServer.UrlOf(repo);
                 AsyncRunner.RunWithToken<PullPreview>(
                     doc,
                     "cadgit - Tải và tính gộp",
-                    settings.ServerUrl,
-                    token,
-                    (client, ct, progress) => PreviewAsync(client, repo, ct),
+                    serverUrl,
+                    RepoServer.TokenFor(serverUrl),
+                    (client, ct, progress) => PreviewAsync(client, repo, ct, progress),
                     preview => preview.Summary,
                     (active, preview) => PhaseTwo(active, repo, preview),
                     clearTokenOn401: false,
@@ -63,23 +63,24 @@ namespace CadGit.AutoCAD.Commands
             public string Summary { get; set; } = string.Empty;
             public bool HasConflicts { get; set; }
             public int ConflictCount { get; set; }
-            /// <summary>P5-12: tóm tắt thay đổi theo layer (nhiều dòng), in trước khi áp; rỗng khi không có commit mới.</summary>
+            /// <summary>tóm tắt thay đổi theo layer (nhiều dòng), in trước khi áp; rỗng khi không có commit mới.</summary>
             public string LayerSummaryText { get; set; } = string.Empty;
-            /// <summary>Số object "cần xem lại" thuộc layer đang theo dõi (P7-07); 0 khi không có hoặc không lấy được.</summary>
+            /// <summary>Số object "cần xem lại" thuộc layer đang theo dõi; 0 khi không có hoặc không lấy được.</summary>
             public int ImpactTrackedCount { get; set; }
             public string ImpactNote { get; set; } = string.Empty;
         }
 
-        internal static async Task<PullPreview> PreviewAsync(CadGitClient client, LocalRepo repo, CancellationToken ct)
+        internal static async Task<PullPreview> PreviewAsync(
+            CadGitClient client, LocalRepo repo, CancellationToken ct, IProgress<SyncProgress>? progress = null)
         {
-            var preview = await PreviewCoreAsync(client, repo, ct).ConfigureAwait(false);
+            var preview = await PreviewCoreAsync(client, repo, ct, progress).ConfigureAwait(false);
             preview.LayerSummaryText = FetchPushCommands.SummaryText(repo);
             await AttachImpactAsync(client, repo, preview, ct).ConfigureAwait(false);
             return preview;
         }
 
         /// <summary>
-        /// P7-07: đếm cờ "cần xem lại" thuộc layer cục bộ đang theo dõi. Lỗi mạng hay
+        /// đếm cờ "cần xem lại" thuộc layer cục bộ đang theo dõi. Lỗi mạng hay
         /// server cũ (chưa có API) không làm hỏng pull: chỉ bỏ qua dòng báo.
         /// </summary>
         private static async Task AttachImpactAsync(CadGitClient client, LocalRepo repo, PullPreview preview, CancellationToken ct)
@@ -96,7 +97,7 @@ namespace CadGit.AutoCAD.Commands
                     tracked.AddRange(repo.LoadSnapshot(remoteHash).Layers.Keys);
                 var flags = await client.GetImpactFlagsAsync(owner, repoName, ct).ConfigureAwait(false);
                 preview.ImpactTrackedCount = ImpactSummary.CountTracked(flags.Flags, tracked);
-                preview.ImpactNote = ImpactSummary.Describe(preview.ImpactTrackedCount, PluginSettings.Load().ServerUrl, owner, repoName);
+                preview.ImpactNote = ImpactSummary.Describe(preview.ImpactTrackedCount, client.ServerAddress, owner, repoName);
             }
             catch (OperationCanceledException)
             {
@@ -108,9 +109,11 @@ namespace CadGit.AutoCAD.Commands
             }
         }
 
-        private static async Task<PullPreview> PreviewCoreAsync(CadGitClient client, LocalRepo repo, CancellationToken ct)
+        private static async Task<PullPreview> PreviewCoreAsync(
+            CadGitClient client, LocalRepo repo, CancellationToken ct, IProgress<SyncProgress>? progress)
         {
-            var ui = NullSyncUi.Instance;
+            var ui = new CloneCommand.CollectingSyncUi();
+            if (progress != null) ui.Progress = progress;
             var service = new SyncService(client, ui);
             string owner = repo.Config.Remote != null ? repo.Config.Remote.Owner : string.Empty;
             string repoName = repo.Config.Remote != null ? repo.Config.Remote.Repo : string.Empty;
@@ -172,7 +175,7 @@ namespace CadGit.AutoCAD.Commands
         {
             var ed = doc.Editor;
             var settings = PluginSettings.Load();
-            var author = new CommitAuthor(settings.AuthorId, settings.AuthorName);
+            var author = RepoServer.AuthorFor(repo) ?? new CommitAuthor(settings.AuthorId, settings.AuthorName);
             PullResult result = ApplyPullCore(doc, repo, author, settings.AutoSaveQsave);
 
             if (result.Outcome == PullOutcome.UpToDate)

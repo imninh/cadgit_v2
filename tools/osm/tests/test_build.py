@@ -1,4 +1,4 @@
-"""Test cho tools/osm (P4-03): snapshot that, DXF tat dinh, mo duoc bang CLI.
+"""Test cho tools/osm: snapshot that, DXF tat dinh, mo duoc bang CLI.
 
 Chay (can PYTHONHASHSEED=0 de dung DXF tat dinh theo byte):
   set PYTHONHASHSEED=0; ..\\..\\.venv\\Scripts\\python -m pytest tools\\osm\\tests -q

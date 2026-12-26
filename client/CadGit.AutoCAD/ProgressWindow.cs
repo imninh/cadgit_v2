@@ -22,6 +22,12 @@ namespace CadGit.AutoCAD
 
         public CancellationToken Token => _cts.Token;
 
+        /// <summary>Chỉ `CG_SELFTEST` đặt: ghi lại mọi dòng tiến độ.</summary>
+        internal static System.Collections.Concurrent.ConcurrentQueue<string>? ReportedForTest;
+
+        /// <summary>Người dùng đã bấm Hủy (đọc được cả sau khi cửa sổ đóng).</summary>
+        public bool CancelRequested { get; private set; }
+
         public event EventHandler? Cancelled;
 
         public ProgressWindow(string title)
@@ -59,6 +65,7 @@ namespace CadGit.AutoCAD
             {
                 _cancelButton.Enabled = false;
                 _statusLabel.Text = "Đang hủy...";
+                CancelRequested = true;
                 _cts.Cancel();
                 Cancelled?.Invoke(this, EventArgs.Empty);
             };
@@ -70,19 +77,19 @@ namespace CadGit.AutoCAD
         /// <summary>Đặt trạng thái từ luồng nền (tự Invoke về luồng UI).</summary>
         public void Report(string message)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
+            ReportedForTest?.Enqueue(message);
+            try
             {
-                try
+                // Không chờ luồng chính; cửa sổ có thể đóng bất cứ lúc nào.
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(new Action(() =>
                 {
-                    Invoke(new Action<string>(Report), message);
-                }
-                catch (ObjectDisposedException)
-                {
-                }
-                return;
+                    if (!IsDisposed && !CancelRequested) _statusLabel.Text = message; // giữ chữ "Đang hủy..."
+                }));
             }
-            if (!IsDisposed) _statusLabel.Text = message;
+            catch (InvalidOperationException)
+            {
+            }
         }
 
         protected override void Dispose(bool disposing)

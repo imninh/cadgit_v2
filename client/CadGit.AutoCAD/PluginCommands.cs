@@ -53,7 +53,8 @@ namespace CadGit.AutoCAD
                         {
                             CadGitLog.Warn("CG_CONFIG: health check failed: " + url);
                         }
-                    });
+                    },
+                    touchesDrawing: false);
             }
             catch (System.Exception ex)
             {
@@ -82,9 +83,8 @@ namespace CadGit.AutoCAD
                     if (AcApp.ShowModalDialog(dialog) != System.Windows.Forms.DialogResult.OK) return;
                     token = dialog.Token;
                 }
-                // Lưu trước, xác thực qua GetMeAsync; 401 thì tự xóa.
+                // Chỉ lưu sau khi GetMeAsync xác nhận: nhập sai không làm mất token tốt đã có.
                 // Tác giả commit ghi ở lần CG_LOGIN gần nhất (commit được khi mất mạng).
-                CredentialStore.SaveToken(token);
                 AsyncRunner.RunWithToken<MeInfo>(
                     doc,
                     "cadgit - Đăng nhập",
@@ -92,8 +92,13 @@ namespace CadGit.AutoCAD
                     token,
                     (client, ct, progress) => client.GetMeAsync(ct),
                     me => "Đăng nhập: " + me.Login,
-                    (active, me) => CompleteLogin(me),
-                    clearTokenOn401: true);
+                    (active, me) =>
+                    {
+                        CredentialStore.SaveToken(settings.ServerUrl, token, me.Id, me.Login);
+                        CompleteLogin(me);
+                    },
+                    clearTokenOn401: true,
+                    touchesDrawing: false);
             }
             catch (System.Exception ex)
             {
@@ -128,6 +133,7 @@ namespace CadGit.AutoCAD
         /// </summary>
         internal static void SaveServerConfig(string url, bool autoSave)
         {
+            CredentialStore.BeforeServerChange();
             var settings = PluginSettings.Load();
             settings.ServerUrl = url;
             settings.AutoSaveQsave = autoSave;

@@ -9,7 +9,7 @@ import { findUserByLogin } from '../src/accounts/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
-describe('repo (P3-04)', () => {
+describe('repo', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 

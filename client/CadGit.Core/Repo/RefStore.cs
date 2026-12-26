@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -29,10 +30,10 @@ public sealed class HeadState
 public sealed class RefStore
 {
     private static readonly Regex BranchPattern =
-        new Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}[A-Za-z0-9_]$", RegexOptions.Compiled);
+        new Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}[A-Za-z0-9_]\\z", RegexOptions.Compiled);
 
     private static readonly Regex SingleCharPattern =
-        new Regex("^[A-Za-z0-9]$", RegexOptions.Compiled);
+        new Regex("^[A-Za-z0-9]\\z", RegexOptions.Compiled);
 
     private readonly string _repoDir;
     private readonly string _logsDir;
@@ -50,13 +51,18 @@ public sealed class RefStore
         if (!BranchPattern.IsMatch(name)) return false;
         if (name.Contains("//")) return false;
         if (name.Contains("..")) return false;
-        if (name.EndsWith(".lock")) return false;
+        foreach (var part in name.Split('/'))
+        {
+            if (part.EndsWith(".lock", StringComparison.Ordinal)) return false;
+        }
         return true;
     }
 
     private string HeadPath => Path.Combine(_repoDir, "HEAD");
-    private string BranchPath(string name) => Path.Combine(_repoDir, "refs", "heads", name.Replace('/', Path.DirectorySeparatorChar));
-    private string RemotePath(string name) => Path.Combine(_repoDir, "refs", "remotes", "origin", name.Replace('/', Path.DirectorySeparatorChar));
+    private string HeadsDir => Path.Combine(_repoDir, "refs", "heads");
+    private string RemotesDir => Path.Combine(_repoDir, "refs", "remotes", "origin");
+    private string BranchPath(string name) => Path.Combine(HeadsDir, name.Replace('/', Path.DirectorySeparatorChar));
+    private string RemotePath(string name) => Path.Combine(RemotesDir, name.Replace('/', Path.DirectorySeparatorChar));
 
     private static string ReadHashFile(string path)
     {
@@ -112,9 +118,7 @@ public sealed class RefStore
     public string? ReadBranch(string name)
     {
         RequireValidBranch(name);
-        var path = BranchPath(name);
-        if (!File.Exists(path)) return null;
-        return ReadHashFile(path);
+        return ReadExact(HeadsDir, name);
     }
 
     /// <summary>Ghi một nhánh (ghi reflog khi là nhánh đang checkout).</summary>
@@ -123,9 +127,11 @@ public sealed class RefStore
         RequireValidBranch(name);
         RequireHash(hash);
         var path = BranchPath(name);
+        var head = ReadHead();
+        // Kho cũ trên Windows có thể có HEAD `Main` trỏ vào tệp `main`: vẫn commit được như trước.
+        if (head.Branch != name || !File.Exists(path)) PrepareWrite(HeadsDir, name);
         var before = File.Exists(path) ? ReadHashFile(path) : Reflog.ZeroHash;
         AtomicFile.WriteAllText(path, hash + "\n");
-        var head = ReadHead();
         if (head.Branch == name)
             Reflog.Append(Path.Combine(_logsDir, "HEAD"), before, hash, note);
     }
@@ -138,7 +144,7 @@ public sealed class RefStore
         if (head.Branch == name)
             throw TreeErrors.InvalidSnapshot("không xóa được nhánh đang checkout: " + name);
         var path = BranchPath(name);
-        if (!File.Exists(path))
+        if (!ExistsExact(HeadsDir, name))
             throw TreeErrors.InvalidSnapshot("nhánh không tồn tại: " + name,
                 new Dictionary<string, object?> { ["branch"] = name });
         File.Delete(path);
@@ -147,16 +153,14 @@ public sealed class RefStore
     /// <summary>Liệt kê các nhánh (sắp theo byte).</summary>
     public List<string> ListBranches()
     {
-        return ListUnder(Path.Combine(_repoDir, "refs", "heads"));
+        return ListUnder(HeadsDir);
     }
 
     /// <summary>Đọc ref remote `refs/remotes/origin/*` (null khi chưa có).</summary>
     public string? ReadRemote(string name)
     {
         RequireValidBranch(name);
-        var path = RemotePath(name);
-        if (!File.Exists(path)) return null;
-        return ReadHashFile(path);
+        return ReadExact(RemotesDir, name);
     }
 
     /// <summary>Ghi ref remote (cập nhật khi fetch/pull).</summary>
@@ -164,13 +168,90 @@ public sealed class RefStore
     {
         RequireValidBranch(name);
         RequireHash(hash);
+        PrepareWrite(RemotesDir, name);
         AtomicFile.WriteAllText(RemotePath(name), hash + "\n");
+    }
+
+    /// <summary>Quên một nhánh remote (không còn trên máy chủ); chưa có thì thôi.</summary>
+    public void DeleteRemote(string name)
+    {
+        RequireValidBranch(name);
+        if (ExistsExact(RemotesDir, name)) File.Delete(RemotePath(name));
     }
 
     /// <summary>Liệt kê các nhánh remote đã fetch (sắp theo byte).</summary>
     public List<string> ListRemotes()
     {
-        return ListUnder(Path.Combine(_repoDir, "refs", "remotes", "origin"));
+        return ListUnder(RemotesDir);
+    }
+
+    /// <summary>
+    /// Hai tên nhánh khác nhau mà không lưu được cùng lúc: mỗi nhánh là một tệp, nên trên Windows
+    /// hai tên chỉ khác hoa thường (ở bất kỳ đoạn nào) là một, và `dev` không vừa là tệp vừa là
+    /// thư mục của `dev/x`. Kiểm giống nhau trên mọi hệ điều hành.
+    /// </summary>
+    public static bool Clashes(string a, string b)
+    {
+        if (a == b) return false;
+        var left = a.Split('/');
+        var right = b.Split('/');
+        for (int i = 0; i < left.Length && i < right.Length; i++)
+        {
+            if (left[i] == right[i]) continue;
+            return string.Equals(left[i], right[i], StringComparison.OrdinalIgnoreCase);
+        }
+        return true;
+    }
+
+    /// <summary>Ném lỗi nêu cả hai tên khi nhánh cục bộ `name` không lưu được cạnh các nhánh đang có.</summary>
+    public void RequireStorableBranch(string name)
+    {
+        RequireValidBranch(name);
+        RequireNoClash(HeadsDir, name);
+    }
+
+    /// <summary>Lời báo chung cho một cặp tên đụng nhau.</summary>
+    public static string ClashMessage(string name, string existing) =>
+        "nhánh '" + name + "' không lưu được cùng lúc với nhánh '" + existing
+        + "' (tên hay phần thư mục chỉ khác hoa thường, hoặc tên này là thư mục của tên kia)";
+
+    private static void RequireNoClash(string directory, string name)
+    {
+        foreach (var existing in ListUnder(directory))
+        {
+            if (Clashes(name, existing))
+                throw TreeErrors.InvalidSnapshot(ClashMessage(name, existing),
+                    new Dictionary<string, object?> { ["branch"] = name, ["existing"] = existing });
+        }
+    }
+
+    /// <summary>Từ chối tên đụng với nhánh đã có, và dọn thư mục rỗng đang chiếm chỗ của tệp ref.</summary>
+    private static void PrepareWrite(string directory, string name)
+    {
+        RequireNoClash(directory, name);
+        var path = Path.Combine(directory, name.Replace('/', Path.DirectorySeparatorChar));
+        if (Directory.Exists(path) && Directory.GetFiles(path, "*", SearchOption.AllDirectories).Length == 0)
+            Directory.Delete(path, true);
+    }
+
+    private static string? ReadExact(string directory, string name) =>
+        ExistsExact(directory, name)
+            ? ReadHashFile(Path.Combine(directory, name.Replace('/', Path.DirectorySeparatorChar)))
+            : null;
+
+    /// <summary>Như `File.Exists` nhưng phân biệt hoa thường cả trên Windows: hỏi `Main` không được trả `main`.</summary>
+    private static bool ExistsExact(string directory, string name)
+    {
+        if (!File.Exists(Path.Combine(directory, name.Replace('/', Path.DirectorySeparatorChar)))) return false;
+        foreach (var part in name.Split('/'))
+        {
+            var found = false;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(directory, part))
+                found |= Path.GetFileName(entry) == part;
+            if (!found) return false;
+            directory = Path.Combine(directory, part);
+        }
+        return true;
     }
 
     private static List<string> ListUnder(string directory)

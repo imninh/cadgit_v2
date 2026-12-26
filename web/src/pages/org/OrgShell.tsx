@@ -7,6 +7,7 @@ import {useOrg} from '../../api/queries';
 import {useAuth} from '../../auth/AuthContext';
 import {Avatar} from '../../components/Avatar';
 import {ErrorState, LoadingState, NoAccessState} from '../../components/states';
+import {useT} from '../../i18n';
 import {NotFoundPage} from '../NotFoundPage';
 
 /**
@@ -28,17 +29,18 @@ export function OrgShell({tab, children}: {tab: 'repos' | 'people' | 'teams' | '
   const params = useParams();
   const orgLogin = params.org ?? params.owner ?? '';
   const {me} = useAuth();
+  const t = useT();
   const orgQuery = useOrg(orgLogin);
 
-  if (orgQuery.isLoading) return <LoadingState label="Đang tải tổ chức…" />;
+  if (orgQuery.isLoading) return <LoadingState label={t('org.loading')} />;
   if (orgQuery.isError) {
     const error = orgQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy tổ chức" />;
+      return <NoAccessState title={t('org.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được tổ chức."
+        message={t('org.loadFailed')}
         onRetry={() => {
           void orgQuery.refetch();
         }}
@@ -46,7 +48,7 @@ export function OrgShell({tab, children}: {tab: 'repos' | 'people' | 'teams' | '
     );
   }
   const org = orgQuery.data;
-  if (org === undefined) return <LoadingState label="Đang tải tổ chức…" />;
+  if (org === undefined) return <LoadingState label={t('org.loading')} />;
 
   const myRole = org.myRole ?? null;
   const isOwner = myRole === 'owner';
@@ -66,30 +68,30 @@ export function OrgShell({tab, children}: {tab: 'repos' | 'people' | 'teams' | '
           <Text sx={{color: 'fg.muted', fontSize: 1}}>{org.login}</Text>
         </Box>
         {myRole !== null ? (
-          <Label variant={isOwner ? 'accent' : 'default'}>{isOwner ? 'Owner' : 'Member'}</Label>
+          <Label variant={isOwner ? 'accent' : 'default'}>{isOwner ? t('org.roles.owner') : t('org.roles.member')}</Label>
         ) : null}
-        {isSiteAdmin && !isOwner ? <Label variant="attention">Site admin</Label> : null}
+        {isSiteAdmin && !isOwner ? <Label variant="attention">{t('org.roles.siteAdmin')}</Label> : null}
       </Box>
       {org.description !== undefined && org.description !== null && org.description !== '' ? (
         <Text sx={{color: 'fg.muted', display: 'block', mb: 2}}>{org.description}</Text>
       ) : null}
-      <UnderlineNav aria-label="Điều hướng tổ chức" sx={{mt: 2, paddingLeft: 0, '& li:first-child > a': {paddingLeft: 0}}}>
+      <UnderlineNav aria-label={t('org.tabs.nav')} sx={{mt: 2, paddingLeft: 0, '& li:first-child > a': {paddingLeft: 0}}}>
         <UnderlineNav.Item as={Link} to={`/orgs/${org.login}`} aria-current={tab === 'repos' ? 'page' : undefined}>
-          <RepoIcon aria-hidden="true" /> Kho bản vẽ
+          <RepoIcon aria-hidden="true" /> {t('org.tabs.repos')}
         </UnderlineNav.Item>
         {canSeeMembers ? (
           <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/people`} aria-current={tab === 'people' ? 'page' : undefined}>
-            <PersonIcon aria-hidden="true" /> People
+            <PersonIcon aria-hidden="true" /> {t('org.tabs.people')}
           </UnderlineNav.Item>
         ) : null}
         {canSeeMembers ? (
           <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/teams`} aria-current={tab === 'teams' ? 'page' : undefined}>
-            <PeopleIcon aria-hidden="true" /> Teams
+            <PeopleIcon aria-hidden="true" /> {t('org.tabs.teams')}
           </UnderlineNav.Item>
         ) : null}
         {isOwner || isSiteAdmin ? (
           <UnderlineNav.Item as={Link} to={`/orgs/${org.login}/settings`} aria-current={tab === 'settings' ? 'page' : undefined}>
-            <GearIcon aria-hidden="true" /> Settings
+            <GearIcon aria-hidden="true" /> {t('org.tabs.settings')}
           </UnderlineNav.Item>
         ) : null}
       </UnderlineNav>

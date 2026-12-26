@@ -13,7 +13,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen:api": "openapi-typescript ../spec/openapi.yaml -o src/api/schema.d.ts",
-    "shots": "node scripts/screenshots.mjs",
     "preview": "vite preview --port 5180"
   },
   "dependencies": {

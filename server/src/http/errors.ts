@@ -60,7 +60,7 @@ export function sendError(
 /**
  * Middleware lỗi cuối cùng.
  *
- * - `ApiError` → trả đúng mã lỗi đã định.
+ * - `ApiError` → trả đúng mã lỗi đã định; loại 5xx thì ghi log kèm `requestId`.
  * - JSON sai cú pháp → `400 bad_request`.
  * - Thân quá lớn → `413 payload_too_large`.
  * - Còn lại → `500 internal` kèm `requestId`; chi tiết chỉ ghi log.
@@ -72,7 +72,17 @@ export function errorHandler(): ErrorRequestHandler {
       return;
     }
 
+    // Route ô ảnh, ô vector đặt header cache dài hạn trước khi dựng ô: lỗi thì không được để trình duyệt giữ lại.
+    if (res.hasHeader('Cache-Control')) res.setHeader('Cache-Control', 'no-store');
+    res.removeHeader('ETag');
+
+    const requestId = req.id ?? 'khong-ro';
+
     if (error instanceof ApiError) {
+      // Lỗi 5xx là lỗi của máy chủ: ghi lỗi gốc kèm mã yêu cầu, client không thấy.
+      if (error.status >= 500) {
+        console.error(`[${requestId}] loi khong luong truoc`, error.cause ?? error);
+      }
       sendError(res, error.status, error.code, error.message, error.details, error.headers);
       return;
     }
@@ -87,7 +97,6 @@ export function errorHandler(): ErrorRequestHandler {
       return;
     }
 
-    const requestId = req.id ?? 'khong-ro';
     // Chi tiết chi o log, khong lo ra phan hoi.
     console.error(`[${requestId}] loi khong luong truoc`, error);
     sendError(res, 500, 'internal', 'Lỗi máy chủ.', { requestId });

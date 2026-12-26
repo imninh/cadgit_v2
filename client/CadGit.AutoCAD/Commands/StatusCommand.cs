@@ -99,27 +99,20 @@ namespace CadGit.AutoCAD.Commands
             ui.StatusOverlay.Clear();
             if (ui.Status == null)
             {
-                ui.Status = new StatusPalette();
-                ui.Status.RefreshClicked += (s, e) =>
+                var palette = new StatusPalette();
+                ui.Status = palette;
+                palette.RefreshClicked += (s, e) => PaletteAction.Run(doc, "CG_STATUS Làm mới", () => Refresh(doc));
+                palette.RowActivated += (s, handle) => PaletteAction.Run(doc, "CG_STATUS zoom",
+                    () => ZoomTo(doc, ui.StatusOverlay, handle));
+                palette.Closed += (s, e) =>
                 {
-                    var active = AcApp.DocumentManager.MdiActiveDocument;
-                    if (active != null) Refresh(active);
-                };
-                ui.Status.RowActivated += (s, handle) =>
-                {
-                    var active = AcApp.DocumentManager.MdiActiveDocument;
-                    if (active != null) ZoomTo(active, DocUiRegistry.Get(active).StatusOverlay, handle);
-                };
-                ui.Status.Closed += (s, e) =>
-                {
-                    var active = AcApp.DocumentManager.MdiActiveDocument;
-                    if (active != null)
+                    if (ui.Status == palette)
                     {
-                        var state = DocUiRegistry.Get(active);
-                        state.StatusOverlay.Clear();
-                        if (state.Status != null) state.Status.Dispose();
-                        state.Status = null;
+                        ui.Status = null;
+                        DocUiRegistry.ClearWhenShown(doc, ui.StatusOverlay);
                     }
+                    // Sự kiện chạy từ chính palette: giải phóng sau.
+                    UiThread.Post(palette.Dispose);
                 };
             }
             ui.Status.Show(groups, result.Warnings, unsupportedSummary);
@@ -131,7 +124,8 @@ namespace CadGit.AutoCAD.Commands
         {
             // Loại entity từ blob trong kho (đã xóa/không hỗ trợ/layer không có blob).
             string? hash = item.Blob ?? item.OldBlob;
-            if (hash == null) return null;
+            // Object chưa commit thì blob chưa có trong kho: hỏi trước, không ném lỗi cho từng dòng.
+            if (hash == null || !repo.Objects.Has(hash)) return null;
             try
             {
                 var stored = repo.Objects.Get(hash);

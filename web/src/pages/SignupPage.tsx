@@ -9,22 +9,23 @@ import {useAuthConfig, useLoginAvailability, useSignup} from '../api/queries';
 import {OAuthButtons, TermsLinks} from '../components/OAuthButtons';
 import {EmptyState, LoadingState} from '../components/states';
 import {scorePassword} from '../lib/passwordStrength';
+import {apiErrorText, translate, useT} from '../i18n';
 
 const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 function friendlySignupError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 409) return 'Tên đăng nhập hoặc email đã được dùng.';
-    if (error.status === 403) return 'Đăng ký đang đóng trên máy chủ này.';
+    if (error.status === 409) return translate('account.signup.conflict');
+    if (error.status === 403) return translate('account.signup.closed');
     if (error.status === 429) {
       return error.retryAfter !== null
-        ? `Quá nhiều lượt đăng ký. Hãy thử lại sau ${error.retryAfter} giây.`
-        : 'Quá nhiều lượt đăng ký. Hãy thử lại sau ít phút.';
+        ? translate('account.signup.tooManyAfter', {seconds: error.retryAfter})
+        : translate('account.signup.tooMany');
     }
-    if (error.code === 'network_error') return error.message;
-    return error.message;
+    if (error.code === 'network_error') return apiErrorText(error, translate('account.signup.failed'));
+    return apiErrorText(error, translate('account.signup.failed'));
   }
-  return 'Đăng ký thất bại. Hãy thử lại.';
+  return translate('account.signup.failed');
 }
 
 /**
@@ -34,6 +35,7 @@ function friendlySignupError(error: unknown): string {
  */
 export function SignupPage() {
   const navigate = useNavigate();
+  const t = useT();
   const {refresh} = useAuth();
   const configQuery = useAuthConfig();
   const signupMutation = useSignup();
@@ -57,12 +59,12 @@ export function SignupPage() {
   }, [login]);
   const availabilityQuery = useLoginAvailability(debouncedLogin, debouncedLogin !== '');
 
-  if (configQuery.isLoading) return <LoadingState label="Đang tải cấu hình…" />;
+  if (configQuery.isLoading) return <LoadingState label={t('account.signup.loadingConfig')} />;
   if (configQuery.isError || configQuery.data === undefined) {
     return (
       <EmptyState
-        title="Không tải được trang đăng ký"
-        description="Hãy tải lại trang."
+        title={t('account.signup.loadFailedTitle')}
+        description={t('account.signup.reload')}
       />
     );
   }
@@ -71,11 +73,11 @@ export function SignupPage() {
     return (
       <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
         <Heading as="h1" sx={{fontSize: 4, mb: 2, textAlign: 'center'}}>
-          Đăng ký đang đóng
+          {t('account.signup.closedHeading')}
         </Heading>
         <EmptyState
-          title="Máy chủ này không mở đăng ký công khai"
-          description="Hãy liên hệ site admin để được tạo tài khoản."
+          title={t('account.signup.closedTitle')}
+          description={t('account.signup.closedDescription')}
         />
       </Box>
     );
@@ -87,23 +89,23 @@ export function SignupPage() {
     event.preventDefault();
     const trimmed = login.trim();
     if (!LOGIN_PATTERN.test(trimmed)) {
-      setLoginError('Tên đăng nhập: chữ/số, bắt đầu bằng chữ/số, tối đa 39 ký tự, gạch nối ở giữa.');
+      setLoginError(t('account.loginPattern'));
       return;
     }
     if (availabilityQuery.data === true) {
-      setLoginError('Tên đăng nhập đã được dùng.');
+      setLoginError(t('account.loginTaken'));
       return;
     }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
-      setFormError('Địa chỉ email chưa đúng.');
+      setFormError(t('account.emailInvalid'));
       return;
     }
     if (password.length < 8) {
-      setFormError('Mật khẩu tối thiểu 8 ký tự.');
+      setFormError(t('account.passwordMin8'));
       return;
     }
     if (!acceptTerms) {
-      setFormError('Bạn cần đồng ý Điều khoản dịch vụ và Chính sách quyền riêng tư.');
+      setFormError(t('account.mustAcceptTerms'));
       return;
     }
     setLoginError(null);
@@ -126,11 +128,11 @@ export function SignupPage() {
   return (
     <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
       <Heading as="h1" sx={{fontSize: 4, mb: 1, textAlign: 'center'}}>
-        Tạo tài khoản cadgit
+        {t('account.signup.title')}
       </Heading>
       <Text sx={{color: 'fg.muted', display: 'block', textAlign: 'center', mb: 3}}>
-        Đã có tài khoản?{' '}
-        <RouterLink to="/login">Đăng nhập</RouterLink>
+        {t('account.signup.haveAccount')}{' '}
+        <RouterLink to="/login">{t('account.signup.signIn')}</RouterLink>
       </Text>
       <OAuthButtons providers={config.oauthProviders} />
       <Box
@@ -146,7 +148,7 @@ export function SignupPage() {
           </Flash>
         ) : null}
         <FormControl required id="signup-login">
-          <FormControl.Label>Tên đăng nhập</FormControl.Label>
+          <FormControl.Label>{t('account.fields.username')}</FormControl.Label>
           <TextInput
             value={login}
             onChange={e => {
@@ -155,23 +157,23 @@ export function SignupPage() {
             }}
             placeholder="ten-cua-ban"
             autoComplete="username"
-            aria-label="Tên đăng nhập"
+            aria-label={t('account.fields.username')}
             block
             validationStatus={loginError !== null ? 'error' : undefined}
           />
           {loginError !== null ? (
             <FormControl.Validation variant="error">{loginError}</FormControl.Validation>
           ) : availabilityQuery.data === true ? (
-            <FormControl.Validation variant="error">Tên đăng nhập đã được dùng.</FormControl.Validation>
+            <FormControl.Validation variant="error">{t('account.loginTaken')}</FormControl.Validation>
           ) : availabilityQuery.data === false && debouncedLogin !== '' ? (
-            <FormControl.Caption>Tên này còn trống.</FormControl.Caption>
+            <FormControl.Caption>{t('account.signup.loginAvailable')}</FormControl.Caption>
           ) : (
-            <FormControl.Caption>Dùng trong URL, không đổi được sau khi tạo.</FormControl.Caption>
+            <FormControl.Caption>{t('account.loginHint')}</FormControl.Caption>
           )}
         </FormControl>
         <Box sx={{mt: 3}}>
           <FormControl required id="signup-email">
-            <FormControl.Label>Email</FormControl.Label>
+            <FormControl.Label>{t('account.fields.email')}</FormControl.Label>
             <TextInput
               type="email"
               value={email}
@@ -179,14 +181,14 @@ export function SignupPage() {
                 setEmail(e.target.value);
               }}
               autoComplete="email"
-              aria-label="Email"
+              aria-label={t('account.fields.email')}
               block
             />
           </FormControl>
         </Box>
         <Box sx={{mt: 3}}>
           <FormControl required id="signup-password">
-            <FormControl.Label>Mật khẩu (tối thiểu 8 ký tự)</FormControl.Label>
+            <FormControl.Label>{t('account.signup.passwordLabel')}</FormControl.Label>
             <TextInput
               type="password"
               value={password}
@@ -194,7 +196,7 @@ export function SignupPage() {
                 setPassword(e.target.value);
               }}
               autoComplete="new-password"
-              aria-label="Mật khẩu (tối thiểu 8 ký tự)"
+              aria-label={t('account.signup.passwordLabel')}
               block
             />
             {password.length > 0 ? (
@@ -232,12 +234,12 @@ export function SignupPage() {
               }}
             />
             <FormControl.Label>
-              Tôi đồng ý với <TermsLinks />
+              {t.rich('account.iAgree', {terms: <TermsLinks />})}
             </FormControl.Label>
           </FormControl>
         </Box>
         <Button type="submit" variant="primary" block disabled={signupMutation.isPending} sx={{mt: 3}}>
-          {signupMutation.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
+          {signupMutation.isPending ? t('account.signup.submitting') : t('account.signup.submit')}
         </Button>
       </Box>
     </Box>

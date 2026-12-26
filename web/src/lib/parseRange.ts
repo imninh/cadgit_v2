@@ -1,5 +1,5 @@
 /**
- * Tách phạm vi compare `base...head` (P6-04). Tên nhánh có thể chứa `/`
+ * Tách phạm vi compare `base...head`. Tên nhánh có thể chứa `/`
  * (mã hóa URL từng vế); hash đầy đủ không chứa `/`. Dấu `...` phân tách
  * (tên ref Git cấm `..` nên không nhập nhằng).
  */

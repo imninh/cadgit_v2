@@ -2,7 +2,8 @@
  * Khung Express 5: CORS giới hạn, giới hạn thân JSON, `requestId`, định dạng lỗi.
  */
 
-import express, { type Express, type RequestHandler } from 'express';
+import compression from 'compression';
+import express, { type Express, type Request, type RequestHandler, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,7 @@ import { signupRoutes } from './auth/signup.js';
 import type { Config } from './config.js';
 import { gitRoutes } from './git/routes.js';
 import { eventsRoutes } from './events/routes.js';
+import { RasterService } from './read/raster/service.js';
 import { readRoutes } from './read/routes.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { requestId } from './http/requestId.js';
@@ -24,6 +26,7 @@ import { notificationsRoutes } from './notifications/routes.js';
 import { impactRoutes } from './impact/routes.js';
 import { layerOwnerRoutes } from './layers/routes.js';
 import { layerSubscriptionRoutes } from './layers/subscriptions.js';
+import { createMergeInfo } from './pulls/mergeInfo.js';
 import { pullsRoutes } from './pulls/routes.js';
 import { protectionRoutes } from './protection/routes.js';
 import { repoRoutes } from './repos/routes.js';
@@ -32,7 +35,7 @@ import { repoRoutes } from './repos/routes.js';
 export const JSON_BODY_LIMIT = '1mb';
 
 /**
- * Thư mục build của web (P6-01). `WEB_DIST` trỏ tới `web/dist`; mặc định là
+ * Thư mục build của web. `WEB_DIST` trỏ tới `web/dist`; mặc định là
  * `web/dist` cạnh repo (đúng cả khi chạy từ `src/` lẫn `dist/` đã build).
  */
 export function webDistDir(): string {
@@ -59,6 +62,13 @@ export function corsMiddleware(origin: string): RequestHandler {
   };
 }
 
+/** Nén JSON, chữ và vector tile. PNG và ảnh khác đã nén sẵn nên bỏ qua. */
+function shouldCompress(req: Request, res: Response): boolean {
+  const type = String(res.getHeader('Content-Type') ?? '');
+  if (type.startsWith('application/vnd.mapbox-vector-tile')) return true;
+  return compression.filter(req, res);
+}
+
 /**
  * Tạo app Express.
  *
@@ -75,6 +85,8 @@ export function createApp(
   app.disable('x-powered-by');
   app.use(requestId());
   app.use(corsMiddleware(config.corsOrigin));
+
+  app.use(compression({ filter: shouldCompress }));
 
   // Route nap object co gioi han than lon hon (5 MiB theo protocol §3), nen
   // dat TRUOC parser chung. body-parser bo qua route da parse roi.
@@ -107,14 +119,20 @@ export function createApp(
   }
 
   // Cookie phiên chỉ `Secure` khi chạy thật (trên http://localhost thì trình
-  // duyệt sẽ không lưu cookie).
-  const secureCookie = config.nodeEnv === 'production';
+  // duyệt sẽ không lưu cookie); gói demo tắt bằng `COOKIE_SECURE=false`.
+  const { secureCookie } = config;
   const routeOptions = {
     anonRateLimitPerMinute: config.anonRateLimitPerMinute,
     newAccountRepoLimit: config.newAccountRepoLimit,
   };
   app.use('/api/v1', gitRoutes(pool, routeOptions));
-  app.use('/api/v1', readRoutes(pool, routeOptions));
+  const raster = new RasterService(pool, {
+    cacheDir: config.rasterCache.dir,
+    cacheMaxBytes: config.rasterCache.maxBytes,
+  });
+  // Một bộ nhớ chung cho danh sách pull request và trang chủ.
+  const mergeInfo = createMergeInfo(pool);
+  app.use('/api/v1', readRoutes(pool, routeOptions, raster, mergeInfo));
   app.use('/api/v1', eventsRoutes(pool, routeOptions));
   app.use('/api/v1', authRoutes(pool, secureCookie));
   app.use('/api/v1', signupRoutes(pool, config, secureCookie));
@@ -122,7 +140,7 @@ export function createApp(
   app.use('/api/v1', accountRoutes(pool, routeOptions));
   app.use('/api/v1', orgRoutes(pool, routeOptions));
   app.use('/api/v1', repoRoutes(pool, routeOptions));
-  app.use('/api/v1', pullsRoutes(pool, routeOptions));
+  app.use('/api/v1', pullsRoutes(pool, routeOptions, mergeInfo));
   app.use('/api/v1', commentsRoutes(pool, routeOptions));
   app.use('/api/v1', notificationsRoutes(pool, routeOptions));
   app.use('/api/v1', protectionRoutes(pool, routeOptions));
@@ -130,9 +148,9 @@ export function createApp(
   app.use('/api/v1', layerOwnerRoutes(pool, routeOptions));
   app.use('/api/v1', layerSubscriptionRoutes(pool, routeOptions));
 
-  // Phục vụ web build (P6-01): file tĩnh + `index.html` cho mọi GET không
+  // Phục vụ web build: file tĩnh + `index.html` cho mọi GET không
   // thuộc `/api`. Cố ý dùng middleware (không phải route) để contract test
-  // (P3-10) không nhìn thấy: mọi route Express đều phải có trong openapi.
+  // không nhìn thấy: mọi route Express đều phải có trong openapi.
   // Asset Vite luôn nằm dưới `/assets/`; thiếu file ở đó thì 404 chứ không
   // trả `index.html` (kẻo script nhận nhầm HTML).
   const webIndex = path.join(webDistDir(), 'index.html');

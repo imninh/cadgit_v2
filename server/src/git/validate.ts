@@ -1,7 +1,7 @@
 /**
  * Kiểm tra object theo `spec/protocol.md` §3 (7 bước).
  *
- * Server dùng lại `core-ts` cho chuẩn hóa, hash và **schema nghiêm ngặt** (P1-02a) —
+ * Server dùng lại `core-ts` cho chuẩn hóa, hash và **schema nghiêm ngặt** —
  * không tự kiểm lần hai. Lỗi của `core-ts` được dịch sang lỗi HTTP 422
  * `bad_object` kèm `details.reason` (`spec/protocol.md` §10).
  */
@@ -70,7 +70,10 @@ export function toApiError(error: unknown): ApiError {
       typeof detail === 'string' ? { path: detail } : {},
     );
   }
-  return new ApiError(500, 'internal', 'Lỗi máy chủ.');
+  // Giữ lỗi gốc cho `errorHandler` ghi log; phản hồi không chứa nó.
+  const internal = new ApiError(500, 'internal', 'Lỗi máy chủ.');
+  internal.cause = error;
+  return internal;
 }
 
 /** Một object trong lô gửi lên. */
@@ -125,7 +128,7 @@ export interface ParsedObject {
 /**
  * Đọc và kiểm tra thân object (bước 3 + 4).
  *
- * Cây và commit dùng **hàm nghiêm ngặt của `core-ts`** (P1-02a): sai schema thì
+ * Cây và commit dùng **hàm nghiêm ngặt của `core-ts`**: sai schema thì
  * `bad_schema`, vi phạm bất biến thì `tree_invariant`.
  */
 export function parseAndCheck(object: WireObject): ParsedObject {

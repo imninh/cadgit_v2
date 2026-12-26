@@ -9,6 +9,7 @@ import {CommitRow} from '../components/CommitRow';
 import {RepoHeader} from '../components/RepoHeader';
 import {RepoTabsBar} from '../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
+import {useT} from '../i18n';
 import {LayerFilter} from '../components/ChangeList';
 import {groupByDay} from '../lib/groupByDay';
 import {layoutGraph} from '../lib/layoutGraph';
@@ -21,6 +22,7 @@ const PAGE_SIZE = 30;
  * layer, tải thêm bằng `nextBefore` (không cuộn vô hạn).
  */
 export function CommitsPage() {
+  const t = useT();
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
@@ -54,21 +56,21 @@ export function CommitsPage() {
   );
 
   if (branchesQuery.isSuccess && branches.length === 0) {
-    return <EmptyState title="Chưa có commit nào" description="Kho bản vẽ chưa có nhánh nào." />;
+    return <EmptyState title={t('history.commits.noBranchesTitle')} description={t('history.commits.noBranchesDescription')} />;
   }
   if (branchesQuery.isLoading) {
-    return <LoadingState label="Đang tải nhánh…" />;
+    return <LoadingState label={t('history.commits.loadingBranches')} />;
   }
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('history.repo.loading')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('history.repo.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('history.repo.loadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -76,7 +78,7 @@ export function CommitsPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('history.repo.loading')} />;
 
   const commits = (commitsQuery.data?.pages ?? []).flatMap(page => page.items);
   const groups = groupByDay(commits);
@@ -89,7 +91,7 @@ export function CommitsPage() {
       <Box sx={{py: 3}}>
         <Box sx={{display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap', mb: 3}}>
           <Heading as="h2" sx={{fontSize: 2}}>
-            Commits · {shortBranchName(resolvedBranch)}
+            {t('history.commits.heading', {branch: shortBranchName(resolvedBranch)})}
           </Heading>
           <Box sx={{flexGrow: 1}} />
           {layersQuery.data !== undefined && layersQuery.data.length > 0 ? (
@@ -97,17 +99,17 @@ export function CommitsPage() {
           ) : null}
         </Box>
         {commitsQuery.isLoading ? (
-          <LoadingState label="Đang tải commits…" />
+          <LoadingState label={t('history.commits.loading')} />
         ) : commitsQuery.isError ? (
           <ErrorState
-            message="Không tải được lịch sử commit."
+            message={t('history.commits.loadFailed')}
             onRetry={() => {
               void commitsQuery.refetch();
             }}
           />
         ) : commits.length === 0 ? (
           <EmptyState
-            title={layer === '' ? 'Chưa có commit nào' : 'Không có commit nào đụng tới layer này'}
+            title={layer === '' ? t('history.commits.empty') : t('history.commits.emptyLayer')}
           />
         ) : (
           <Box>
@@ -141,11 +143,11 @@ export function CommitsPage() {
                 }}
                 disabled={commitsQuery.isFetchingNextPage}
               >
-                {commitsQuery.isFetchingNextPage ? 'Đang tải…' : 'Tải thêm'}
+                {commitsQuery.isFetchingNextPage ? t('history.commits.loadingMore') : t('history.commits.loadMore')}
               </Button>
             ) : (
               <Box sx={{color: 'fg.muted', fontSize: 1, mt: 2, minHeight: `${ROW_HEIGHT}px`}}>
-                Hết lịch sử ({commits.length} commit).
+                {t('history.commits.end', {count: commits.length})}
               </Box>
             )}
           </Box>

@@ -22,7 +22,7 @@ const LAYERS = {
   A: { name: 'A', props: { color: 'aci:7', linetype: 'continuous', lineweight: 'default' } },
 };
 
-describe('nhap commit va thay doi (P3-05)', () => {
+describe('nhap commit va thay doi', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

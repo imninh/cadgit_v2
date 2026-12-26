@@ -1,4 +1,4 @@
-# tools/osm — snapshot OSM và dựng DXF demo (P4-03)
+# tools/osm: dựng bản vẽ DXF từ dữ liệu OpenStreetMap
 
 Dựng repo demo bằng dữ liệu **thật** (OpenStreetMap, khu Đại học Bách khoa
 Hà Nội). Chỉ bước tải gọi mạng; dựng demo không gọi mạng.
@@ -27,7 +27,6 @@ Hà Nội). Chỉ bước tải gọi mạng; dựng demo không gọi mạng.
    snapshot rồi phục hồi điểm đồng bộ layer `0` (đọc trước khi dựng lại).
    `--only-oid` + `--source-dxf`: thay hình học đúng các oid đó bằng phiên
    bản trong DXF đích (tình huống xung đột). Mọi tọa độ đều từ snapshot.
-4. `scripts/seed-demo.ps1` — dựng repo demo (xem TESTING.md).
 
 ## Tái lập được theo byte
 
@@ -41,7 +40,7 @@ GUID, dấu ezdxf). Thực thể được sắp theo (layer, oid) trước khi g
 File do ezdxf tạo có sẵn MATERIAL, MLEADERSTYLE, ACDBDICTIONARYWDFLT,
 ACDBPLACEHOLDER, DICTIONARYVAR và hai DICTIONARY chứa chúng; netDxf
 (`DxfWorkingTree`, `CadGit.Dxf`) không ghi lại các loại này nên rào
-`lossy_write` (D37) nổ ngay lần ghi đầu tiên. `purge_netdxf_drops` xóa các
+`lossy_write` nổ ngay lần ghi đầu tiên. `purge_netdxf_drops` xóa các
 object mẫu ở mức văn bản (giữ CRLF), kèm tham chiếu tới chúng: mục trong
 DICTIONARY cha, nhóm `390` của LAYER (đưa về `0` giống file netDxf tự ghi —
 **không được xóa hẳn**: AutoCAD báo `Did not receive PlotStyleName` rồi
@@ -56,9 +55,33 @@ Không bao giờ dùng ezdxf lưu đè lên file do netDxf đã ghi (làm hỏng
 dạng 6 DICTIONARY của netDxf) — `update_working.py` luôn dựng lại từ
 snapshot thay vì sửa tại chỗ.
 
+## Bản cắt cỡ lớn từ `.osm.pbf`
+
+```text
+python -I tools/osm/pbf_to_dxf.py <vietnam.osm.pbf> <ra.dxf> [--limit N]
+```
+
+Cắt theo ranh giới `admin_level=4` "Thành phố Hà Nội" (không dựng được thì
+truyền `--bbox tây,nam,đông,bắc`), cùng phép chiếu, gốc tọa độ và XData như
+`build_dxf.py`. Trên web đặt georeference của kho: EPSG 32648, gốc
+(580000, 2320000), góc 0, tỉ lệ 1.
+
+- Layer: `BUILDING`, `ROAD_MAJOR` (motorway, trunk, primary, secondary,
+  tertiary và `_link`), `ROAD_MINOR` (mọi `highway` còn lại), `RAILWAY`,
+  `WATER`, `WATERWAY`, `LANDUSE_<giá trị>`, `ADMIN_BOUNDARY`, `POI` (TEXT,
+  chỉ từ node có `name`).
+- Đối tượng giao ranh giới được giữ nguyên, không cắt hình tại biên.
+  `ADMIN_BOUNDARY` chỉ giữ vòng có ít nhất nửa diện tích nằm trong Hà Nội.
+- Vùng: mỗi vòng ngoài thành một polyline kín, lỗ bị bỏ và được đếm.
+- `--limit N` lấy mẫu N entity trải đều (tất định theo băm khóa OSM); số lỗ
+  đã bỏ vẫn đếm trên toàn bộ dữ liệu.
+- Tệp nguồn và DXF để ngoài repo. Chạy với `-I`. `-I` bỏ qua
+  `PYTHONHASHSEED`, nên phần OBJECTS của DXF có thể đổi thứ tự giữa hai lần
+  chạy; phần ENTITIES giống nhau.
+
 ## Môi trường
 
-`tools/requirements.txt` (ghim phiên bản), venv ở `tools/.venv`
-(`PIP_CACHE_DIR=C:\cadgit-work\pip-cache`). Máy cần Python 3.12. Test:
+`tools/requirements.txt` (ghim phiên bản), venv ở `tools/.venv`.
+Máy cần Python 3.12. Test:
 `PYTHONHASHSEED=0 tools/.venv/Scripts/python -m pytest tools/osm/tests -q`
 (không gọi mạng; có một test gọi CLI `cadgit` đã build).

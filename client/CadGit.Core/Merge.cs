@@ -106,9 +106,9 @@ public static class Merge
     /// </summary>
     public static MergeResult MergeSnapshots(Snapshot @base, Snapshot ours, Snapshot theirs)
     {
-        var baseSnapshot = SnapshotValidator.Validate(SnapshotValidator.ToJObject(@base));
-        var oursSnapshot = SnapshotValidator.Validate(SnapshotValidator.ToJObject(ours));
-        var theirsSnapshot = SnapshotValidator.Validate(SnapshotValidator.ToJObject(theirs));
+        SnapshotValidator.Check(@base);
+        SnapshotValidator.Check(ours);
+        SnapshotValidator.Check(theirs);
 
         var mergedLayers = new SortedDictionary<string, LayerInfo>(Utf8StringComparer.Instance);
         var mergedObjects = new SortedDictionary<string, ObjectState>(Utf8StringComparer.Instance);
@@ -116,15 +116,15 @@ public static class Merge
 
         // ---------------------------------------------------------------- layer
         var layerKeys = new SortedSet<string>(Utf8StringComparer.Instance);
-        foreach (var key in baseSnapshot.Layers.Keys) layerKeys.Add(key);
-        foreach (var key in oursSnapshot.Layers.Keys) layerKeys.Add(key);
-        foreach (var key in theirsSnapshot.Layers.Keys) layerKeys.Add(key);
+        foreach (var key in @base.Layers.Keys) layerKeys.Add(key);
+        foreach (var key in ours.Layers.Keys) layerKeys.Add(key);
+        foreach (var key in theirs.Layers.Keys) layerKeys.Add(key);
 
         foreach (var key in layerKeys)
         {
-            baseSnapshot.Layers.TryGetValue(key, out var baseInfo);
-            oursSnapshot.Layers.TryGetValue(key, out var ourInfo);
-            theirsSnapshot.Layers.TryGetValue(key, out var theirInfo);
+            @base.Layers.TryGetValue(key, out var baseInfo);
+            ours.Layers.TryGetValue(key, out var ourInfo);
+            theirs.Layers.TryGetValue(key, out var theirInfo);
 
             // §6.4: phiên bản 1 không có thao tác gỡ layer khỏi theo dõi, nên một layer
             // có ở base mà vắng ở một bên là dữ liệu không hợp lệ.
@@ -147,15 +147,15 @@ public static class Merge
 
         // ---------------------------------------------------------------- object
         var oids = new SortedSet<string>(Utf8StringComparer.Instance);
-        foreach (var oid in baseSnapshot.Objects.Keys) oids.Add(oid);
-        foreach (var oid in oursSnapshot.Objects.Keys) oids.Add(oid);
-        foreach (var oid in theirsSnapshot.Objects.Keys) oids.Add(oid);
+        foreach (var oid in @base.Objects.Keys) oids.Add(oid);
+        foreach (var oid in ours.Objects.Keys) oids.Add(oid);
+        foreach (var oid in theirs.Objects.Keys) oids.Add(oid);
 
         foreach (var oid in oids)
         {
-            baseSnapshot.Objects.TryGetValue(oid, out var baseObject);
-            oursSnapshot.Objects.TryGetValue(oid, out var ourObject);
-            theirsSnapshot.Objects.TryGetValue(oid, out var theirObject);
+            @base.Objects.TryGetValue(oid, out var baseObject);
+            ours.Objects.TryGetValue(oid, out var ourObject);
+            theirs.Objects.TryGetValue(oid, out var theirObject);
 
             var baseState = ToState(baseObject);
             var ourState = ToState(ourObject);
@@ -314,57 +314,79 @@ public static class Merge
     public static Snapshot ResolveConflict(
         Snapshot merged, Conflict conflict, ConflictChoice choice, string? newOid = null)
     {
-        var snapshot = SnapshotValidator.Validate(SnapshotValidator.ToJObject(merged));
+        return ResolveConflicts(merged, new[] { (conflict, choice, newOid) });
+    }
 
+    /// <summary>
+    /// Giải nhiều xung đột theo thứ tự, kết quả như gọi `ResolveConflict` lần lượt nhưng
+    /// chỉ kiểm và chép snapshot một lần.
+    /// </summary>
+    public static Snapshot ResolveConflicts(
+        Snapshot merged, IReadOnlyList<(Conflict Conflict, ConflictChoice Choice, string? NewOid)> resolutions)
+    {
+        if (resolutions.Count == 0) return merged;
+        SnapshotValidator.Check(merged);
+        var layers = CopyLayers(merged);
+        var objects = CopyObjects(merged);
+        for (var i = 0; i < resolutions.Count; i++)
+        {
+            var (conflict, choice, newOid) = resolutions[i];
+            var written = ResolveOne(layers, objects, conflict, choice, newOid);
+            // Phần vừa ghi phải hợp lệ trước khi giải mục sau.
+            if (i == resolutions.Count - 1) break;
+            if (written != null)
+                SnapshotValidator.CheckObject(written, objects[written], layers);
+            else if (conflict.Layer != null && layers.TryGetValue(conflict.Layer, out var info))
+                SnapshotValidator.CheckLayer(conflict.Layer, info);
+        }
+        return new Snapshot(layers, objects);
+    }
+
+    /// <summary>Áp một lựa chọn vào `layers`/`objects`; trả oid của object vừa ghi (null khi không ghi object).</summary>
+    private static string? ResolveOne(
+        SortedDictionary<string, LayerInfo> layers, SortedDictionary<string, SnapshotObject> objects,
+        Conflict conflict, ConflictChoice choice, string? newOid)
+    {
         if (conflict.Kind == ConflictKind.LayerProps)
         {
             var key = conflict.Layer;
             if (key == null)
                 throw TreeErrors.InvalidSnapshot("xung dot layer phai co KEY");
-            var layers = new SortedDictionary<string, LayerInfo>(Utf8StringComparer.Instance);
-            foreach (var entry in snapshot.Layers) layers[entry.Key] = entry.Value;
             if (choice == ConflictChoice.TakeTheirs)
             {
                 if (!(conflict.Theirs is LayerInfo theirInfo))
                     throw TreeErrors.InvalidSnapshot("không lấy được thuộc tính layer");
                 layers[key] = theirInfo;
             }
-            return new Snapshot(layers, CopyObjects(snapshot));
+            return null;
         }
 
         var oid = conflict.Oid;
         if (oid == null)
             throw TreeErrors.InvalidSnapshot("xung dot object phai co oid");
 
-        var objects = CopyObjects(snapshot);
-
-        if (choice == ConflictChoice.KeepOurs)
-        {
-            return new Snapshot(CopyLayers(snapshot), objects);
-        }
+        if (choice == ConflictChoice.KeepOurs) return null;
 
         if (choice == ConflictChoice.TakeTheirs)
         {
             if (conflict.Theirs == null)
             {
                 objects.Remove(oid);
+                return null;
             }
-            else
-            {
-                if (!(conflict.Theirs is ObjectState theirState))
-                    throw TreeErrors.InvalidSnapshot("không lấy được trạng thái theirs");
-                objects[oid] = new SnapshotObject(theirState.Layer, theirState.Blob);
-            }
-            return new Snapshot(CopyLayers(snapshot), objects);
+            if (!(conflict.Theirs is ObjectState theirState))
+                throw TreeErrors.InvalidSnapshot("không lấy được trạng thái theirs");
+            objects[oid] = new SnapshotObject(theirState.Layer, theirState.Blob);
+            return oid;
         }
 
         // keep-both
         if (conflict.Kind == ConflictKind.DeleteEdit || conflict.Kind == ConflictKind.EditDelete)
         {
             // Giữ phiên bản còn tồn tại.
-            if (conflict.Kind == ConflictKind.DeleteEdit && conflict.Theirs is ObjectState theirs)
-                objects[oid] = new SnapshotObject(theirs.Layer, theirs.Blob);
-            return new Snapshot(CopyLayers(snapshot), objects);
+            if (conflict.Kind != ConflictKind.DeleteEdit || !(conflict.Theirs is ObjectState theirs)) return null;
+            objects[oid] = new SnapshotObject(theirs.Layer, theirs.Blob);
+            return oid;
         }
 
         if (newOid == null)
@@ -372,8 +394,7 @@ public static class Merge
         if (!(conflict.Theirs is ObjectState theirState2))
             throw TreeErrors.InvalidSnapshot("không có trạng thái theirs để giữ cả hai bên");
         objects[newOid] = new SnapshotObject(theirState2.Layer, theirState2.Blob);
-
-        return new Snapshot(CopyLayers(snapshot), objects);
+        return newOid;
     }
 
     private static SortedDictionary<string, LayerInfo> CopyLayers(Snapshot snapshot)

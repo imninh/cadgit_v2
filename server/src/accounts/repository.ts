@@ -6,6 +6,9 @@
 
 import type { Pool, PoolClient } from 'pg';
 
+import { withTransaction } from '../db.js';
+import { ApiError } from '../http/errors.js';
+
 /** Tài khoản (người dùng hoặc tổ chức). */
 export interface AccountRow {
   readonly id: number;
@@ -164,6 +167,66 @@ export async function createUser(
   }
 }
 
+/**
+ * Tạo tài khoản từ Google/GitHub: đủ cả tài khoản, email, điều khoản và liên kết, hoặc
+ * không gì cả. Trả tên trường bị trùng nếu có.
+ */
+export async function createOAuthUser(
+  pool: Pool,
+  input: {
+    readonly login: string;
+    readonly email: string;
+    readonly termsVersion: string;
+    readonly provider: string;
+    readonly subject: string;
+  },
+): Promise<{ readonly id: number } | { readonly taken: 'login' | 'email' | 'ticket' }> {
+  try {
+    return await withTransaction(pool, async (client) => {
+      const account = await client.query<{ id: number }>(
+        `INSERT INTO accounts (kind, login) VALUES ('user', $1) RETURNING id`,
+        [input.login],
+      );
+      const id = account.rows[0]?.id;
+      if (id === undefined) throw new Error('khong tao duoc tai khoan');
+      await client.query(
+        `INSERT INTO users (account_id, email, email_verified_at, terms_version, terms_accepted_at)
+         VALUES ($1, $2, now(), $3, now())`,
+        [id, input.email, input.termsVersion],
+      );
+      await client.query(`INSERT INTO identities (account_id, provider, subject, email) VALUES ($1, $2, $3, $4)`, [
+        id,
+        input.provider,
+        input.subject,
+        input.email,
+      ]);
+      return { id };
+    });
+  } catch (error) {
+    const { code, table } = error as { code?: string; table?: string };
+    if (code !== '23505') throw error;
+    return { taken: table === 'accounts' ? 'login' : table === 'users' ? 'email' : 'ticket' };
+  }
+}
+
+/**
+ * Chặn thao tác làm mất site admin cuối cùng còn hoạt động. Gọi trong transaction sẽ
+ * hạ quyền, khóa hoặc xóa tài khoản: hàng của mọi site admin bị khóa tới khi xong, nên
+ * hai người hạ quyền nhau cùng lúc không thể cùng thành công.
+ */
+export async function assertNotLastSiteAdmin(client: PoolClient, accountId: number): Promise<void> {
+  const admins = await client.query<{ account_id: number }>(
+    `SELECT account_id FROM users WHERE is_site_admin AND disabled_at IS NULL ORDER BY account_id FOR UPDATE`,
+  );
+  if (admins.rows.length !== 1 || admins.rows[0]?.account_id !== accountId) return;
+  throw new ApiError(
+    422,
+    'validation_failed',
+    'Đây là site admin cuối cùng: không thể bỏ quyền, khóa hay xóa tài khoản này.',
+    { fields: [{ path: 'isSiteAdmin', message: 'Phải còn ít nhất một site admin.' }] },
+  );
+}
+
 /** Cập nhật thông tin người dùng. Trả `undefined` nếu không tìm thấy. */
 export async function updateUser(
   pool: Pool,
@@ -179,10 +242,6 @@ export async function updateUser(
   const sets: string[] = [];
   const values: unknown[] = [];
 
-  if (input.displayName !== undefined) {
-    values.push(input.displayName);
-    sets.push(`display_name = $${values.length}`);
-  }
   if (input.passwordHash !== undefined) {
     values.push(input.passwordHash);
     sets.push(`password_hash = $${values.length}`);
@@ -203,27 +262,31 @@ export async function updateUser(
     sets.push(`repo_limit = $${values.length}`);
   }
 
-  if (sets.length === 0) {
-    return findUserById(pool, accountId);
-  }
-
-  values.push(accountId);
-  await pool.query(`UPDATE users SET ${sets.join(', ')} WHERE account_id = $${values.length}`, values);
+  await withTransaction(pool, async (client) => {
+    if (input.isSiteAdmin === false || input.disabled === true) await assertNotLastSiteAdmin(client, accountId);
+    if (input.displayName !== undefined) {
+      await client.query('UPDATE accounts SET display_name = $1 WHERE id = $2', [input.displayName, accountId]);
+    }
+    if (sets.length > 0) {
+      values.push(accountId);
+      await client.query(`UPDATE users SET ${sets.join(', ')} WHERE account_id = $${values.length}`, values);
+    }
+    // Khoá tài khoản: mọi phiên và token của người đó mất hiệu lực ngay.
+    if (input.disabled === true) await revokeAllCredentials(client, accountId);
+  });
   return findUserById(pool, accountId);
-}
-
-/** Đếm số site admin còn hoạt động. */
-export async function countSiteAdmins(pool: Pool): Promise<number> {
-  const result = await pool.query<{ count: string }>(
-    `SELECT count(*)::text AS count FROM users WHERE is_site_admin AND disabled_at IS NULL`,
-  );
-  return Number(result.rows[0]?.count ?? '0');
 }
 
 /** Xoá mọi phiên và access token của một tài khoản (dùng khi khoá tài khoản). */
 export async function revokeAllCredentials(db: Pool | PoolClient, accountId: number): Promise<void> {
   await db.query('DELETE FROM sessions WHERE account_id = $1', [accountId]);
   await db.query('DELETE FROM access_tokens WHERE account_id = $1', [accountId]);
+}
+
+/** Xoá liên kết Google/GitHub và mã gửi qua email (dùng khi xoá tài khoản). */
+export async function deleteIdentitiesAndEmailTokens(client: PoolClient, accountId: number): Promise<void> {
+  await client.query('DELETE FROM identities WHERE account_id = $1', [accountId]);
+  await client.query('DELETE FROM email_tokens WHERE account_id = $1', [accountId]);
 }
 
 /** Đếm repo cá nhân (owner là chính tài khoản) của một người dùng. */

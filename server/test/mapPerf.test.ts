@@ -1,5 +1,5 @@
 /**
- * Hiệu năng dữ liệu bản đồ (P3-09, bước 6).
+ * Hiệu năng dữ liệu bản đồ.
  *
  * Repo **10.000 object**: `GET …/features` phải < 3 giây (tiêu chí web ở
  * plan §6.15). Với `bbox` nhỏ phải nhanh hơn rõ rệt.
@@ -22,7 +22,7 @@ import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 const COUNT = 10_000;
 const PROPS = { color: 'aci:7', linetype: 'continuous', lineweight: 'default' };
 
-describe('hieu nang du lieu ban do (P3-09)', () => {
+describe('hieu nang du lieu ban do', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let cookie: string;

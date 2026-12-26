@@ -1,5 +1,5 @@
 /**
- * Mức quyền — `docs/plan/plan.md` §6.14.
+ * Mức quyền — tài liệu thiết kế
  *
  * Thứ tự tăng dần: `read < triage < write < maintain < admin`.
  */

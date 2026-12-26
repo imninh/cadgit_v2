@@ -6,7 +6,7 @@ namespace CadGit.AutoCAD.Mapping
     /// Toán OCS ↔ WCS thuần (thuật toán trục tùy ý của AutoCAD).
     ///
     /// Với pháp tuyến N: nếu |Nx|,|Ny| &lt; 1/64 thì Ax = Wy×N, ngược lại
-    /// Ax = Wz×N; chuẩn hóa Ax. Ay = N×Ax, chuẩn hóa Ay (P5-09: trước đây
+    /// Ax = Wz×N; chuẩn hóa Ax. Ay = N×Ax, chuẩn hóa Ay (trước đây
     /// không chuẩn hóa, nên trục có độ dài sai khi N không phải trục Z).
     /// WCS = Ox·Ax + Oy·Ay + (Oz+elev)·N.
     /// Normal mặc định (0,0,1) cho đồng nhất (đường nhanh, chính xác).
@@ -41,6 +41,24 @@ namespace CadGit.AutoCAD.Mapping
                 x * ay.X + y * ay.Y + z * ay.Z,
                 x * n.X + y * n.Y + z * n.Z);
         }
+
+        /// <summary>
+        /// Góc [0, 2π) của vectơ hướng (WCS) đo từ trục X của OCS theo pháp
+        /// tuyến (góc xoay MText tính từ `Direction`, vì `MText.Rotation`
+        /// của API đo theo UCS hiện hành nên đổi khi người dùng xoay UCS).
+        /// </summary>
+        public static double AngleInOcs(double dx, double dy, double dz, double nx, double ny, double nz)
+        {
+            var (x, y, _) = ToOcs(dx, dy, dz, nx, ny, nz);
+            double angle = Math.Atan2(y, x);
+            if (angle < 0.0) angle += 2.0 * Math.PI;
+            if (angle >= 2.0 * Math.PI) angle -= 2.0 * Math.PI;
+            return angle;
+        }
+
+        /// <summary>Vectơ hướng đơn vị (WCS) của góc đo trong OCS — chiều ngược của `AngleInOcs`.</summary>
+        public static (double X, double Y, double Z) DirectionFromOcsAngle(double angle, double nx, double ny, double nz) =>
+            ToWcs(Math.Cos(angle), Math.Sin(angle), 0.0, nx, ny, nz);
 
         /// <summary>Dựng khung (N, Ax, Ay) đơn vị, trực chuẩn, dùng chung cho hai chiều.</summary>
         private static ((double X, double Y, double Z) N, (double X, double Y, double Z) Ax, (double X, double Y, double Z) Ay) Frame(double nx, double ny, double nz)

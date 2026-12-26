@@ -1,4 +1,4 @@
--- 015_comments_notifications.sql — binh luan pull request, theo doi repo, thong bao (P7-04).
+-- 015_comments_notifications.sql — binh luan pull request, theo doi repo, thong bao.
 
 -- Binh luan cua pull request; `oid` tuy chon gan binh luan vao mot object.
 CREATE TABLE pull_comments (
@@ -28,7 +28,7 @@ CREATE TABLE repo_subscriptions (
 CREATE INDEX repo_subscriptions_repo_idx ON repo_subscriptions (repo_id);
 
 -- Thong bao trong ung dung. `kind` va `data` (jsonb) de mo rong: loai moi
--- (vi du thong bao theo layer, P7-06) chi can ghi `kind` moi, khong doi cau truc.
+-- (vi du thong bao theo layer) chi can ghi `kind` moi, khong doi cau truc.
 CREATE TABLE notifications (
   id          bigserial PRIMARY KEY,
   account_id  bigint NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

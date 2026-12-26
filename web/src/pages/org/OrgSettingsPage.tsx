@@ -2,7 +2,6 @@ import {useRef, useState} from 'react';
 import {Box, Button, Flash, FormControl, Heading, Text, TextInput} from '@primer/react';
 import {useNavigate, useParams} from 'react-router-dom';
 
-import {ApiError} from '../../api/client';
 import {useDeleteOrg, useOrg, useUpdateOrg} from '../../api/queries';
 import {useAuth} from '../../auth/AuthContext';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
@@ -10,6 +9,7 @@ import {ErrorState, LoadingState, NoAccessState} from '../../components/states';
 import {BasePermissionSelect} from '../../components/UserPicker';
 import type {BasePermission} from '../../lib/permissions';
 import {validateDescription} from '../../lib/validate';
+import {apiErrorText, useT} from '../../i18n';
 import {OrgShell} from './OrgShell';
 
 /**
@@ -22,6 +22,7 @@ export function OrgSettingsPage() {
   const orgLogin = params.org ?? params.owner ?? '';
   const navigate = useNavigate();
   const {me} = useAuth();
+  const t = useT();
   const orgQuery = useOrg(orgLogin);
   const updateMutation = useUpdateOrg();
   const deleteMutation = useDeleteOrg();
@@ -39,12 +40,12 @@ export function OrgSettingsPage() {
   const isOwner = myRole === 'owner';
   const isSiteAdmin = me?.isSiteAdmin === true;
 
-  if (orgQuery.isLoading) return <LoadingState label="Đang tải tổ chức…" />;
+  if (orgQuery.isLoading) return <LoadingState label={t('org.loading')} />;
   if (orgQuery.isError || org === undefined) {
     return (
       <OrgShell tab="settings">
         <ErrorState
-          message="Không tải được tổ chức."
+          message={t('org.loadFailed')}
           onRetry={() => {
             void orgQuery.refetch();
           }}
@@ -55,7 +56,7 @@ export function OrgSettingsPage() {
   if (!isOwner && !isSiteAdmin) {
     return (
       <OrgShell tab="settings">
-        <NoAccessState title="Không có quyền" hint={<>Chỉ Owner của tổ chức mới xem được cài đặt.</>} />
+        <NoAccessState title={t('org.settings.noAccessTitle')} hint={<>{t('org.settings.noAccessHint')}</>} />
       </OrgShell>
     );
   }
@@ -84,18 +85,18 @@ export function OrgSettingsPage() {
       });
       setSaved(true);
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Lưu thất bại.');
+      setFormError(apiErrorText(error, t('org.settings.saveFailed')));
     }
   }
 
   return (
     <OrgShell tab="settings">
       <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-        Cài đặt tổ chức
+        {t('org.settings.heading')}
       </Heading>
       {isSiteAdmin && !isOwner ? (
         <Flash variant="warning" sx={{mb: 3}}>
-          Bạn đang thao tác với quyền Site admin (không phải Owner của tổ chức này).
+          {t('org.siteAdminWarning')}
         </Flash>
       ) : null}
       {formError !== null ? (
@@ -105,12 +106,12 @@ export function OrgSettingsPage() {
       ) : null}
       {saved ? (
         <Flash variant="success" sx={{mb: 3}}>
-          Đã lưu cài đặt.
+          {t('org.settings.saved')}
         </Flash>
       ) : null}
       <Box sx={{maxWidth: '640px'}}>
         <FormControl>
-          <FormControl.Label>Tên hiển thị</FormControl.Label>
+          <FormControl.Label>{t('org.settings.displayName')}</FormControl.Label>
           <TextInput
             value={effDisplay}
             onChange={e => {
@@ -122,7 +123,7 @@ export function OrgSettingsPage() {
         </FormControl>
         <Box sx={{mt: 3}}>
           <FormControl>
-            <FormControl.Label>Mô tả</FormControl.Label>
+            <FormControl.Label>{t('org.settings.description')}</FormControl.Label>
             <TextInput
               value={effDescription}
               onChange={e => {
@@ -140,7 +141,7 @@ export function OrgSettingsPage() {
               setDefaultPermission(permission);
               setSaved(false);
             }}
-            label="Quyền mặc định của kho bản vẽ"
+            label={t('org.create.defaultPermission')}
           />
         </Box>
         <Button
@@ -151,26 +152,26 @@ export function OrgSettingsPage() {
           }}
           sx={{mt: 3}}
         >
-          {updateMutation.isPending ? 'Đang lưu…' : 'Lưu cài đặt'}
+          {updateMutation.isPending ? t('org.settings.saving') : t('org.settings.save')}
         </Button>
       </Box>
       <Box sx={{border: 1, borderColor: 'border.default', borderRadius: 2, p: 3, mt: 4, maxWidth: '640px'}}>
         <Heading as="h3" sx={{fontSize: 1, mb: 1, color: 'danger.fg'}}>
-          Vùng nguy hiểm
+          {t('org.settings.danger')}
         </Heading>
         <Text sx={{fontSize: 1, display: 'block', mb: 2}}>
-          Xóa tổ chức cùng mọi kho bản vẽ của nó. Không hoàn tác được.
+          {t('org.settings.deleteHint')}
         </Text>
         <Button variant="danger" ref={deleteTrigger} onClick={() => setConfirmDelete(true)}>
-          Xóa tổ chức {org.login}
+          {t('org.settings.deleteButton', {org: org.login})}
         </Button>
       </Box>
       {confirmDelete ? (
         <ConfirmDialog
-          title={`Xóa tổ chức ${org.login}?`}
-          description="Mọi kho bản vẽ của tổ chức bị xóa cùng. Hành động không hoàn tác được."
+          title={t('org.settings.deleteTitle', {org: org.login})}
+          description={t('org.settings.deleteDescription')}
           expected={org.login}
-          confirmLabel="Xóa tổ chức"
+          confirmLabel={t('org.settings.deleteConfirm')}
           triggerRef={deleteTrigger}
           onConfirm={() => {
             setConfirmDelete(false);
@@ -181,7 +182,7 @@ export function OrgSettingsPage() {
                   navigate('/');
                 },
                 onError: error => {
-                  setFormError(error instanceof ApiError ? error.message : 'Xóa thất bại.');
+                  setFormError(apiErrorText(error, t('org.settings.deleteFailed')));
                 },
               },
             );

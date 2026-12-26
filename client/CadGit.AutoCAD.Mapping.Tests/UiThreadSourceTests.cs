@@ -7,7 +7,7 @@ using Xunit;
 namespace CadGit.AutoCAD.Mapping.Tests
 {
     /// <summary>
-    /// Chống tái phát lỗi luồng (P5-07a): API AutoCAD chỉ được gọi trên luồng
+    /// Chống tái phát lỗi luồng: API AutoCAD chỉ được gọi trên luồng
     /// chính. Test đọc mã nguồn plugin, không cần AutoCAD.
     ///
     /// Quy ước:
@@ -39,7 +39,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
                 offenders.Count == 0,
                 "ExecuteInApplicationContext phai nam trong UiThread.cs, nhung con o: "
                     + string.Join(", ", offenders)
-                    + ". Goi tu thread pool lam AutoCAD phat Idle tren luong nen (P5-07a).");
+                    + ". Goi tu thread pool lam AutoCAD phat Idle tren luong nen.");
         }
 
         [Fact]
@@ -55,7 +55,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
 
             Assert.True(
                 offenders.Count == 0,
-                "Khong duoc dung TaskScheduler.Default trong plugin (P5-07a): " + string.Join(", ", offenders));
+                "Khong duoc dung TaskScheduler.Default trong plugin: " + string.Join(", ", offenders));
         }
 
         [Fact]
@@ -76,7 +76,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
 
             Assert.True(
                 offenders.Count == 0,
-                "Khong duoc cho dong bo trong Commands (P5-07a): " + string.Join(", ", offenders));
+                "Khong duoc cho dong bo trong Commands: " + string.Join(", ", offenders));
         }
 
         [Fact]

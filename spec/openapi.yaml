@@ -5,7 +5,7 @@ info:
   description: |
     Hợp đồng HTTP của cadgit. Là **ranh giới** giữa phía server/web và phía plugin AutoCAD/CLI.
     Ý nghĩa và quy tắc của giao thức Git nằm ở `spec/protocol.md`; định dạng object ở `spec/format.md`;
-    mô hình quyền ở `docs/plan/plan.md` mục 6.14.
+    mô hình quyền ở tài liệu thiết kế mục 6.14.
 
     Quy ước chung:
     - Mọi route trừ `/health` và `/auth/login` yêu cầu đăng nhập: cookie phiên (web) hoặc `Authorization: Bearer <token>` (plugin, CLI).
@@ -27,8 +27,8 @@ tags:
   - { name: git, description: 'Thao tác Git (object, ref, fetch)' }
   - { name: read, description: 'API đọc (nhánh, commit, compare, bản đồ)' }
   - { name: pulls, description: 'Pull request (P7)' }
-  - { name: notifications, description: 'Theo dõi kho và thông báo (P7-04)' }
-  - { name: impact, description: 'Cảnh báo ảnh hưởng theo không gian (P7-07)' }
+  - { name: notifications, description: 'Theo dõi kho và thông báo' }
+  - { name: impact, description: 'Cảnh báo ảnh hưởng theo không gian' }
 
 paths:
   /health:
@@ -367,10 +367,11 @@ paths:
     get:
       operationId: getMeEvents
       tags: [read]
-      summary: 'Luồng hoạt động cho dashboard (P6-11): sự kiện của mọi repo tôi có quyền Read, mới nhất trước'
+      summary: 'Luồng hoạt động cho dashboard: sự kiện của mọi repo tôi có quyền Read, mới nhất trước'
       parameters:
         - { name: before, in: query, schema: { type: integer }, description: 'Chỉ lấy sự kiện có id nhỏ hơn' }
         - { name: limit, in: query, schema: { type: integer, default: 30, maximum: 100 } }
+        - { name: repo, in: query, schema: { type: string, example: mo-than-a/hien-trang }, description: 'Chỉ sự kiện của repo này, dạng owner/name; không có quyền Read hoặc không tồn tại thì trả mảng rỗng' }
       responses:
         '200':
           description: OK
@@ -379,6 +380,22 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/FeedEvent' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /me/dashboard:
+    get:
+      operationId: getMeDashboard
+      tags: [read]
+      summary: 'Bản vẽ gần đây và việc đang chờ người gọi xử lý, cho trang chủ'
+      description: |
+        Chỉ gồm repo mà người gọi có quyền theo cùng quy tắc với `/me/events` (site admin không thấy thêm repo).
+        `attention.pulls` và `attention.reviews` chỉ gồm repo người gọi có quyền Write trở lên.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /me/identities:
@@ -435,6 +452,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: Chưa gửi được mail xác thực nên email chưa đổi, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /users:
     get:
@@ -522,6 +542,7 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
 
   /orgs:
     get:
@@ -830,6 +851,7 @@ paths:
       responses:
         '204': { description: Đã đặt }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
     delete:
       operationId: deleteOrgsOrgTeamsSlugReposOwnerRepo
@@ -837,6 +859,7 @@ paths:
       summary: Thu quyền của team trên repo
       responses:
         '204': { description: Đã thu }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /repos:
     get:
@@ -849,7 +872,7 @@ paths:
         - cookieAuth: []
       parameters:
         - { name: q, in: query, schema: { type: string } }
-        - { name: owner, in: query, schema: { type: string }, description: 'Chỉ repo của tài khoản này (người dùng hoặc tổ chức), cho trang hồ sơ `/:owner` (P6-11)' }
+        - { name: owner, in: query, schema: { type: string }, description: 'Chỉ repo của tài khoản này (người dùng hoặc tổ chức), cho trang hồ sơ `/:owner`' }
         - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
       responses:
         '200':
@@ -1219,6 +1242,10 @@ paths:
         - {}
         - bearerAuth: []
         - cookieAuth: []
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 }, description: 'Bỏ qua chừng này thay đổi đầu. Thứ tự cố định: KEY của layer (mới, nếu không có thì cũ) rồi oid' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 500 }, description: 'Số thay đổi tối đa trong `changes`' }
+        - { name: layer, in: query, schema: { type: string }, description: 'Chỉ thay đổi có layer cũ hoặc mới là KEY này' }
       responses:
         '200':
           description: OK
@@ -1246,7 +1273,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DiffGeoJSON' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/GeorefMissing' }
+        '409':
+          description: '`georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /repos/{owner}/{repo}/compare/{range}:
     parameters:
@@ -1263,6 +1294,9 @@ paths:
         - cookieAuth: []
       parameters:
         - { name: format, in: query, schema: { type: string, enum: [summary, geojson], default: summary } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 }, description: 'Với format=summary: bỏ qua chừng này thay đổi đầu. Thứ tự cố định: KEY của layer (mới, nếu không có thì cũ) rồi oid' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 500 }, description: 'Số thay đổi tối đa trong `changes`' }
+        - { name: layer, in: query, schema: { type: string }, description: 'Chỉ thay đổi có layer cũ hoặc mới là KEY này' }
         - { $ref: '#/components/parameters/Crs' }
       responses:
         '200':
@@ -1274,7 +1308,11 @@ paths:
                   - $ref: '#/components/schemas/Compare'
                   - $ref: '#/components/schemas/DiffGeoJSON'
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/GeorefMissing' }
+        '409':
+          description: '`georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /repos/{owner}/{repo}/layers:
     parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
@@ -1303,7 +1341,7 @@ paths:
     get:
       operationId: getReposOwnerRepoStats
       tags: [read]
-      summary: 'Số liệu cho cột "Giới thiệu" của tab "Bản vẽ" (P6-10): số commit, nhánh, layer, object, tỉ lệ kiểu object, người đóng góp'
+      summary: 'Số liệu cho cột "Giới thiệu" của tab "Bản vẽ": số commit, nhánh, layer, object, tỉ lệ kiểu object, người đóng góp'
       security:
         - {}
         - bearerAuth: []
@@ -1340,7 +1378,207 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FeatureCollection' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`georef_missing`, hoặc `too_many_objects` khi yêu cầu khớp hơn 50.000 object (P6-22; dùng `/tiles`; `details.objectCount`, `details.max`)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /repos/{owner}/{repo}/tiles/{z}/{x}/{y}:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+      - { name: z, in: path, required: true, schema: { type: integer, minimum: 0, maximum: 24 } }
+      - { name: x, in: path, required: true, schema: { type: integer } }
+      - { name: y, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getReposOwnerRepoTiles
+      tags: [read]
+      summary: 'Vector tile (MVT) của hình học hiển thị một ref, đã đơn giản hóa theo mức zoom. Chỉ để vẽ; không dùng để tính mã băm hay diff'
+      description: |
+        Lưới ô trong không gian mô hình (crs=model, mặc định): ở mức z mỗi ô là hình vuông cạnh S = 2^(20-z) đơn vị bản vẽ;
+        ô (x, y) phủ [x*S, (x+1)*S) theo X và [y*S, (y+1)*S) theo Y, y tăng lên trên, x và y có thể âm.
+        crs=EPSG:3857: lưới XYZ chuẩn của web (y tăng xuống dưới), cần kho đã khai vị trí địa lý.
+        Mỗi tile có một lớp MVT tên `objects`, extent 4096, thuộc tính của feature: `oid`, `layer` (KEY), `kind`;
+        thêm `color`, `linetype`, `lineweight` (chuỗi, cùng cách ghi với thuộc tính cùng tên của `/features`) **chỉ khi** object không dùng giá trị bylayer.
+        Text và MText có thêm `text`, `height`, `rotation`, `anchor` như ở `Feature.properties`; `text` cắt còn 200 ký tự.
+        Tile rỗng trả 204.
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - { name: ref, in: query, schema: { type: string } }
+        - { name: layers, in: query, schema: { type: string }, description: 'Các KEY cách nhau bằng dấu phẩy' }
+        - { name: crs, in: query, schema: { type: string, enum: [model, 'EPSG:3857'], default: model } }
+        - { name: k, in: query, schema: { type: string, maxLength: 64 }, description: 'Giá trị cacheKey của /map-info; server không dùng, chỉ để URL đổi khi cách vẽ đổi' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema: { type: string, format: binary }
+        '204': { description: Tile không có object nào }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/GeorefMissing' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /repos/{owner}/{repo}/map-info:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    get:
+      operationId: getReposOwnerRepoMapInfo
+      tags: [read]
+      summary: 'Thông tin để web chọn cách vẽ một ref: commit, khung bao, số object, mức zoom chuyển từ ảnh sang vector'
+      description: |
+        Web gọi route này một lần khi mở bản đồ, rồi xin `/tiles`, `/raster`, `/identify` với `ref` là **mã băm commit** trả về ở đây,
+        để các URL ô bất biến và cache được lâu dài.
+        `vectorMinZoom`: mức z nhỏ nhất của lưới `/tiles` mà ô dày nhất có không quá khoảng 3.000 object; dưới mức đó web dùng `/raster`.
+        `null` nghĩa là bản vẽ đủ nhỏ, không cần ảnh. `bbox` là `null` khi ref không có object nào có hình.
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - { name: ref, in: query, schema: { type: string }, description: 'Mặc định là nhánh mặc định' }
+        - { $ref: '#/components/parameters/Crs' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [commit, objectCount, bbox, vectorMinZoom, cacheKey]
+                properties:
+                  commit: { type: string, description: 'Mã băm commit mà ref trỏ tới' }
+                  objectCount: { type: integer }
+                  bbox:
+                    type: array
+                    nullable: true
+                    items: { type: number }
+                    minItems: 4
+                    maxItems: 4
+                    description: 'minX,minY,maxX,maxY theo crs đã xin'
+                  vectorMinZoom: { type: integer, nullable: true }
+                  cacheKey: { type: string, description: 'Chuỗi ngắn đổi khi cách vẽ của commit này đổi mà mã băm commit không đổi (vị trí địa lý của kho, thuộc tính hiển thị của layer, phiên bản bộ vẽ). Web gắn nó vào URL ô ở tham số k' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/GeorefMissing' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /repos/{owner}/{repo}/raster/{z}/{x}/{y}:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+      - { name: z, in: path, required: true, schema: { type: integer, minimum: 0, maximum: 24 } }
+      - { name: x, in: path, required: true, schema: { type: integer } }
+      - { name: y, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getReposOwnerRepoRaster
+      tags: [read]
+      summary: 'Ô ảnh PNG của hình học hiển thị một ref, cho mức zoom xa của bản vẽ lớn. Chỉ để vẽ'
+      description: |
+        Cùng lưới ô với `/tiles` (cả `crs=model` và `crs=EPSG:3857`), ảnh 512×512 điểm ảnh, nền trong suốt.
+        Màu: màu riêng của object nếu có, nếu không thì màu của layer; `theme` quyết định màu của ACI 7 (đen trên nền sáng, trắng trên nền tối).
+        Object nhỏ hơn một điểm ảnh vẫn được vẽ thành một chấm. Text và MText được vẽ thành một chấm tại điểm đặt; mặt chữ chưa được vẽ.
+        Nền của hình kín được tô trong và nằm dưới mọi nét; hình diện tích lớn vẽ trước.
+        Quyền được kiểm trước khi đọc cache. Khi `ref` là mã băm commit, phản hồi có `Cache-Control: private, max-age=31536000, immutable`.
+        Ô trống trả 204.
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - { name: ref, in: query, schema: { type: string } }
+        - { name: layers, in: query, schema: { type: string }, description: 'Các KEY cách nhau bằng dấu phẩy' }
+        - { name: crs, in: query, schema: { type: string, enum: [model, 'EPSG:3857'], default: model } }
+        - { name: theme, in: query, schema: { type: string, enum: [light, dark], default: light } }
+        - { name: k, in: query, schema: { type: string, maxLength: 64 }, description: 'Giá trị cacheKey của /map-info; server không dùng, chỉ để URL đổi khi cách vẽ đổi' }
+      responses:
+        '200':
+          description: OK
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '204': { description: Ô không có object nào }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/GeorefMissing' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /repos/{owner}/{repo}/thumbnail:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+    get:
+      operationId: getReposOwnerRepoThumbnail
+      tags: [read]
+      summary: 'Ảnh PNG thu nhỏ của bản vẽ ở một ref, cho thẻ kho. Chỉ để vẽ'
+      description: |
+        Ảnh vuông 512×512, nền trong suốt, tọa độ bản vẽ (không cần georef). Màu theo quy tắc của `/raster`, trừ object và layer màu mặc định (ACI 7): lấy từ bảng màu phân loại theo khóa layer, để ảnh nhỏ phân biệt được các layer. Nét mảnh, không theo lineweight; điểm đủ to để nhìn thấy.
+        Khung hình lấy theo phần đông object (bỏ các object nằm xa hẳn), không theo khung bao của cả bản vẽ. Người gọi cắt ảnh quanh tâm.
+        Quyền được kiểm trước khi đọc cache. Khi `ref` là mã băm commit, phản hồi có `Cache-Control: private, max-age=31536000, immutable`.
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - { name: ref, in: query, schema: { type: string } }
+        - { name: theme, in: query, schema: { type: string, enum: [light, dark], default: light } }
+        - { name: k, in: query, schema: { type: string, maxLength: 64 }, description: 'Phiên bản cách vẽ (`thumbnailKey` của /me/dashboard); server không dùng, chỉ để URL đổi khi cách vẽ đổi' }
+      responses:
+        '200':
+          description: OK
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '204': { description: Bản vẽ không có object nào có hình }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /repos/{owner}/{repo}/identify:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    get:
+      operationId: getReposOwnerRepoIdentify
+      tags: [read]
+      summary: 'Các object gần một điểm, để bấm chọn khi đang xem ô ảnh'
+      description: |
+        Trả tối đa 10 object của ref có hình cách điểm (x, y) không quá `tolerance`. Thứ tự: object có nét (đường, viền) gần điểm nhất trước;
+        object chỉ trúng phần nền của hình kín xếp sau, hình diện tích nhỏ trước.
+        Lọc theo snapshot của ref trước rồi mới xếp theo khoảng cách. Khi số ứng viên trong hộp dung sai vượt 2.000,
+        trả `tooMany: true` và danh sách rỗng: web nhắc người dùng phóng gần hơn.
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - { name: ref, in: query, schema: { type: string } }
+        - { name: x, in: query, required: true, schema: { type: number } }
+        - { name: y, in: query, required: true, schema: { type: number } }
+        - { name: tolerance, in: query, required: true, schema: { type: number, minimum: 0, exclusiveMinimum: true }, description: 'Cùng đơn vị với x, y' }
+        - { name: layers, in: query, schema: { type: string }, description: 'Các KEY cách nhau bằng dấu phẩy' }
+        - { $ref: '#/components/parameters/Crs' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tooMany, objects]
+                properties:
+                  tooMany: { type: boolean }
+                  objects:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      required: [oid, layer, kind, distance]
+                      properties:
+                        oid: { type: string }
+                        layer: { type: string, description: KEY của layer }
+                        kind: { type: string }
+                        distance: { type: number }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/GeorefMissing' }
+        '422': { $ref: '#/components/responses/Invalid' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /repos/{owner}/{repo}/objects/{oid}/history:
     parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }, { name: oid, in: path, required: true, schema: { type: string } }]
@@ -1393,7 +1631,7 @@ paths:
     get:
       operationId: getReposOwnerRepoLayerOwners
       tags: [repos]
-      summary: Danh sách quy tắc chủ sở hữu layer (Read). Chỉ để cảnh báo, không chặn (D48)
+      summary: Danh sách quy tắc chủ sở hữu layer (Read). Chỉ để cảnh báo, không chặn
       security:
         - {}
         - bearerAuth: []
@@ -1564,6 +1802,8 @@ paths:
       summary: Danh sách pull request
       parameters:
         - { name: state, in: query, schema: { type: string, enum: [open, closed, merged, all], default: open } }
+        - { name: before, in: query, schema: { type: integer }, description: 'Chỉ PR có số nhỏ hơn; xếp theo số giảm dần' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 }, description: 'Trả về đúng `limit` PR thì có thể còn trang sau' }
       responses:
         '200':
           description: OK
@@ -1743,6 +1983,35 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ImpactFlagList' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /repos/{owner}/{repo}/impact-flags/resolve-group:
+    parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }]
+    post:
+      operationId: postReposOwnerRepoImpactFlagsResolveGroup
+      tags: [impact]
+      summary: 'Đánh dấu đã xem mọi cờ đang mở có cùng object nguồn và commit nguồn (cần Write; P7-08). Không có cờ nào khớp thì trả resolved = 0'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceOid, sourceCommit]
+              properties:
+                sourceOid: { type: string }
+                sourceCommit: { $ref: '#/components/schemas/Hash' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resolved]
+                properties:
+                  resolved: { type: integer, description: 'Số cờ vừa chuyển sang đã xem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /repos/{owner}/{repo}/impact-flags/{id}/resolve:
     parameters: [{ $ref: '#/components/parameters/Owner' }, { $ref: '#/components/parameters/Repo' }, { $ref: '#/components/parameters/ImpactId' }]
     post:
@@ -2306,6 +2575,12 @@ components:
             changes: { type: array, items: { $ref: '#/components/schemas/Change' } }
             layerChanges: { type: array, items: { $ref: '#/components/schemas/LayerChange' } }
             isMerge: { type: boolean }
+            totalChanges: { type: integer, description: 'Tổng số thay đổi khớp `layer`, không phụ thuộc trang; `changeCount` là của cả commit' }
+            changeKinds:
+              type: object
+              description: 'Số thay đổi theo loại, cùng phạm vi với tổng'
+              required: [add, delete, modify, move]
+              properties: { add: { type: integer }, delete: { type: integer }, modify: { type: integer }, move: { type: integer } }
     Branch:
       type: object
       required: [name, commit]
@@ -2324,6 +2599,12 @@ components:
         mergeBase: { $ref: '#/components/schemas/NullableHash' }
         ahead: { type: integer }
         behind: { type: integer }
+        totalChanges: { type: integer, description: 'Tổng số thay đổi khớp `layer`, không phụ thuộc trang' }
+        changeKinds:
+          type: object
+          description: 'Số thay đổi theo loại, cùng phạm vi với tổng'
+          required: [add, delete, modify, move]
+          properties: { add: { type: integer }, delete: { type: integer }, modify: { type: integer }, move: { type: integer } }
         commits: { type: array, items: { $ref: '#/components/schemas/CommitSummary' } }
         changes: { type: array, items: { $ref: '#/components/schemas/Change' } }
         layerChanges: { type: array, items: { $ref: '#/components/schemas/LayerChange' } }
@@ -2376,6 +2657,62 @@ components:
                 owner: { type: string }
                 name: { type: string }
                 fullName: { type: string }
+    RepoName:
+      type: object
+      required: [owner, name, fullName]
+      properties:
+        owner: { type: string }
+        name: { type: string }
+        fullName: { type: string }
+    Dashboard:
+      type: object
+      required: [recent, attention, thumbnailKey]
+      properties:
+        thumbnailKey: { type: string, description: 'Đưa vào tham số `k` của /thumbnail' }
+        recent:
+          type: array
+          maxItems: 6
+          description: 'Repo có commit ở nhánh mặc định, nhánh mặc định đổi gần nhất trước'
+          items:
+            type: object
+            required: [repo, visibility, commit, objectCount, updatedAt, updatedBy, openReviewCount]
+            properties:
+              repo: { $ref: '#/components/schemas/RepoName' }
+              visibility: { type: string, enum: [private, public] }
+              commit: { $ref: '#/components/schemas/Hash' }
+              objectCount: { type: integer }
+              updatedAt: { type: string, format: date-time, description: 'Lúc commit đầu nhánh mặc định được push' }
+              updatedBy: { $ref: '#/components/schemas/UserRef' }
+              openReviewCount: { type: integer, description: 'Số object khác nhau đang có cờ "cần xem lại"' }
+        attention:
+          type: object
+          required: [pulls, openPullCount, reviews, unreadNotifications]
+          properties:
+            openPullCount: { type: integer, description: 'Tổng số PR đang mở, không phụ thuộc `pulls`' }
+            pulls:
+              type: array
+              maxItems: 5
+              description: 'PR đang mở: có xung đột trước, rồi mới nhất trước, xét trong 20 PR mới nhất'
+              items:
+                type: object
+                required: [repo, number, title, mergeable]
+                properties:
+                  repo: { $ref: '#/components/schemas/RepoName' }
+                  number: { type: integer }
+                  title: { type: string }
+                  mergeable: { type: boolean, nullable: true, description: 'false = có xung đột; null = một nhánh đã bị xóa' }
+            reviews:
+              type: array
+              maxItems: 5
+              description: 'Repo có cờ "cần xem lại" đang mở, nhiều object nhất trước'
+              items:
+                type: object
+                required: [repo, objectCount, causeCount]
+                properties:
+                  repo: { $ref: '#/components/schemas/RepoName' }
+                  objectCount: { type: integer, description: 'Số object khác nhau cần xem' }
+                  causeCount: { type: integer, description: 'Số cặp (object nguồn, commit nguồn) khác nhau' }
+            unreadNotifications: { type: integer }
     RepoStats:
       type: object
       required: [ref, commitCount, branchCount, layerCount, objectCount, objectTypes, contributors]
@@ -2427,8 +2764,11 @@ components:
             layer: { type: string }
             type: { type: string }
             blob: { $ref: '#/components/schemas/Hash' }
-            closed: { type: boolean }
-            text: { type: string }
+            closed: { type: boolean, description: 'Chỉ có, và luôn là true, với đường khép kín; không có ở điểm' }
+            text: { type: string, description: 'Chỉ Text và MText: nội dung để đọc, đã bỏ mã định dạng; MText nhiều dòng ngăn bằng ký tự xuống dòng' }
+            height: { type: number, description: 'Chỉ Text và MText: chiều cao chữ theo đơn vị bản vẽ, với mọi crs' }
+            rotation: { type: number, description: 'Chỉ Text và MText: góc xoay trong bản vẽ, độ, ngược chiều kim đồng hồ, với mọi crs' }
+            anchor: { type: string, description: 'Chỉ Text và MText: điểm neo của chữ so với hình Point, dạng `<ngang>-<dọc>`; ngang là left, center, right; dọc là baseline, bottom, middle, top. Không có nghĩa là left-baseline' }
     DiffGeoJSON:
       type: object
       required: [added, removed, modifiedOld, modifiedNew, moved]
@@ -2459,7 +2799,8 @@ components:
         changes:
           type: array
           items: { $ref: '#/components/schemas/Change' }
-          description: 'Danh sách thay đổi giữa merge-base và head (chỉ có trong chi tiết PR)'
+          description: 'Thay đổi giữa merge-base và head, tối đa 500 dòng đầu (chỉ có trong chi tiết PR); các dòng sau lấy bằng /compare'
+        totalChanges: { type: integer, description: 'Tổng số thay đổi (chỉ có trong chi tiết PR, P6-22)' }
         conflicts:
           type: array
           maxItems: 50
@@ -2495,7 +2836,7 @@ components:
       required: [id, kind, repo, actor, data, createdAt, read]
       properties:
         id: { type: integer }
-        kind: { type: string, description: 'push (nhánh mặc định) | pull_open | pull_merge | pull_comment | layer_watch | layer_foreign | impact_review (P7-06); loại khác có thể thêm sau' }
+        kind: { type: string, description: 'push (nhánh mặc định) | pull_open | pull_merge | pull_comment | layer_watch | layer_foreign | impact_review; loại khác có thể thêm sau' }
         repo:
           type: object
           required: [owner, name]

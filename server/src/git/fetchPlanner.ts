@@ -13,16 +13,18 @@
  * chưa gửi và không thuộc `X_have`, rồi chính commit. **Luôn dừng ở ranh giới
  * commit** và luôn trả ít nhất một commit.
  *
- * Số truy vấn SQL **không phụ thuộc số commit**: tổ tiên lấy bằng một CTE đệ
- * quy, object lấy theo từng cấp (root → layer → bucket → blob) bằng 4 truy vấn
- * gộp cho toàn bộ lô.
+ * Số truy vấn SQL **không tăng tuyến tính theo số commit**: tổ tiên lấy bằng một
+ * CTE đệ quy, khung cây lấy theo từng cấp (root → layer → bucket) cho từng khúc
+ * commit gấp đôi. Thân blob chỉ nạp cho những object thật sự gửi.
  */
 
-import type { Pool } from 'pg';
+import type { Pool, QueryResultRow } from 'pg';
 
 import { compareCodePoints } from '@cadgit/core';
 
 import { ApiError } from '../http/errors.js';
+
+import { referencesOf } from './treeObjects.js';
 
 /** Mặc định và trần của `maxBytes`. */
 export const DEFAULT_MAX_BYTES = 4 * 1024 * 1024;
@@ -55,13 +57,6 @@ interface CommitRow {
   readonly tree: string;
   readonly parents: readonly string[];
   readonly generation: number;
-}
-
-/** Một object trong kho. */
-interface ObjectRow {
-  readonly hash: string;
-  readonly kind: string;
-  readonly body: string;
 }
 
 /**
@@ -117,54 +112,90 @@ function sortCommits(rows: CommitRow[]): CommitRow[] {
   });
 }
 
-/** Các trường tham chiếu trong thân của một object cây. */
-function referencesOf(body: string): string[] {
-  const value = JSON.parse(body) as {
-    layers?: Array<[string, string]>;
-    buckets?: Array<[string, string]>;
-    objects?: Array<[string, string]>;
-  };
-  const refs: string[] = [];
-  for (const entry of value.layers ?? []) if (entry[1] !== undefined) refs.push(entry[1]);
-  for (const entry of value.buckets ?? []) if (entry[1] !== undefined) refs.push(entry[1]);
-  for (const entry of value.objects ?? []) if (entry[1] !== undefined) refs.push(entry[1]);
-  return refs;
+/** Đọc các dòng object theo mã băm, chia khúc để tham số không quá lớn. */
+async function selectObjects<T extends QueryResultRow>(
+  pool: Pool,
+  repoId: number,
+  columns: string,
+  hashes: readonly string[],
+): Promise<T[]> {
+  const rows: T[] = [];
+  const chunk = 100_000;
+  for (let start = 0; start < hashes.length; start += chunk) {
+    const result = await pool.query<T>(
+      `SELECT ${columns} FROM objects WHERE repo_id = $1 AND hash = ANY($2::text[])`,
+      [repoId, hashes.slice(start, start + chunk)],
+    );
+    for (const row of result.rows) rows.push(row);
+  }
+  return rows;
+}
+
+/** Các mã băm chưa có trong những tập cho trước, bỏ trùng, giữ thứ tự. */
+function unseen(hashes: Iterable<string>, ...seen: ReadonlyArray<{ has(hash: string): boolean }>): string[] {
+  const out = new Set<string>();
+  for (const hash of hashes) {
+    if (!seen.some((set) => set.has(hash))) out.add(hash);
+  }
+  return [...out];
+}
+
+/** Khung cây của một lô: thân của root, layer tree, bucket; blob chỉ có mã băm. */
+interface TreeFrame {
+  /** Thân của cây, theo mã băm. */
+  readonly trees: Map<string, string>;
+  /** Mã băm blob mà các bucket trong khung tham chiếu tới. */
+  readonly blobs: Set<string>;
 }
 
 /**
- * Nạp **mọi** object của một danh sách cây gốc, theo từng cấp.
+ * Nạp khung cây của nhiều root (ba truy vấn gộp), **không** nạp thân blob.
  *
- * Bốn truy vấn gộp cho toàn bộ lô (root → layer tree → bucket → blob), không
- * phụ thuộc số commit.
+ * Cây đã có trong `skip` thì bỏ qua cùng mọi thứ bên dưới nó: tập đó luôn khép
+ * kín theo tham chiếu (có một cây là có mọi object đi tới được từ cây đó).
  */
-async function loadTreeObjects(
+async function loadTreeFrame(
   pool: Pool,
   repoId: number,
   roots: readonly string[],
-): Promise<Map<string, ObjectRow>> {
-  const store = new Map<string, ObjectRow>();
-
-  const loadLevel = async (hashes: readonly string[]): Promise<ObjectRow[]> => {
-    const unique = [...new Set(hashes)];
-    if (unique.length === 0) return [];
-    const result = await pool.query<ObjectRow>(
-      'SELECT hash, kind, body FROM objects WHERE repo_id = $1 AND hash = ANY($2::text[])',
-      [repoId, unique],
+  ...skip: ReadonlyArray<{ has(hash: string): boolean }>
+): Promise<TreeFrame> {
+  const trees = new Map<string, string>();
+  const loadLevel = async (hashes: Iterable<string>): Promise<Set<string>> => {
+    const references = new Set<string>();
+    const rows = await selectObjects<{ hash: string; body: string }>(
+      pool,
+      repoId,
+      'hash, body',
+      unseen(hashes, trees, ...skip),
     );
-    for (const row of result.rows) store.set(row.hash, row);
-    return result.rows;
+    for (const row of rows) {
+      trees.set(row.hash, row.body);
+      for (const reference of referencesOf(row.body)) references.add(reference);
+    }
+    return references;
   };
 
-  const rootRows = await loadLevel(roots);
-  const layerRows = await loadLevel(rootRows.flatMap((row) => referencesOf(row.body)));
-  const bucketRows = await loadLevel(layerRows.flatMap((row) => referencesOf(row.body)));
-  await loadLevel(bucketRows.flatMap((row) => referencesOf(row.body)));
-
-  return store;
+  const layers = await loadLevel(roots);
+  const buckets = await loadLevel(layers);
+  const blobs = await loadLevel(buckets);
+  return { trees, blobs };
 }
+
+/** Một object sẽ gửi: chưa có thân. */
+interface PlannedObject {
+  readonly hash: string;
+  readonly kind: 'blob' | 'tree' | 'commit';
+}
+
+/** Số commit của khúc đầu khi chọn commit; mỗi khúc sau gấp đôi khúc trước. */
+const FIRST_COMMIT_CHUNK = 4;
 
 /**
  * Lập kế hoạch một lô fetch.
+ *
+ * Chọn commit theo `maxBytes` bằng cột `objects.size` trước, rồi mới nạp thân
+ * của đúng những object sẽ gửi.
  */
 export async function planFetch(
   pool: Pool,
@@ -179,8 +210,7 @@ export async function planFetch(
 
   // 1. C_have: moi to tien cua cac commit trong `have` ma server biet.
   //    Hash server khong biet thi bo qua, khong loi.
-  const haveAncestors = await loadAncestors(pool, repoId, request.have);
-  const cHave = new Map<string, CommitRow>(haveAncestors);
+  const cHave = await loadAncestors(pool, repoId, request.have);
 
   // 2. C_new: moi to tien cua `want` tru C_have.
   const wanted = await loadAncestors(pool, repoId, request.want);
@@ -192,97 +222,106 @@ export async function planFetch(
     }
   }
 
-  const cNew = new Map<string, CommitRow>();
-  for (const row of wanted.values()) {
-    if (cHave.has(row.hash)) continue;
-    cNew.set(row.hash, row);
+  const ordered = sortCommits([...wanted.values()].filter((row) => !cHave.has(row.hash)));
+  if (ordered.length === 0) return { objects: [], commits: [], complete: true };
+
+  // 3. X_have: cay va blob di toi duoc tu cay goc cua CHINH cac commit liet ke
+  //    trong `have` (khong di nguoc lich su), chi can ma bam.
+  const haveRoots: string[] = [];
+  for (const hash of request.have) {
+    const commit = cHave.get(hash);
+    if (commit !== undefined) haveRoots.push(commit.tree);
   }
-  const ordered = sortCommits([...cNew.values()]);
+  const haveFrame = await loadTreeFrame(pool, repoId, haveRoots);
+  const xHave = new Set<string>(haveFrame.blobs);
+  for (const hash of haveFrame.trees.keys()) xHave.add(hash);
 
-  // 3. X_have: cay va blob di toi duoc tu cay goc cua cac commit DINH trong `have`.
-  const haveRoots = [...haveAncestors.values()].map((commit) => commit.tree);
-  const haveObjects = await loadTreeObjects(pool, repoId, haveRoots);
-  const xHave = new Set<string>(haveObjects.keys());
-
-  // 4. Object cua cac commit trong C_new (4 truy van gop cho ca lot).
-  const nextObjects = await loadTreeObjects(pool, repoId, ordered.map((commit) => commit.tree));
-  const commitRows = await pool.query<ObjectRow>(
-    'SELECT hash, kind, body FROM objects WHERE repo_id = $1 AND hash = ANY($2::text[])',
-    [repoId, ordered.map((commit) => commit.hash)],
-  );
-  for (const row of commitRows.rows) nextObjects.set(row.hash, row);
-
-  const objects: WireObjectOut[] = [];
-  const commits: string[] = [];
+  // 4. Chon commit toi khi qua maxBytes. Nap khung cay theo khuc gap doi: so truy
+  //    van tang theo log so commit, va khong doc qua xa phan se gui.
+  const planned: PlannedObject[] = [];
+  const treeBodies = new Map<string, string>();
   const sent = new Set<string>();
+  const commits: string[] = [];
   let bytes = 0;
   let complete = true;
 
-  for (const commit of ordered) {
-    const commitObjects = objectsOfCommit(commit, nextObjects, xHave, sent);
+  let chunkSize = FIRST_COMMIT_CHUNK;
+  for (let start = 0; start < ordered.length && complete; start += chunkSize, chunkSize *= 2) {
+    const chunk = ordered.slice(start, start + chunkSize);
+    const frame = await loadTreeFrame(pool, repoId, chunk.map((commit) => commit.tree), xHave, sent);
+    const sizes = new Map<string, number>();
+    const sizeRows = await selectObjects<{ hash: string; size: number }>(pool, repoId, 'hash, size', [
+      ...unseen(frame.blobs, xHave, sent),
+      ...frame.trees.keys(),
+      ...chunk.map((commit) => commit.hash),
+    ]);
+    for (const row of sizeRows) sizes.set(row.hash, row.size);
 
-    // Luon tra it nhat mot commit, ke ca khi no vuot maxBytes.
-    const commitBytes = commitObjects.reduce(
-      (sum, object) => sum + Buffer.byteLength(object.body, 'utf8'),
-      0,
-    );
-    if (commits.length > 0 && bytes + commitBytes > maxBytes) {
-      complete = false;
-      break;
+    for (const commit of chunk) {
+      const objects = objectsOfCommit(commit, frame.trees, sizes, xHave, sent);
+      const commitBytes = objects.reduce((sum, object) => sum + (sizes.get(object.hash) ?? 0), 0);
+      // Luon tra it nhat mot commit, ke ca khi no vuot maxBytes.
+      if (commits.length > 0 && bytes + commitBytes > maxBytes) {
+        complete = false;
+        break;
+      }
+      for (const object of objects) {
+        planned.push(object);
+        sent.add(object.hash);
+        const body = frame.trees.get(object.hash);
+        if (body !== undefined) treeBodies.set(object.hash, body);
+      }
+      bytes += commitBytes;
+      commits.push(commit.hash);
     }
-
-    for (const object of commitObjects) {
-      objects.push(object);
-      sent.add(object.hash);
-      bytes += Buffer.byteLength(object.body, 'utf8');
-    }
-    commits.push(commit.hash);
   }
+
+  // 5. Nap than cua dung nhung blob va commit se gui (than cay da co o buoc 4).
+  const bodies = treeBodies;
+  const rest = planned.filter((object) => !bodies.has(object.hash)).map((object) => object.hash);
+  for (const row of await selectObjects<{ hash: string; body: string }>(pool, repoId, 'hash, body', rest)) {
+    bodies.set(row.hash, row.body);
+  }
+  const objects = planned.map((object): WireObjectOut => {
+    const body = bodies.get(object.hash);
+    if (body === undefined) throw new Error(`fetch: object ${object.hash} bien mat giua hai truy van`);
+    return { hash: object.hash, kind: object.kind, body };
+  });
 
   return { objects, commits, complete };
 }
 
 /**
- * Các object của một commit, theo thứ tự tham chiếu trước: blob → bucket →
- * layer tree → root → commit.
+ * Các object của một commit chưa gửi và client chưa có, theo thứ tự tham chiếu
+ * trước: blob → bucket → layer tree → root → commit.
  */
 function objectsOfCommit(
   commit: CommitRow,
-  store: ReadonlyMap<string, ObjectRow>,
+  trees: ReadonlyMap<string, string>,
+  sizes: ReadonlyMap<string, number>,
   xHave: ReadonlySet<string>,
   sent: ReadonlySet<string>,
-): WireObjectOut[] {
-  const out: WireObjectOut[] = [];
+): PlannedObject[] {
+  const below = (hashes: readonly string[]): string[] =>
+    unseen(
+      hashes.flatMap((hash) => referencesOf(trees.get(hash) ?? '{}')),
+      xHave,
+      sent,
+    );
 
-  const root = store.get(commit.tree);
-  if (root === undefined) return out;
+  const roots = unseen([commit.tree], xHave, sent);
+  const layers = below(roots);
+  const buckets = below(layers);
+  const blobs = below(buckets);
 
-  const layerHashes = referencesOf(root.body);
-  const bucketHashes: string[] = [];
-  for (const hash of layerHashes) {
-    const layer = store.get(hash);
-    if (layer === undefined) continue;
-    for (const bucketHash of referencesOf(layer.body)) bucketHashes.push(bucketHash);
-  }
-  const blobHashes: string[] = [];
-  for (const hash of bucketHashes) {
-    const bucket = store.get(hash);
-    if (bucket === undefined) continue;
-    for (const blobHash of referencesOf(bucket.body)) blobHashes.push(blobHash);
-  }
-
-  const push = (hash: string, kind: 'blob' | 'tree' | 'commit'): void => {
-    if (xHave.has(hash) || sent.has(hash)) return;
-    const row = store.get(hash);
-    if (row === undefined) return;
-    out.push({ hash: row.hash, kind, body: row.body });
+  const out: PlannedObject[] = [];
+  const push = (hashes: readonly string[], kind: PlannedObject['kind']): void => {
+    for (const hash of hashes) if (sizes.has(hash)) out.push({ hash, kind });
   };
-
-  for (const hash of blobHashes) push(hash, 'blob');
-  for (const hash of bucketHashes) push(hash, 'tree');
-  for (const hash of layerHashes) push(hash, 'tree');
-  push(root.hash, 'tree');
-  push(commit.hash, 'commit');
-
+  push(blobs, 'blob');
+  push(buckets, 'tree');
+  push(layers, 'tree');
+  push(roots, 'tree');
+  push([commit.hash], 'commit');
   return out;
 }

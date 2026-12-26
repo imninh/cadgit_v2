@@ -8,7 +8,7 @@ import { createRepo } from '../src/repos/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
-describe('team (P3-03)', () => {
+describe('team', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 
@@ -146,7 +146,7 @@ describe('team (P3-03)', () => {
     expect(patched.body).toMatchObject({ slug: 'team-f', name: 'Tên Mới' });
   });
 
-  it('repoCount dem so repo team duoc cap quyen (danh sach va chi tiet) (P3-03a)', async () => {
+  it('repoCount dem so repo team duoc cap quyen (danh sach va chi tiet)', async () => {
     const { owner } = await setupOrg();
     const orgRow = await findOrg(pool, 'tcty');
     if (orgRow === undefined) throw new Error('thieu to chuc');

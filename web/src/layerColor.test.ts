@@ -31,7 +31,7 @@ const DARK: Record<string, string> = {
 const lightVar: CssVarReader = name => LIGHT[name] ?? null;
 const darkVar: CssVarReader = name => DARK[name] ?? null;
 
-describe('mau layer (P6-13)', () => {
+describe('mau layer', () => {
   it('token sang ten bien CSS dung quy uoc Primer', () => {
     expect(tokenToCssVar('accent.fg')).toBe('--fgColor-accent');
     expect(tokenToCssVar('sponsors.fg')).toBe('--fgColor-sponsors');

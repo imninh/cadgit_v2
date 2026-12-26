@@ -10,19 +10,21 @@ import {EmptyState, ErrorState, LoadingState} from '../components/states';
 import {OrgReposTab} from './org/OrgPages';
 import {OrgShell, canSeeOrgMembers} from './org/OrgShell';
 import {NotFoundPage} from './NotFoundPage';
+import {useT} from '../i18n';
 
 /** Cột phải hồ sơ tổ chức: số thành viên và avatar thành viên. */
 function OrgMembersSide({orgLogin}: {orgLogin: string}) {
+  const t = useT();
   const membersQuery = useOrgMembers(orgLogin);
-  if (membersQuery.isLoading) return <LoadingState label="Đang tải thành viên…" />;
-  // Người ngoài nhận 404/401 (P3-03a): ẩn cả khối, không hiện lỗi.
+  if (membersQuery.isLoading) return <LoadingState label={t('org.profile.membersLoading')} />;
+  // Người ngoài nhận 404/401: ẩn cả khối, không hiện lỗi.
   if (membersQuery.isError && membersQuery.error instanceof ApiError && (membersQuery.error.status === 404 || membersQuery.error.status === 401)) {
     return null;
   }
   if (membersQuery.isError || membersQuery.data === undefined) {
     return (
       <ErrorState
-        message="Không tải được thành viên."
+        message={t('org.profile.membersLoadFailed')}
         onRetry={() => {
           void membersQuery.refetch();
         }}
@@ -33,10 +35,10 @@ function OrgMembersSide({orgLogin}: {orgLogin: string}) {
   return (
     <Box>
       <Heading as="h2" sx={{fontSize: 1, mb: 2}}>
-        Thành viên ({members.length})
+        {t('org.profile.members', {count: members.length})}
       </Heading>
       {members.length === 0 ? (
-        <Text sx={{color: 'fg.muted', fontSize: 1}}>Chưa có thành viên nào.</Text>
+        <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('org.profile.noMembers')}</Text>
       ) : (
         <Box sx={{display: 'flex', gap: 1, flexWrap: 'wrap'}}>
           {members.slice(0, 20).map(member => (
@@ -59,13 +61,14 @@ export function ProfilePage() {
   const params = useParams();
   const login = params.owner ?? '';
   const {me} = useAuth();
+  const t = useT();
   const accountQuery = useAccount(login);
   const reposQuery = useOwnerRepos(login, accountQuery.isSuccess);
   const myOrgsQuery = useMyOrgs();
   // Chỉ hỏi vai trò khi là tổ chức (người dùng không có /orgs/:login).
   const orgQuery = useOrg(login, accountQuery.data?.kind === 'org');
 
-  if (accountQuery.isLoading) return <LoadingState label="Đang tải hồ sơ…" />;
+  if (accountQuery.isLoading) return <LoadingState label={t('org.profile.loading')} />;
   if (accountQuery.isError) {
     const error = accountQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
@@ -73,7 +76,7 @@ export function ProfilePage() {
     }
     return (
       <ErrorState
-        message="Không tải được hồ sơ."
+        message={t('org.profile.loadFailed')}
         onRetry={() => {
           void accountQuery.refetch();
         }}
@@ -81,7 +84,7 @@ export function ProfilePage() {
     );
   }
   const account = accountQuery.data;
-  if (account === undefined) return <LoadingState label="Đang tải hồ sơ…" />;
+  if (account === undefined) return <LoadingState label={t('org.profile.loading')} />;
 
   if (account.kind === 'org') {
     return (
@@ -129,10 +132,10 @@ export function ProfilePage() {
         {showOrgs ? (
           <Box sx={{mt: 3}}>
             <Heading as="h2" sx={{fontSize: 1, mb: 2}}>
-              Tổ chức
+              {t('org.profile.orgs')}
             </Heading>
             {myOrgs.length === 0 ? (
-              <Text sx={{color: 'fg.muted', fontSize: 1}}>Chưa tham gia tổ chức nào.</Text>
+              <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('org.profile.noOrgs')}</Text>
             ) : (
               <Box sx={{display: 'flex', gap: 1, flexWrap: 'wrap'}}>
                 {myOrgs.map(org => (
@@ -145,16 +148,16 @@ export function ProfilePage() {
       </Box>
       <Box sx={{flexGrow: 1, minWidth: 0, width: ['100%', '100%', 'auto']}}>
         {reposQuery.isLoading ? (
-          <LoadingState label="Đang tải kho bản vẽ…" />
+          <LoadingState label={t('org.profile.reposLoading')} />
         ) : reposQuery.isError ? (
           <ErrorState
-            message="Không tải được danh sách kho bản vẽ."
+            message={t('org.profile.reposLoadFailed')}
             onRetry={() => {
               void reposQuery.refetch();
             }}
           />
         ) : (
-          <RepoList repos={repos} emptyTitle={`${login} chưa có kho bản vẽ nào bạn thấy được`} />
+          <RepoList repos={repos} emptyTitle={t('org.profile.noVisibleRepos', {login})} />
         )}
       </Box>
     </Box>

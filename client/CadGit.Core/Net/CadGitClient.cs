@@ -25,11 +25,14 @@ public class CadGitClient : IDisposable
     private const int MaxAttempts = 3;
     private const int RetryBaseDelayMs = 100;
     private const int MaxFetchRounds = 100;
-    private const long MaxBatchBytes = 5L * 1024 * 1024;
-    private const int MaxBatchObjects = 5000;
+    internal const long MaxBatchBytes = 5L * 1024 * 1024;
+    internal const int MaxBatchObjects = 5000;
 
     private readonly HttpClient _http;
     private bool _disposed;
+
+    /// <summary>Địa chỉ máy chủ (không có `/` cuối), như ghi vào `remote.url` của kho.</summary>
+    public string ServerAddress { get; }
 
     /// <param name="baseUrl">Gốc server, ví dụ `http://127.0.0.1:3400` (client tự thêm `/api/v1`).</param>
     /// <param name="token">Access token (`Authorization: Bearer`). Không ghi vào log.</param>
@@ -41,6 +44,7 @@ public class CadGitClient : IDisposable
             throw new ArgumentException("baseUrl không được rỗng", nameof(baseUrl));
         if (string.IsNullOrEmpty(token))
             throw new ArgumentException("token không được rỗng", nameof(token));
+        ServerAddress = baseUrl.TrimEnd('/');
         _http = handler == null ? new HttpClient() : new HttpClient(handler);
         _http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/api/v1/");
         _http.DefaultRequestHeaders.Authorization =
@@ -82,7 +86,7 @@ public class CadGitClient : IDisposable
     }
 
     /// <summary>
-    /// Kiểm trước (P7-05): trong các layer (khóa layer) đưa vào, những layer có chủ mà
+    /// Kiểm trước: trong các layer (khóa layer) đưa vào, những layer có chủ mà
     /// người gọi không thuộc chủ đó. Chỉ để cảnh báo, server không bao giờ chặn vì việc này.
     /// </summary>
     public virtual async System.Threading.Tasks.Task<IReadOnlyList<ForeignLayerInfo>> CheckLayerOwnersAsync(string owner, string repo, IReadOnlyList<string> layers, CancellationToken ct = default)
@@ -95,7 +99,36 @@ public class CadGitClient : IDisposable
     /// <summary>Danh sách repo tôi thấy được (kèm quyền, `GET /repos`).</summary>
     public virtual async System.Threading.Tasks.Task<IReadOnlyList<RepoListItem>> ListMyReposAsync(CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
     {
-        var body = await GetAsync("repos?limit=200", ct, progress, "has").ConfigureAwait(false);
+        var first = await RepoPageAsync(null, ct, progress).ConfigureAwait(false);
+        if (first.Count < RepoPageSize) return first;
+        var all = new SortedDictionary<string, RepoListItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var repo in first) all[repo.FullName] = repo;
+        // Máy chủ chỉ trả tối đa 200 kho và chưa có tham số trang. `q` lọc theo chuỗi
+        // con của "chủ/tên" trước khi cắt, nên chia theo ký tự cuối của tên chủ thì phủ hết.
+        var parts = new Queue<string>();
+        foreach (var last in OwnerCharacters) parts.Enqueue(last + "/");
+        for (int requests = 0; parts.Count > 0 && requests < MaxRepoRequests; requests++)
+        {
+            var part = parts.Dequeue();
+            var page = await RepoPageAsync(part, ct, progress).ConfigureAwait(false);
+            foreach (var repo in page) all[repo.FullName] = repo;
+            if (page.Count < RepoPageSize) continue;
+            // Phần này còn đầy trang: chia tiếp theo ký tự kế của tên kho.
+            foreach (var next in RepoNameCharacters) parts.Enqueue(part + next);
+        }
+        return new List<RepoListItem>(all.Values);
+    }
+
+    private const int RepoPageSize = 200;
+
+    /// <summary>Chặn trên khi rất nhiều kho có tên bắt đầu giống nhau: quá số này thì danh sách có thể thiếu.</summary>
+    private const int MaxRepoRequests = 400;
+    private const string OwnerCharacters = "abcdefghijklmnopqrstuvwxyz0123456789-";
+    private const string RepoNameCharacters = OwnerCharacters + "._";
+
+    private async System.Threading.Tasks.Task<IReadOnlyList<RepoListItem>> RepoPageAsync(string? q, CancellationToken ct, IProgress<SyncProgress>? progress)
+    {
+        var body = await GetAsync("repos?limit=" + RepoPageSize + (q == null ? string.Empty : "&q=" + Encode(q)), ct, progress, "has").ConfigureAwait(false);
         return DtoReader.ReadList<RepoListItem>(body, "GET /repos");
     }
 
@@ -148,6 +181,7 @@ public class CadGitClient : IDisposable
         var total = new PutResponse();
         var batches = SplitBatches(ordered);
         int done = 0;
+        progress?.Report(new SyncProgress("upload", 0, ordered.Count));
         foreach (var batch in batches)
         {
             var payload = new JObject { ["objects"] = JArray.FromObject(batch) };
@@ -203,6 +237,7 @@ public class CadGitClient : IDisposable
         var known = new List<string>(have);
         var seen = new HashSet<string>(have);
         var all = new List<WireObject>();
+        progress?.Report(new SyncProgress("fetch", 0, 0));
         for (int round = 0; round < MaxFetchRounds; round++)
         {
             var payload = new JObject { ["want"] = new JArray(want), ["have"] = new JArray(known) };
@@ -241,13 +276,6 @@ public class CadGitClient : IDisposable
         return 5;
     }
 
-    private static int CompareWireOrder(WireObject a, WireObject b)
-    {
-        int rank = WireRank(a).CompareTo(WireRank(b));
-        if (rank != 0) return rank;
-        return Names.CompareCodePoints(a.Hash, b.Hash);
-    }
-
     /// <summary>
     /// Sắp thứ tự upload: theo loại rồi topo commit (cha trước con).
     /// Giữ nguyên thứ tự tương đối của non-commit; commit topo theo cha trong
@@ -255,8 +283,11 @@ public class CadGitClient : IDisposable
     /// </summary>
     internal static List<WireObject> OrderForUpload(IReadOnlyList<WireObject> objects)
     {
-        var ordered = new List<WireObject>(objects);
-        ordered.Sort(CompareWireOrder);
+        // Bậc của cây phải đọc thân mới biết, nên tính một lần cho mỗi object, không tính lại trong phép so sánh.
+        var ranked = new List<KeyValuePair<int, WireObject>>(objects.Count);
+        foreach (var o in objects) ranked.Add(new KeyValuePair<int, WireObject>(WireRank(o), o));
+        ranked.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : Names.CompareCodePoints(a.Value.Hash, b.Value.Hash));
+        var ordered = ranked.ConvertAll(r => r.Value);
         var others = new List<WireObject>();
         var commits = new List<WireObject>();
         foreach (var o in ordered)

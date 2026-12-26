@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
 
+import {useT} from '../i18n';
 import type {GraphCommit, GraphEdge} from '../lib/layoutGraph';
 import {layoutGraph} from '../lib/layoutGraph';
 
@@ -7,7 +8,7 @@ export const ROW_HEIGHT = 64;
 export const LANE_WIDTH = 14;
 
 /**
- * Đồ thị nhánh một cột lề trái (P6-03): chấm theo làn, cạnh cha–con, merge
+ * Đồ thị nhánh một cột lề trái: chấm theo làn, cạnh cha–con, merge
  * cong hai cạnh. Hàng cao cố định để khớp dòng commit. Làn tính trên TOÀN
  * danh sách đã nạp (kể cả khi chia nhóm ngày) để các nhóm thẳng hàng; cạnh
  * thò ra ngoài nhóm vẽ cụt (stub).
@@ -39,6 +40,7 @@ export function CommitGraphSlice({
   edges: GraphEdge[];
   maxLane: number;
 }) {
+  const t = useT();
   const width = (maxLane + 1) * LANE_WIDTH + 8;
   const height = rows.length * ROW_HEIGHT;
   const baseRow = rows.length === 0 ? 0 : (rows[0]?.row ?? 0);
@@ -75,7 +77,7 @@ export function CommitGraphSlice({
       width={width}
       height={height}
       role="img"
-      aria-label="Đồ thị nhánh commit"
+      aria-label={t('history.graph.label')}
       style={{display: 'block', flexShrink: 0}}
     >
       {paths.map((d, index) => (

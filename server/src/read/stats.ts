@@ -1,20 +1,20 @@
 /**
- * Số liệu repo — `GET …/stats` (P6-10).
+ * Số liệu repo — `GET …/stats`.
  *
  * Số liệu cho cột "Giới thiệu" của tab "Bản vẽ": số commit đi tới được từ
  * head, số nhánh, số layer, số object, tỉ lệ kiểu entity, người đóng góp.
  *
  * Nhanh khi máy rảnh (repo 10.000 object, 2.000 commit dưới 500 ms): đếm
  * commit và người đóng góp bằng truy vấn tổng hợp trên tập tổ tiên, đếm
- * kiểu entity bằng một truy vấn `ANY` rồi phân loại trong JS. Không đọc từng
- * blob riêng lẻ.
+ * kiểu entity bằng truy vấn gộp trong PostgreSQL (nhớ theo snapshot). Không đọc
+ * thân blob về Node.
  */
 
 import type { Pool } from 'pg';
 
 import { ANCESTORS_CTE_ONE, type UserRefOut } from './summary.js';
 import { resolveRef } from './resolveRef.js';
-import { snapshotOf } from './snapshotCache.js';
+import { objectTypesOf, snapshotOf } from './snapshotCache.js';
 
 /** Một kiểu entity và số object ở head (`spec/openapi.yaml` — `RepoStats.objectTypes`). */
 export interface ObjectTypeCount {
@@ -84,7 +84,7 @@ export async function repoStats(
   const head = resolved.commit;
 
   // Một lần duyệt tổ tiên; tách khỏi truy vấn tác giả để planner dùng
-  // `commits_hash_idx` cho vòng đệ quy (P6-10a). Gộp một câu thì planner chọn
+  // `commits_hash_idx` cho vòng đệ quy. Gộp một câu thì planner chọn
   // bitmap scan trên repo_id và đọc lại 2.000 commit mỗi vòng (~400 ms).
   const ancestors = await pool.query<{ hash: string }>(
     `${ANCESTORS_CTE_ONE} SELECT hash FROM anc`,
@@ -127,9 +127,7 @@ export async function repoStats(
   const entries = Object.values(snapshot.objects);
   const layerCount = Object.keys(snapshot.layers).length;
   const objectCount = entries.length;
-  // P6-10a: snapshot đã đếm kiểu entity lúc nạp (cache theo root), không đọc
-  // lại 10.000 thân blob ở mỗi request.
-  const objectTypes: ObjectTypeCount[] = snapshot.objectTypes.map((entry) => ({
+  const objectTypes: ObjectTypeCount[] = (await objectTypesOf(pool, repoId, snapshot)).map((entry) => ({
     type: entry.type,
     count: entry.count,
   }));

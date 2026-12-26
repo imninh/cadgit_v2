@@ -1,5 +1,5 @@
 /**
- * Chủ sở hữu layer (P7-05, D48): quy ước và cảnh báo, **không bao giờ chặn**.
+ * Chủ sở hữu layer: quy ước và cảnh báo, **không bao giờ chặn**.
  *
  * Mẫu là `layerKey` (chữ hoa ASCII, NFC) hoặc tiền tố kết thúc bằng một dấu `*`.
  * Layer khớp nhiều mẫu thì mẫu cụ thể hơn thắng: chính xác hơn tiền tố, tiền tố

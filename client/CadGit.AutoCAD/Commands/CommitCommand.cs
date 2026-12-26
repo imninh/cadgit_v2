@@ -46,6 +46,9 @@ namespace CadGit.AutoCAD.Commands
                 }
                 // Pha 1 — đọc (không transaction mở khi hỏi).
                 var repo = LocalRepo.Open(repoDir);
+                if (CommandHelpers.RefuseWhileMerging(doc, repo, "CG_COMMIT")) return;
+                // Trước khi tính status: lệch thì status ném lỗi, còn ở đây có lối "Áp lại HEAD".
+                if (!SyncGuard.Check(doc, "trước CG_COMMIT")) return;
                 var tree = new AcadWorkingTree(doc.Database);
                 StatusResult status;
                 try
@@ -59,7 +62,7 @@ namespace CadGit.AutoCAD.Commands
                 }
                 catch (CoreException ex) when (ex.Code == CoreErrorCode.SyncMismatch)
                 {
-                    ed.WriteMessage("\nĐiểm đồng bộ lệch HEAD. Chạy CG_PULL lại trước khi commit.\n");
+                    ed.WriteMessage("\nĐiểm đồng bộ lệch HEAD. Chạy CG_STATUS và chọn Áp lại HEAD trước khi commit.\n");
                     return;
                 }
                 var layerNames = new Dictionary<string, string>();
@@ -75,7 +78,7 @@ namespace CadGit.AutoCAD.Commands
                     rows.Add(new CommitRow(item.Id, item.Kind,
                         Mapping.StatusPresentation.KindText(item.Kind), name,
                         Mapping.StatusPresentation.OidShort(item.Oid),
-                        Mapping.StatusPresentation.Describe(item.Kind, null, item.Layer, item.OldLayer),
+                        item.Reason ?? Mapping.StatusPresentation.Describe(item.Kind, null, item.Layer, item.OldLayer),
                         item.Handle, canTick, canTick));
                 }
                 if (rows.Count == 0)
@@ -89,13 +92,14 @@ namespace CadGit.AutoCAD.Commands
                 string? zoomHandle = null;
                 using (var dialog = new CommitDialog(rows, RecentMessages.Load()))
                 {
+                    dialog.CheckTicked = ids => CommitSelector.UntickedNewLayers(status.Items, new HashSet<string>(ids));
                     dialog.RowZoom += (s, handle) => { zoomHandle = handle; };
                     if (AcApp.ShowModalDialog(dialog) != DialogResult.OK) return;
                     ticked = new List<string>(dialog.TickedIds);
                     message = dialog.Message;
                 }
                 if (zoomHandle != null) ZoomHelper.ZoomToHandle(doc, zoomHandle);
-                // Cảnh báo sửa layer của đội khác (P7-05, D48): chỉ cảnh báo, không chặn.
+                // Cảnh báo sửa layer của đội khác: chỉ cảnh báo, không chặn.
                 // Việc kiểm tra cần mạng nên đi qua AsyncRunner; mất mạng hoặc chưa cấu hình
                 // thì bỏ qua và commit như cũ (CG_COMMIT vẫn chạy được khi offline).
                 var touched = TouchedLayerKeys(status, ticked);
@@ -135,13 +139,13 @@ namespace CadGit.AutoCAD.Commands
         /// </summary>
         private static bool StartForeignLayerCheck(Document doc, LocalRepo repo, List<string> touched, Action proceed)
         {
-            var settings = PluginSettings.Load();
-            string token = CredentialStore.LoadToken() ?? string.Empty;
+            string serverUrl = RepoServer.UrlOf(repo);
+            string token = RepoServer.TokenFor(serverUrl);
             if (touched.Count == 0 || repo.Config.Remote == null
-                || string.IsNullOrEmpty(settings.ServerUrl) || token.Length == 0)
+                || string.IsNullOrEmpty(serverUrl) || token.Length == 0)
                 return false;
             AsyncRunner.RunWithToken<IReadOnlyList<ForeignLayerInfo>>(
-                doc, "cadgit - Kiểm tra chủ sở hữu layer", settings.ServerUrl, token,
+                doc, "cadgit - Kiểm tra chủ sở hữu layer", serverUrl, token,
                 (client, ct, progress) =>
                     new SyncService(client, NullSyncUi.Instance).CheckForeignLayersAsync(repo, touched, ct),
                 found => found.Count == 0
@@ -168,14 +172,13 @@ namespace CadGit.AutoCAD.Commands
             {
                 SyncGuard.Ensure(doc);
                 if (!SyncGuard.Check(doc, "trước CG_COMMIT")) return;
-                var settings = PluginSettings.Load();
-                if (settings.AuthorId <= 0 || string.IsNullOrEmpty(settings.AuthorName))
+                var author = RepoServer.AuthorFor(repo);
+                if (author == null)
                 {
                     ed.WriteMessage("\nChưa đăng nhập lần nào (chạy CG_LOGIN trước, cần mạng một lần).\n");
                     return;
                 }
-                string hash = CommitSelected(doc, repo, ticked, message,
-                    new CommitAuthor(settings.AuthorId, settings.AuthorName));
+                string hash = CommitSelected(doc, repo, ticked, message, author);
                 RecentMessages.Push(message);
                 ed.WriteMessage("\nĐã commit " + hash.Substring(0, 8) + ".\n");
                 CadGitLog.Info("CG_COMMIT: " + hash.Substring(0, 8));
@@ -202,9 +205,14 @@ namespace CadGit.AutoCAD.Commands
             var service = new SyncService(null!, NullSyncUi.Instance);
             string hash = AsyncRunner.AwaitLocal(service.CommitAsync(repo, tree, selectedIds, message,
                 author, default(System.Threading.CancellationToken)));
-            if (repo.Config.AutoSave) CommandHelpers.Qsave(doc);
+            // Ô "Tự QSAVE" của CG_CONFIG tắt được cho mọi kho; cờ của kho tắt được cho riêng kho đó.
+            if (SavesAfterCommit(repo)) CommandHelpers.Qsave(doc);
             return hash;
         }
+
+        /// <summary>Commit xong có QSAVE không (`CG_SELFTEST` dùng chung).</summary>
+        internal static bool SavesAfterCommit(LocalRepo repo) =>
+            repo.Config.AutoSave && PluginSettings.Load().AutoSaveQsave;
     }
 
     internal static class ZoomHelper

@@ -10,6 +10,7 @@ import request from 'supertest';
 import type { Pool } from 'pg';
 
 import { createApp } from '../src/app.js';
+import { providerEndpoints } from '../src/auth/oauth.js';
 
 import { createTestApp, createTestUser, resetDb, testConfig, testPool } from './helpers.js';
 import { FakeOAuthServer } from './fakeOAuth.js';
@@ -76,6 +77,14 @@ beforeEach(async () => {
   setOAuthEnv();
 });
 
+/** Cookie giữ `state` mà `/start` đặt cho trình duyệt. */
+function stateCookieOf(start: request.Response): string {
+  const cookies = (start.headers['set-cookie'] ?? []) as unknown as string[];
+  const found = cookies.find((cookie) => cookie.startsWith('cadgit_oauth_state='));
+  if (found === undefined) throw new Error('start khong dat cookie state');
+  return found.split(';')[0]!;
+}
+
 /** Chạy trọn vòng start → authorize (fake) → callback, trả về response cuối. */
 async function runCallbackFlow(provider: 'google' | 'github', redirect: string, cookieJar?: string): Promise<{ response: request.Response; state: string }> {
   const start = await request(app).get(`/api/v1/auth/oauth/${provider}/start?redirect=${encodeURIComponent(redirect)}`).redirects(0);
@@ -88,8 +97,8 @@ async function runCallbackFlow(provider: 'google' | 'github', redirect: string, 
   if (callbackLocation === null) throw new Error('fake oauth khong redirect');
   const callbackUrl = new URL(callbackLocation);
   const callbackPath = callbackUrl.pathname + callbackUrl.search;
-  const agent = request(app).get(callbackPath).redirects(0);
-  const response = cookieJar === undefined ? await agent : await agent.set('Cookie', cookieJar);
+  const cookies = [stateCookieOf(start), ...(cookieJar === undefined ? [] : [cookieJar])].join('; ');
+  const response = await request(app).get(callbackPath).redirects(0).set('Cookie', cookies);
   return { response, state };
 }
 
@@ -154,6 +163,56 @@ describe('oauth google: nguoi moi', () => {
     });
     expect(second.status).toBe(400);
     expect(second.body.error.code).toBe('invalid_token');
+  });
+});
+
+describe('oauth: tao tai khoan trong mot transaction', () => {
+  async function ticketFor(subject: string, email: string): Promise<string> {
+    google.setNextProfile({ subject, email, emailVerified: true, name: 'Moi' });
+    const { response } = await runCallbackFlow('google', '/');
+    return new URL(String(response.headers.location), 'http://localhost').searchParams.get('ticket')!;
+  }
+  const complete = (ticket: string, login: string) =>
+    request(app).post('/api/v1/auth/oauth/complete').send({ ticket, login, acceptTerms: true, termsVersion: '1' });
+
+  it('email da thuoc tai khoan khac: 409 va ten vua chon khong bi chiem', async () => {
+    const ticket = await ticketFor('gg-150', 'bi-lay-truoc@example.test');
+    await createTestUser(pool, { login: 'nhanh-tay', password: 'Mat-khau-1234', email: 'bi-lay-truoc@example.test' });
+    const taken = await complete(ticket, 'ten-dep');
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.details.field).toBe('email');
+    const left = await pool.query(`SELECT 1 FROM accounts WHERE login = 'ten-dep'`);
+    expect(left.rows).toHaveLength(0);
+
+    const again = await complete(await ticketFor('gg-151', 'email-khac@example.test'), 'ten-dep');
+    expect(again.status).toBe(201);
+  });
+
+  it('ten da co: 409 o truong login', async () => {
+    await createTestUser(pool, { login: 'da-co', password: 'Mat-khau-1234' });
+    const taken = await complete(await ticketFor('gg-152', 'trung-ten@example.test'), 'DA-CO');
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.details.field).toBe('login');
+  });
+
+  it('xoa tai khoan roi dang nhap lai bang cung tai khoan Google thi tao duoc tai khoan moi', async () => {
+    const done = await complete(await ticketFor('gg-160', 'quay-lai@example.test'), 'quaylai');
+    expect(done.status).toBe(201);
+    const cookie = String(done.headers['set-cookie']);
+    await pool.query(
+      `INSERT INTO email_tokens (account_id, kind, email, token_hash, expires_at)
+       VALUES ($1, 'verify', 'x@example.test', '\\x01', now() + interval '1 hour')`,
+      [done.body.id],
+    );
+    const deleted = await request(app).delete('/api/v1/me').set('Cookie', cookie).send({ confirmLogin: 'quaylai' });
+    expect(deleted.status).toBe(202);
+    for (const table of ['identities', 'email_tokens']) {
+      const rows = await pool.query(`SELECT 1 FROM ${table} WHERE account_id = $1`, [done.body.id]);
+      expect(rows.rows).toHaveLength(0);
+    }
+    const again = await complete(await ticketFor('gg-160', 'quay-lai@example.test'), 'quaylai');
+    expect(again.status).toBe(201);
+    expect(again.body.id).not.toBe(done.body.id);
   });
 });
 
@@ -234,10 +293,45 @@ describe('oauth: chong gia mao', () => {
     const consentLocation = consent.headers.get('location');
     if (consentLocation === null) throw new Error('fake oauth khong redirect');
     const code = new URL(consentLocation).searchParams.get('code')!;
-    const first = await request(app).get(`/api/v1/auth/oauth/google/callback?code=${code}&state=${state}`).redirects(0);
+    const callback = () =>
+      request(app)
+        .get(`/api/v1/auth/oauth/google/callback?code=${code}&state=${state}`)
+        .set('Cookie', stateCookieOf(start))
+        .redirects(0);
+    const first = await callback();
     expect(first.status).toBe(302);
-    const second = await request(app).get(`/api/v1/auth/oauth/google/callback?code=${code}&state=${state}`).redirects(0);
+    const second = await callback();
     expect(second.status).toBe(400);
+  });
+
+  it('state cua trinh duyet khac thi 400, va khong lam hong phien cua nguoi bam dang nhap', async () => {
+    google.setNextProfile({ subject: 'gg-410', email: 'khac-may@example.test', emailVerified: true, name: 'Khac May' });
+    const start = await request(app).get('/api/v1/auth/oauth/google/start?redirect=/').redirects(0);
+    const raw = String(start.headers['set-cookie']);
+    expect(raw).toContain('HttpOnly');
+    expect(raw).toContain('SameSite=Lax');
+    const consent = await fetch(new URL(start.headers.location as string), { redirect: 'manual' });
+    const callback = new URL(consent.headers.get('location') ?? '');
+    const path = callback.pathname + callback.search;
+
+    const other = await request(app).get('/api/v1/auth/oauth/google/start?redirect=/').redirects(0);
+    for (const cookie of ['', stateCookieOf(other)]) {
+      const stolen = await request(app).get(path).set('Cookie', cookie).redirects(0);
+      expect(stolen.status).toBe(400);
+      expect(stolen.body.error.code).toBe('invalid_token');
+    }
+    const own = await request(app).get(path).set('Cookie', stateCookieOf(start)).redirects(0);
+    expect(own.status).toBe(302);
+    expect(String(own.headers['set-cookie'])).toContain('cadgit_oauth_state=;');
+  });
+
+  it('dia chi email mac dinh cua GitHub', () => {
+    delete process.env.OAUTH_GITHUB_EMAILS_URL;
+    try {
+      expect(providerEndpoints('github').emailsUrl).toBe('https://api.github.com/user/emails');
+    } finally {
+      setOAuthEnv();
+    }
   });
 
   it('redirect ra ngoai bi thay bang /', async () => {
@@ -307,6 +401,7 @@ describe('oauth: go lien ket', () => {
     const callbackUrl = new URL(consentLocation);
     const linked = await request(app)
       .get(callbackUrl.pathname + callbackUrl.search)
+      .set('Cookie', stateCookieOf(start))
       .redirects(0);
     expect(linked.status).toBe(302);
     const listBefore = await request(app).get('/api/v1/me/identities').set('Cookie', cookie);
@@ -346,6 +441,7 @@ describe('oauth: dang ky dong', () => {
     const callbackUrl = new URL(consentLocation);
     const denied = await request(closedApp)
       .get(callbackUrl.pathname + callbackUrl.search)
+      .set('Cookie', stateCookieOf(start))
       .redirects(0);
     expect(denied.status).toBe(403);
     expect(denied.body.error.code).toBe('signup_closed');
@@ -360,6 +456,7 @@ describe('oauth: dang ky dong', () => {
     const callbackUrl2 = new URL(consentLocation2);
     const back = await request(closedApp)
       .get(callbackUrl2.pathname + callbackUrl2.search)
+      .set('Cookie', stateCookieOf(start2))
       .redirects(0);
     expect(back.status).toBe(302);
   });

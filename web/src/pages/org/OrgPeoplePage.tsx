@@ -2,7 +2,7 @@ import {useRef, useState} from 'react';
 import {Box, Button, Flash, Heading, Label, Text} from '@primer/react';
 import {useParams} from 'react-router-dom';
 
-import {ApiError, type Account} from '../../api/client';
+import type {Account} from '../../api/client';
 import {useAddOrgMember, useOrg, useOrgMembers, useRemoveOrgMember} from '../../api/queries';
 import {useAuth} from '../../auth/AuthContext';
 import {Avatar} from '../../components/Avatar';
@@ -10,6 +10,7 @@ import {ErrorState, LoadingState} from '../../components/states';
 import {RoleSelect, UserPicker} from '../../components/UserPicker';
 import type {OrgRole} from '../../lib/permissions';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
+import {apiErrorText, useT} from '../../i18n';
 import {OrgShell, canSeeOrgMembers} from './OrgShell';
 
 /**
@@ -21,6 +22,7 @@ export function OrgPeoplePage() {
   const params = useParams();
   const orgLogin = params.org ?? params.owner ?? '';
   const {me} = useAuth();
+  const t = useT();
   const orgQuery = useOrg(orgLogin);
   const membersQuery = useOrgMembers(orgLogin, orgQuery.isSuccess && canSeeOrgMembers(orgQuery.data, me));
   const addMutation = useAddOrgMember();
@@ -46,7 +48,7 @@ export function OrgPeoplePage() {
     try {
       await addMutation.mutateAsync({org: orgLogin, login: account.login, role: newRole});
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Thêm thành viên thất bại.');
+      setFormError(apiErrorText(error, t('org.people.addFailed')));
     }
   }
 
@@ -55,7 +57,7 @@ export function OrgPeoplePage() {
     try {
       await addMutation.mutateAsync({org: orgLogin, login, role});
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Đổi vai trò thất bại.');
+      setFormError(apiErrorText(error, t('org.people.changeRoleFailed')));
     }
   }
 
@@ -64,7 +66,7 @@ export function OrgPeoplePage() {
     try {
       await removeMutation.mutateAsync({org: orgLogin, login});
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : 'Bỏ thành viên thất bại.');
+      setFormError(apiErrorText(error, t('org.people.removeFailed')));
     }
   }
 
@@ -72,11 +74,11 @@ export function OrgPeoplePage() {
     <OrgShell tab="people">
       {isSiteAdmin && !isOwner ? (
         <Flash variant="warning" sx={{mb: 3}}>
-          Bạn đang thao tác với quyền Site admin (không phải Owner của tổ chức này).
+          {t('org.siteAdminWarning')}
         </Flash>
       ) : null}
       <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-        Thành viên ({members.length})
+        {t('org.people.heading', {count: members.length})}
       </Heading>
       {formError !== null ? (
         <Flash variant="danger" sx={{mb: 3}} role="alert">
@@ -86,16 +88,16 @@ export function OrgPeoplePage() {
       {canEdit ? (
         <Box sx={{mb: 3, maxWidth: '480px', display: 'flex', gap: 2, alignItems: 'flex-end'}}>
           <Box sx={{flexGrow: 1}}>
-            <UserPicker mode="search" onPick={addMember} label="Thêm thành viên" />
+            <UserPicker mode="search" onPick={addMember} label={t('org.people.add')} />
           </Box>
-          <RoleSelect value={newRole} onChange={setNewRole} label="Vai trò" />
+          <RoleSelect value={newRole} onChange={setNewRole} label={t('org.people.role')} />
         </Box>
       ) : null}
       {membersQuery.isLoading ? (
-        <LoadingState label="Đang tải thành viên…" />
+        <LoadingState label={t('org.people.loading')} />
       ) : membersQuery.isError ? (
         <ErrorState
-          message="Không tải được danh sách thành viên."
+          message={t('org.people.loadFailed')}
           onRetry={() => {
             void membersQuery.refetch();
           }}
@@ -135,11 +137,11 @@ export function OrgPeoplePage() {
                     onChange={role => {
                       void changeRole(login, role);
                     }}
-                    label={`Vai trò của ${login}`}
+                    label={t('org.people.roleOf', {login})}
                   />
                 ) : (
                   <Label variant={member.role === 'owner' ? 'accent' : 'default'}>
-                    {member.role === 'owner' ? 'Owner' : 'Member'}
+                    {member.role === 'owner' ? t('org.roles.owner') : t('org.roles.member')}
                   </Label>
                 )}
                 <Box sx={{flexGrow: 1}} />
@@ -152,7 +154,7 @@ export function OrgPeoplePage() {
                       setConfirmLeave(true);
                     }}
                   >
-                    Rời tổ chức
+                    {t('org.people.leave')}
                   </Button>
                 ) : canEdit ? (
                   <Button
@@ -163,7 +165,7 @@ export function OrgPeoplePage() {
                       setConfirmRemove(login);
                     }}
                   >
-                    Bỏ
+                    {t('org.people.remove')}
                   </Button>
                 ) : null}
               </Box>
@@ -173,10 +175,10 @@ export function OrgPeoplePage() {
       )}
       {confirmLeave ? (
         <ConfirmDialog
-          title="Rời tổ chức?"
-          description={`Bạn sẽ không còn thấy tổ chức ${orgLogin}. Nếu bạn là owner cuối, server sẽ từ chối.`}
+          title={t('org.people.leaveTitle')}
+          description={t('org.people.leaveDescription', {org: orgLogin})}
           expected={orgLogin}
-          confirmLabel="Rời tổ chức"
+          confirmLabel={t('org.people.leave')}
           triggerRef={leaveTrigger}
           onConfirm={() => {
             setConfirmLeave(false);
@@ -189,10 +191,10 @@ export function OrgPeoplePage() {
       ) : null}
       {confirmRemove !== null ? (
         <ConfirmDialog
-          title={`Bỏ ${confirmRemove} khỏi tổ chức?`}
-          description="Người này mất mọi quyền từ tổ chức (trừ quyền trực tiếp ở kho bản vẽ, nếu có)."
+          title={t('org.people.removeTitle', {login: confirmRemove})}
+          description={t('org.people.removeDescription')}
           expected={confirmRemove}
-          confirmLabel="Bỏ thành viên"
+          confirmLabel={t('org.people.removeConfirm')}
           triggerRef={removeTrigger}
           onConfirm={() => {
             const login = confirmRemove;

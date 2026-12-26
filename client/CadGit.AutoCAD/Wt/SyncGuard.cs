@@ -13,7 +13,7 @@ namespace CadGit.AutoCAD.Wt
 {
     /// <summary>
     /// Phát hiện lệch điểm đồng bộ (kịch bản S14): so `syncCommit` trong NOD
-    /// với `sync.json` khi mở bản vẽ, trước `CG_STATUS`/`CG_COMMIT`, và khi
+    /// với `sync.json` và HEAD khi mở bản vẽ, trước `CG_STATUS`/`CG_COMMIT`, và khi
     /// nghe `CommandEnded` của `U`/`UNDO`/`REDO`. Lệch thì cảnh báo + đề nghị
     /// "Áp lại HEAD" (`ApplyPlanner`), vì `U` chỉ hoàn tác trong bản vẽ còn
     /// `.cadgit` ở ngoài (không tin trạng thái nhớ trong bộ nhớ).
@@ -22,35 +22,55 @@ namespace CadGit.AutoCAD.Wt
     /// </summary>
     public static class SyncGuard
     {
-        private static readonly HashSet<Document> Subscribed = new HashSet<Document>();
+        // Khóa theo danh tính: `Document` đã đóng đổi GetHashCode (như `DocUiRegistry`).
+        private static readonly HashSet<Document> Subscribed = new HashSet<Document>(new DocUiRegistry.IdentityComparer());
+        private static readonly HashSet<Document> Checked = new HashSet<Document>(new DocUiRegistry.IdentityComparer());
         private static bool _globalSubscribed;
+
+        /// <summary>
+        /// Gọi một lần lúc nạp plugin: nghe U/UNDO/REDO ở mọi bản vẽ đang mở và mọi
+        /// bản vẽ mở sau đó, không đợi tới lệnh `CG_*` đầu tiên của bản vẽ.
+        /// </summary>
+        public static void Initialize()
+        {
+            if (_globalSubscribed) return;
+            _globalSubscribed = true;
+            AcApp.DocumentManager.DocumentCreated += OnDocumentCreated;
+            AcApp.DocumentManager.DocumentToBeDestroyed += OnDocumentToBeDestroyed;
+            foreach (Document doc in AcApp.DocumentManager) Subscribe(doc);
+        }
 
         public static void Ensure(Document doc)
         {
-            lock (Subscribed)
-            {
-                if (!_globalSubscribed)
-                {
-                    _globalSubscribed = true;
-                    AcApp.DocumentManager.DocumentCreated += OnDocumentCreated;
-                }
-                if (Subscribed.Contains(doc)) return;
-                Subscribed.Add(doc);
-                doc.CommandEnded += OnCommandEnded;
-            }
-            CheckOnOpen(doc);
+            Initialize();
+            Subscribe(doc);
+            if (Checked.Add(doc)) CheckOnOpen(doc);
+        }
+
+        private static void Subscribe(Document doc)
+        {
+            if (Subscribed.Add(doc)) doc.CommandEnded += OnCommandEnded;
         }
 
         private static void OnDocumentCreated(object sender, DocumentCollectionEventArgs e)
         {
-            if (e.Document != null) CheckOnOpen(e.Document);
+            if (e.Document == null) return;
+            Subscribe(e.Document);
+            CheckOnOpen(e.Document);
+        }
+
+        private static void OnDocumentToBeDestroyed(object sender, DocumentCollectionEventArgs e)
+        {
+            if (e.Document == null) return;
+            if (Subscribed.Remove(e.Document)) e.Document.CommandEnded -= OnCommandEnded;
+            Checked.Remove(e.Document);
         }
 
         private static void OnCommandEnded(object sender, CommandEventArgs e)
         {
             string name = (e.GlobalCommandName ?? string.Empty).ToUpperInvariant();
             if (name != "U" && name != "UNDO" && name != "REDO") return;
-            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            var doc = sender as Document ?? AcApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             Check(doc, "sau UNDO/REDO");
         }
@@ -69,7 +89,7 @@ namespace CadGit.AutoCAD.Wt
         }
 
         /// <summary>
-        /// So NOD với `sync.json`; lệch thì hỏi "Áp lại HEAD". Trả false khi
+        /// So NOD với `sync.json` và HEAD; lệch thì hỏi "Áp lại HEAD". Trả false khi
         /// lệch mà người dùng từ chối (caller dừng lại).
         /// </summary>
         public static bool Check(Document doc, string when)
@@ -87,31 +107,38 @@ namespace CadGit.AutoCAD.Wt
             }
             string? nodCommit;
             string? fileCommit;
+            string? headCommit;
+            bool synced;
             try
             {
                 var tree = new AcadWorkingTree(doc.Database);
                 nodCommit = tree.ReadSyncCommit();
                 var repo = LocalRepo.Open(repoDir);
                 fileCommit = repo.ReadSync().Commit;
+                headCommit = repo.Refs.ReadHead().Hash;
+                synced = repo.IsSyncedWith(nodCommit);
             }
             catch (System.Exception ex)
             {
                 CadGitLog.Warn("SyncGuard read: " + ex.Message);
                 return true;
             }
-            if (nodCommit == fileCommit) return true;
+            if (synced) return true;
             doc.Editor.WriteMessage("\nCảnh báo (" + when + "): điểm đồng bộ trong bản vẽ (" +
-                Short(nodCommit) + ") lệch với .cadgit (" + Short(fileCommit) + ").\n");
-            CadGitLog.Warn("SyncGuard mismatch: nod=" + Short(nodCommit) + " file=" + Short(fileCommit));
-            return AskReapply(doc, repoDir);
+                Short(nodCommit) + ") lệch với .cadgit (" + Short(fileCommit) + ", HEAD " + Short(headCommit) + ").\n");
+            CadGitLog.Warn("SyncGuard mismatch: nod=" + Short(nodCommit) + " file=" + Short(fileCommit) + " head=" + Short(headCommit));
+            return AskReapply(doc, repoDir, when);
         }
 
-        private static bool AskReapply(Document doc, string repoDir)
+        /// <summary>
+        /// Chỉ `CG_SELFTEST` đặt: câu trả lời truyền sẵn cho câu hỏi
+        /// "Áp lại HEAD" thay cho hộp thoại (bản vẽ, lúc phát hiện → có áp lại
+        /// không). Null thì hỏi người dùng như thường.
+        /// </summary>
+        internal static Func<Document, string, bool>? AnswerOverride;
+
+        private static bool AskReapply(Document doc, string repoDir, string when)
         {
-            using (var dialog = new Ui.SyncMismatchDialog())
-            {
-                if (AcApp.ShowModalDialog(dialog) != System.Windows.Forms.DialogResult.Yes) return false;
-            }
             try
             {
                 var repo = LocalRepo.Open(repoDir);
@@ -122,18 +149,26 @@ namespace CadGit.AutoCAD.Wt
                     return false;
                 }
                 var tree = new AcadWorkingTree(doc.Database);
-                var snapshot = repo.LoadSnapshot(head);
-                var plan = ApplyPlanner.Plan(
-                    tree.ListEntities(repo.Config.TrackedLayers), tree.ListLayers(), snapshot,
-                    hash => repo.Objects.Has(hash) ? repo.Objects.Get(hash).Body : null);
+                // Tính trước khi hỏi, để hộp hỏi nói đúng số thay đổi sẽ mất.
+                var plan = ReapplyPlanner.Build(repo, tree, head);
+                var answer = AnswerOverride;
+                if (answer != null)
+                {
+                    if (!answer(doc, when)) return false;
+                }
+                else
+                {
+                    using (var dialog = new Ui.SyncMismatchDialog(plan.LostCount))
+                    {
+                        if (AcApp.ShowModalDialog(dialog) != System.Windows.Forms.DialogResult.Yes) return false;
+                    }
+                }
                 using (doc.LockDocument())
                 {
-                    tree.ApplyOperations(plan);
-                    tree.WriteSyncCommit(head);
+                    ReapplyPlanner.Apply(repo, tree, plan);
                 }
-                repo.WriteSync(new SyncState { Commit = head });
                 doc.Editor.WriteMessage("\nĐã áp lại HEAD.\n");
-                CadGitLog.Info("SyncGuard reapply HEAD");
+                CadGitLog.Info("SyncGuard reapply HEAD: " + plan.Operations.Count + " ops, " + plan.Adopted.Count + " adopted, " + plan.LostCount + " lost");
                 return true;
             }
             catch (System.Exception ex)

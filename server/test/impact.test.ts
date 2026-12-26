@@ -1,5 +1,5 @@
 /**
- * P7-07: cảnh báo ảnh hưởng theo không gian. DB thật (cadgit_test), không mock.
+ * cảnh báo ảnh hưởng theo không gian. DB thật (cadgit_test), không mock.
  *
  * Mọi bản vẽ là FIXTURE do test tự dựng (xem `impactFixtures.ts`). Đơn vị của
  * kho là mét; `distance` của quy tắc tính theo đơn vị bản vẽ.
@@ -280,6 +280,95 @@ describe('ghi co khi nhanh mac dinh doi', () => {
     expect(again.body.resolvedBy.login).toBe('ghi');
     expect((await request(app).post(`${API}/impact-flags/999999/resolve`).set('Cookie', cookie)).status).toBe(404);
     expect(await flags('open')).toHaveLength(0);
+  });
+
+  it('nhap lan dau layer nguon khong sinh co; sua va them vao layer da co thi sinh co', async () => {
+    await addRule('HIEN_TRANG_*', 'THIET_KE_*', 2);
+    const doors = new Drawing()
+      .set(oidOf(2), 'THIET_KE_CUA', line(4, 0.5, 5, 0.5))
+      .set(oidOf(3), 'THIET_KE_CUA', line(50, 50, 51, 50));
+    const c1 = await doors.push(app, cookie, authorId, [], 'c1 chi co cua');
+    expect(await updateRefHttp(app, cookie, 'main', null, c1)).toBe(200);
+
+    // Layer HIEN_TRANG_TUONG chua co object nao o commit cha: nhap lan dau, khong co.
+    const imported = doors
+      .clone()
+      .set(oidOf(1), 'HIEN_TRANG_TUONG', line(0, 0, 10, 0))
+      .set(oidOf(4), 'HIEN_TRANG_TUONG', line(40, 50, 60, 50));
+    const c2 = await imported.push(app, cookie, authorId, [c1], 'c2 nhap tuong lan dau');
+    expect(await updateRefHttp(app, cookie, 'main', c1, c2)).toBe(200);
+    expect(await flags('all')).toHaveLength(0);
+
+    // Sua object nguon: sinh co.
+    const edited = imported.clone().set(oidOf(1), 'HIEN_TRANG_TUONG', line(0, 0.3, 10, 0.3));
+    const c3 = await edited.push(app, cookie, authorId, [c2], 'c3 tuong dich');
+    expect(await updateRefHttp(app, cookie, 'main', c2, c3)).toBe(200);
+    expect((await flags()).map((flag) => flag.sourceOid)).toEqual([oidOf(1)]);
+
+    // Them object nguon vao layer da co object: sinh co.
+    const added = edited.clone().set(oidOf(5), 'HIEN_TRANG_TUONG', line(40, 50.5, 60, 50.5));
+    const c4 = await added.push(app, cookie, authorId, [c3], 'c4 them tuong');
+    expect(await updateRefHttp(app, cookie, 'main', c3, c4)).toBe(200);
+    const open = await flags();
+    expect(open.map((flag) => `${flag.sourceOid}>${flag.targetOid}`).sort()).toEqual(
+      [`${oidOf(1)}>${oidOf(2)}`, `${oidOf(5)}>${oidOf(3)}`].sort(),
+    );
+  });
+
+  it('resolve-group dong dung cac co cua nhom; 401, 403, 404 va 422 dung cho', async () => {
+    await addRule('HIEN_TRANG_*', 'THIET_KE_*', 2);
+    const drawing = new Drawing()
+      .set(oidOf(1), 'HIEN_TRANG_TUONG', line(0, 0, 10, 0))
+      .set(oidOf(5), 'HIEN_TRANG_TUONG', line(0, 100, 10, 100))
+      .set(oidOf(2), 'THIET_KE_CUA', line(4, 0.5, 5, 0.5))
+      .set(oidOf(3), 'THIET_KE_CUA', line(4, 1, 5, 1))
+      .set(oidOf(4), 'THIET_KE_CUA', line(4, 100.5, 5, 100.5));
+    const c1 = await drawing.push(app, cookie, authorId, [], 'c1');
+    expect(await updateRefHttp(app, cookie, 'main', null, c1)).toBe(200);
+    const next = drawing
+      .clone()
+      .set(oidOf(1), 'HIEN_TRANG_TUONG', line(0, 0.3, 10, 0.3))
+      .set(oidOf(5), 'HIEN_TRANG_TUONG', line(0, 100.3, 10, 100.3));
+    const c2 = await next.push(app, cookie, authorId, [c1], 'c2 dich hai tuong');
+    expect(await updateRefHttp(app, cookie, 'main', c1, c2)).toBe(200);
+    expect(await flags()).toHaveLength(3);
+
+    await createTestUser(pool, { login: 'doc', password: 'mat-khau-123456' });
+    await createTestUser(pool, { login: 'ghi', password: 'mat-khau-123456' });
+    await createTestUser(pool, { login: 'la', password: 'mat-khau-123456' });
+    const reader = await findUserByLogin(pool, 'doc');
+    const writer = await findUserByLogin(pool, 'ghi');
+    if (reader === undefined || writer === undefined) throw new Error('thieu user');
+    await setCollaborator(pool, repoId, reader.id, 'read', true);
+    await setCollaborator(pool, repoId, writer.id, 'write', true);
+    const body = { sourceOid: oidOf(1), sourceCommit: c2 };
+    const url = `${API}/impact-flags/resolve-group`;
+
+    expect((await request(app).post(url).send(body)).status).toBe(401);
+    expect((await request(app).post(url).set('Cookie', await loginOf('doc')).send(body)).status).toBe(403);
+    expect((await request(app).post(url).set('Cookie', await loginOf('la')).send(body)).status).toBe(404);
+    expect((await request(app).post(url).set('Cookie', await loginOf('ghi')).send({ sourceOid: oidOf(1) })).status).toBe(422);
+    expect((await request(app).post(url).set('Cookie', await loginOf('ghi')).send({ ...body, sourceCommit: 'abc' })).status).toBe(422);
+    expect(await flags()).toHaveLength(3);
+
+    const done = await request(app).post(url).set('Cookie', await loginOf('ghi')).send(body);
+    expect(done.status).toBe(200);
+    expect(done.body).toEqual({ resolved: 2 });
+    const open = await flags();
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ sourceOid: oidOf(5), targetOid: oidOf(4) });
+    const resolved = await flags('resolved');
+    expect(resolved).toHaveLength(2);
+    for (const flag of resolved) {
+      expect(flag).toMatchObject({ sourceOid: oidOf(1), resolvedCommit: c2, resolvedBy: { id: writer.id, login: 'ghi' } });
+    }
+
+    // Goi lai, hoac nhom khong co: resolved = 0; nhom khac khong bi dung toi.
+    expect((await request(app).post(url).set('Cookie', cookie).send(body)).body).toEqual({ resolved: 0 });
+    expect(
+      (await request(app).post(url).set('Cookie', cookie).send({ sourceOid: oidOf(1), sourceCommit: c1 })).body,
+    ).toEqual({ resolved: 0 });
+    expect(await flags()).toHaveLength(1);
   });
 
   it('repo private: nguoi ngoai nhan 404 o moi route anh huong', async () => {

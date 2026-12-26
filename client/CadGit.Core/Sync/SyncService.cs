@@ -10,7 +10,7 @@ namespace CadGit.Core.Sync;
 /// <summary>
 /// Toàn bộ luồng cộng tác (clone, fetch, pull, push, merge, resolve, switch,
 /// branch, commit, revert) gom một chỗ để CLI và plugin AutoCAD dùng chung
-/// (docs/plan/plan.md §6.6–§6.10).
+///.
 ///
 /// Mọi thay đổi working tree đi qua `ApplyPlanner`; điểm đồng bộ của bản vẽ
 /// (`WriteSyncCommit`) và `sync.json` được ghi sau cùng (bẫy plan §6.9:
@@ -52,26 +52,85 @@ public sealed class SyncService
     public async System.Threading.Tasks.Task<string> CloneFetchAsync(
         LocalRepo repo, string owner, string repoName, RepoInfo info, CancellationToken ct = default)
     {
+        var (_, head) = await FetchAllAsync(repo, owner, repoName, info, ct).ConfigureAwait(false);
+        CheckOut(repo, owner, repoName, info.DefaultBranch, head, "clone");
+        return head;
+    }
+
+    /// <summary>
+    /// Tải toàn bộ lịch sử của mọi nhánh vào kho mới và ghi `origin/*`. Tải mọi nhánh (như `git clone`)
+    /// để chuyển sang hay gộp một nhánh chỉ có trên máy chủ mà không cần mạng nữa.
+    /// </summary>
+    private async System.Threading.Tasks.Task<(List<RefInfo> Refs, string DefaultHead)> FetchAllAsync(
+        LocalRepo repo, string owner, string repoName, RepoInfo info, CancellationToken ct)
+    {
         var refs = await _client.GetRefsAsync(owner, repoName, ct, _ui.Progress).ConfigureAwait(false);
         var head = FindRef(refs, "refs/heads/" + info.DefaultBranch);
         if (head == null)
             throw TreeErrors.InvalidSnapshot("nhánh mặc định chưa có commit");
+        var storable = StorableRefs(repo, refs, info.DefaultBranch);
+        var want = new List<string>();
+        foreach (var r in storable)
+        {
+            if (!want.Contains(r.Commit)) want.Add(r.Commit);
+        }
+        var fetched = await _client.FetchAsync(owner, repoName, want, new List<string>(), ct, _ui.Progress).ConfigureAwait(false);
+        StoreObjects(repo, fetched, ct);
+        StoreRemotes(repo, storable);
+        return (storable, head);
+    }
 
-        var fetched = await _client.FetchAsync(owner, repoName, new List<string> { head }, new List<string>(), ct, _ui.Progress).ConfigureAwait(false);
-        foreach (var wire in fetched.Objects)
-            repo.Objects.Put(wire.ToObjectKind(), wire.Body);
-        foreach (var r in refs.Refs)
-            repo.Refs.WriteRemote(ShortName(r.Name), r.Commit);
-
-        repo.Refs.WriteBranch(info.DefaultBranch, head, "clone");
-        repo.Refs.SetHeadToBranch(info.DefaultBranch, "clone");
-        repo.Config.Remote = new RemoteConfig { Url = string.Empty, Owner = owner, Repo = repoName };
+    /// <summary>Đặt HEAD của kho vừa tải vào `commit` của `branch`, ghi remote và theo dõi mọi layer của commit đó.</summary>
+    private void CheckOut(LocalRepo repo, string owner, string repoName, string branch, string commit, string note)
+    {
+        repo.Refs.WriteBranch(branch, commit, note);
+        repo.Refs.SetHeadToBranch(branch, note);
+        repo.Config.Remote = new RemoteConfig { Url = _client.ServerAddress, Owner = owner, Repo = repoName };
         repo.Config.TrackedLayers.Clear();
-        var snapshot = repo.LoadSnapshot(head);
-        foreach (var key in snapshot.Layers.Keys)
+        foreach (var key in repo.LoadSnapshot(commit).Layers.Keys)
             repo.Config.TrackedLayers.Add(key);
         repo.SaveConfig();
-        return head;
+    }
+
+    /// <summary>
+    /// Nửa mạng của gắn lại kho cho bản vẽ còn entity nhưng mất `.cadgit`: tải mọi nhánh rồi
+    /// tìm commit mà bản vẽ đang phản ánh (`drawingCommit`, lưu trong bản vẽ). Tìm ở nhánh đã lưu
+    /// trước, rồi nhánh mặc định, rồi các nhánh khác. Chưa đặt HEAD: nơi gọi xem `Found`, hỏi người
+    /// dùng nếu cần, rồi gọi `CompleteAttach`.
+    /// </summary>
+    public async System.Threading.Tasks.Task<AttachPoint> AttachFetchAsync(
+        LocalRepo repo, string owner, string repoName, RepoInfo info,
+        string? drawingCommit, string? drawingBranch, CancellationToken ct = default)
+    {
+        var (refs, defaultHead) = await FetchAllAsync(repo, owner, repoName, info, ct).ConfigureAwait(false);
+        if (drawingCommit != null)
+        {
+            int Rank(RefInfo r) => ShortName(r.Name) == drawingBranch ? 0 : ShortName(r.Name) == info.DefaultBranch ? 1 : 2;
+            refs.Sort((a, b) => Rank(a) != Rank(b) ? Rank(a) - Rank(b) : Names.CompareCodePoints(a.Name, b.Name));
+            var known = new Dictionary<string, IReadOnlyList<string>>();
+            Func<string, IReadOnlyList<string>> parents = hash =>
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!known.TryGetValue(hash, out var list)) known[hash] = list = repo.ReadCommit(hash).Parents;
+                return list;
+            };
+            foreach (var r in refs)
+            {
+                if (CommitGraph.IsAncestor(drawingCommit, r.Commit, parents))
+                    return new AttachPoint(owner, repoName, ShortName(r.Name), drawingCommit, r.Commit, true);
+            }
+        }
+        return new AttachPoint(owner, repoName, info.DefaultBranch, defaultHead, defaultHead, false);
+    }
+
+    /// <summary>
+    /// Đặt HEAD, nhánh và `sync.json` vào đúng commit của `point`; `origin/*` đã ở commit mới nên
+    /// pull sau đó lấy phần còn thiếu. Không chạm bản vẽ.
+    /// </summary>
+    public void CompleteAttach(LocalRepo repo, AttachPoint point)
+    {
+        CheckOut(repo, point.Owner, point.RepoName, point.Branch, point.Commit, "attach");
+        repo.WriteSync(new SyncState { Commit = point.Commit });
     }
 
     /// <summary>
@@ -80,7 +139,21 @@ public sealed class SyncService
     /// </summary>
     public void ApplyClone(LocalRepo repo, IWorkingTree wt, string head)
     {
-        ApplyAndSync(repo, wt, head, head, "clone");
+        ApplyAndSync(repo, WorkingTreeScan.Of(wt), head, head, "clone");
+    }
+
+    /// <summary>
+    /// Ghi object vừa tải vào kho. Hủy giữa chừng thì dừng: object đã ghi vô hại
+    /// (chưa ref nào trỏ tới), nơi gọi chưa ghi ref nên lần sau tải lại từ đầu.
+    /// </summary>
+    public static void StoreObjects(LocalRepo repo, FetchResult fetched, CancellationToken ct)
+    {
+        foreach (var wire in fetched.Objects)
+        {
+            ct.ThrowIfCancellationRequested();
+            repo.Objects.Put(wire.ToObjectKind(), wire.Body);
+        }
+        ct.ThrowIfCancellationRequested();
     }
 
     // ---------------------------------------------------------------- fetch
@@ -90,19 +163,55 @@ public sealed class SyncService
     {
         var remote = RemoteOf(repo);
         var refs = await _client.GetRefsAsync(remote.Owner, remote.Repo, ct, _ui.Progress).ConfigureAwait(false);
+        var storable = StorableRefs(repo, refs, repo.Refs.ReadHead().Branch);
         var localHeads = CollectLocalHeads(repo);
         var want = new List<string>();
-        foreach (var r in refs.Refs)
+        foreach (var r in storable)
         {
             if (!repo.Objects.Has(r.Commit)) want.Add(r.Commit);
         }
         if (want.Count > 0)
         {
             var fetched = await _client.FetchAsync(remote.Owner, remote.Repo, want, localHeads, ct, _ui.Progress).ConfigureAwait(false);
-            foreach (var wire in fetched.Objects)
-                repo.Objects.Put(wire.ToObjectKind(), wire.Body);
+            StoreObjects(repo, fetched, ct);
         }
-        foreach (var r in refs.Refs)
+        StoreRemotes(repo, storable);
+    }
+
+    /// <summary>
+    /// Bỏ khỏi `refs` những nhánh không lưu được cùng lúc với nhánh khác (máy chủ cũ còn cặp tên như
+    /// vậy, xem `RefStore.Clashes`), kèm cảnh báo nêu cả hai tên; phần còn lại vẫn dùng được. Ưu tiên
+    /// `first` (nhánh đang làm), rồi nhánh đã lưu lần trước, rồi nhánh mặc định.
+    /// </summary>
+    private List<RefInfo> StorableRefs(LocalRepo repo, RefsResponse refs, string? first)
+    {
+        var stored = new HashSet<string>(repo.Refs.ListRemotes());
+        int Rank(string name) => name == first ? 0 : stored.Contains(name) ? 1 : name == refs.DefaultBranch ? 2 : 3;
+        var ordered = new List<RefInfo>(refs.Refs);
+        ordered.Sort((a, b) =>
+        {
+            int rank = Rank(ShortName(a.Name)) - Rank(ShortName(b.Name));
+            return rank != 0 ? rank : Names.CompareCodePoints(a.Name, b.Name);
+        });
+        var kept = new List<RefInfo>();
+        foreach (var candidate in ordered)
+        {
+            var name = ShortName(candidate.Name);
+            var other = kept.Find(k => RefStore.Clashes(name, ShortName(k.Name)));
+            if (other == null) kept.Add(candidate);
+            else _ui.Warn("bỏ qua origin/" + name + ": " + RefStore.ClashMessage(name, ShortName(other.Name)) + ". Hãy đổi tên một trong hai nhánh trên máy chủ.");
+        }
+        return kept;
+    }
+
+    /// <summary>Ghi `origin/*`; bản cũ của nhánh đã xóa trên máy chủ mà đụng tên thì nhường chỗ.</summary>
+    private static void StoreRemotes(LocalRepo repo, List<RefInfo> refs)
+    {
+        foreach (var old in repo.Refs.ListRemotes())
+        {
+            if (refs.Exists(r => RefStore.Clashes(old, ShortName(r.Name)))) repo.Refs.DeleteRemote(old);
+        }
+        foreach (var r in refs)
             repo.Refs.WriteRemote(ShortName(r.Name), r.Commit);
     }
 
@@ -144,16 +253,24 @@ public sealed class SyncService
         var needed = unsent.Objects;
         timings["collect"] = clock.ElapsedMilliseconds;
         clock.Restart();
-        // P7-05 (D48): chỉ cảnh báo trước khi gửi; người dùng chọn tiếp thì làm bình thường.
+        // chỉ cảnh báo trước khi gửi; người dùng chọn tiếp thì làm bình thường.
         if (_ui is IForeignLayerPrompt prompt && unsent.Commits.Count > 0)
         {
             var touched = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var commitHash in unsent.Commits)
+            try
             {
-                var parents = repo.ReadCommit(commitHash).Parents;
-                var before = parents.Count == 0 ? EmptySnapshot() : repo.LoadSnapshot(parents[0]);
-                foreach (var key in ForeignLayers.TouchedLayers(Diff.DiffSnapshots(before, repo.LoadSnapshot(commitHash))))
-                    touched.Add(key);
+                foreach (var commitHash in unsent.Commits)
+                {
+                    var parents = repo.ReadCommit(commitHash).Parents;
+                    var before = parents.Count == 0 ? EmptySnapshot() : repo.LoadSnapshot(parents[0]);
+                    foreach (var key in ForeignLayers.TouchedLayers(Diff.DiffSnapshots(before, repo.LoadSnapshot(commitHash))))
+                        touched.Add(key);
+                }
+            }
+            catch (CoreException)
+            {
+                // Kho cục bộ thiếu cây mà server đã có: cảnh báo này không được chặn push.
+                _ui.Warn("kho cục bộ thiếu dữ liệu của commit cũ, không kiểm tra đủ layer của đội khác");
             }
             var foreign = await CheckForeignLayersAsync(repo, touched, ct).ConfigureAwait(false);
             if (foreign.Count > 0 && !await prompt.ConfirmForeignLayersAsync(foreign, ct).ConfigureAwait(false))
@@ -169,27 +286,102 @@ public sealed class SyncService
             clock.Restart();
             if (missing.Count > 0)
             {
-                var wires = new List<WireObject>(missing.Count);
-                foreach (var hash in missing)
-                {
-                    var stored = repo.Objects.Get(hash);
-                    wires.Add(new WireObject { Hash = hash, Kind = stored.Kind.ToString().ToLowerInvariant(), Body = stored.Body });
-                }
-                timings["read"] = clock.ElapsedMilliseconds;
-                clock.Restart();
-                await _client.PutObjectsAsync(remote.Owner, remote.Repo, wires, ct, _ui.Progress).ConfigureAwait(false);
-                timings["post"] = clock.ElapsedMilliseconds;
-                clock.Restart();
-                sent = missing.Count;
+                // Giữ thứ tự của `needed` (tham chiếu đứng trước), dù máy chủ trả theo thứ tự nào.
+                var wanted = new HashSet<string>(missing);
+                var ordered = needed.FindAll(wanted.Contains);
+                await SendObjectsAsync(repo, remote, ordered, timings, ct).ConfigureAwait(false);
+                sent = ordered.Count;
             }
             timings["upload"] = timings["read"] + timings["post"];
             clock.Restart();
         }
         var updated = await _client.UpdateRefAsync(remote.Owner, remote.Repo, "refs/heads/" + head.Branch, serverHead, head.Hash, ct, _ui.Progress).ConfigureAwait(false);
         timings["refs"] = timings["refs"] + clock.ElapsedMilliseconds;
-        repo.Refs.WriteRemote(head.Branch, updated.Commit ?? head.Hash);
+        StoreRemotes(repo, new List<RefInfo> { new RefInfo { Name = "refs/heads/" + head.Branch, Commit = updated.Commit ?? head.Hash } });
         timings["total"] = timings["refs"] + timings["collect"] + timings["has"] + timings["upload"];
         return new PushResult(true, sent, head.Hash, timings);
+    }
+
+    /// <summary>
+    /// Đọc và gửi theo lô: chỉ giữ lô đang gửi và lô kế tiếp trong bộ nhớ, lô kế tiếp
+    /// được đọc trong lúc gửi lô trước. `hashes` đã theo thứ tự phụ thuộc. `read` là thời gian
+    /// chờ đọc, `post` là thời gian gửi. Dừng giữa chừng thì object đã gửi nằm lại trên máy chủ
+    /// (chưa ref nào trỏ tới), lần push sau không gửi lại.
+    /// </summary>
+    private async System.Threading.Tasks.Task SendObjectsAsync(
+        LocalRepo repo, RemoteConfig remote, List<string> hashes, Dictionary<string, long> timings, CancellationToken ct)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int done = 0;
+        var reading = ReadAhead(repo, hashes, 0, ct);
+        try
+        {
+            while (true)
+            {
+                clock.Restart();
+                var batch = await reading.ConfigureAwait(false);
+                timings["read"] += clock.ElapsedMilliseconds;
+                bool last = done + batch.Count >= hashes.Count;
+                if (!last) reading = ReadAhead(repo, hashes, done + batch.Count, ct);
+                clock.Restart();
+                var progress = new BatchProgress(_ui.Progress, done, hashes.Count);
+                await _client.PutObjectsAsync(remote.Owner, remote.Repo, batch, ct, progress).ConfigureAwait(false);
+                timings["post"] += clock.ElapsedMilliseconds;
+                done += batch.Count;
+                if (last) return;
+            }
+        }
+        catch
+        {
+            // Không bỏ lại luồng đọc đang chạy; lỗi của nó không che lỗi gốc.
+            await System.Threading.Tasks.Task.WhenAny(reading).ConfigureAwait(false);
+            _ = reading.Exception;
+            throw;
+        }
+    }
+
+    private static System.Threading.Tasks.Task<List<WireObject>> ReadAhead(LocalRepo repo, List<string> hashes, int start, CancellationToken ct) =>
+        System.Threading.Tasks.Task.Run(() => ReadBatch(repo, hashes, start, ct), ct);
+
+    /// <summary>Đọc từ `start` cho tới khi đủ một lô gửi. Đọc từng nhóm nhỏ vì chưa biết cỡ object trước khi đọc.</summary>
+    private static List<WireObject> ReadBatch(LocalRepo repo, List<string> hashes, int start, CancellationToken ct)
+    {
+        const int group = 250;
+        var batch = new List<WireObject>();
+        long size = 0;
+        while (start + batch.Count < hashes.Count && batch.Count < CadGitClient.MaxBatchObjects && size < CadGitClient.MaxBatchBytes)
+        {
+            int from = start + batch.Count;
+            var slice = hashes.GetRange(from, Math.Min(group, hashes.Count - from));
+            var stored = repo.Objects.GetMany(slice, ct);
+            for (int i = 0; i < slice.Count; i++)
+            {
+                batch.Add(new WireObject { Hash = slice[i], Kind = stored[i].Kind.ToString().ToLowerInvariant(), Body = stored[i].Body });
+                size += stored[i].Body.Length;
+            }
+        }
+        return batch;
+    }
+
+    /// <summary>Đổi tiến độ của một lô thành tiến độ của cả lần push.</summary>
+    private sealed class BatchProgress : IProgress<SyncProgress>
+    {
+        private readonly IProgress<SyncProgress> _inner;
+        private readonly int _before;
+        private readonly int _total;
+
+        public BatchProgress(IProgress<SyncProgress> inner, int before, int total)
+        {
+            _inner = inner;
+            _before = before;
+            _total = total;
+        }
+
+        public void Report(SyncProgress value)
+        {
+            if (value.Done == 0 && _before > 0) return; // trùng dòng cuối của lô trước
+            _inner.Report(new SyncProgress(value.Phase, _before + value.Done, _total));
+        }
     }
 
     // ---------------------------------------------------------------- pull
@@ -203,6 +395,7 @@ public sealed class SyncService
     public async System.Threading.Tasks.Task<PullResult> PullAsync(
         LocalRepo repo, IWorkingTree wt, CommitAuthor author, string? message = null, CancellationToken ct = default)
     {
+        RejectWhileMerging(repo);
         var remote = RemoteOf(repo);
         var head = repo.Refs.ReadHead();
         if (head.Hash == null || head.Branch == null)
@@ -219,6 +412,8 @@ public sealed class SyncService
     public PullResult PullApply(
         LocalRepo repo, IWorkingTree wt, CommitAuthor author, string? message = null)
     {
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
+        RejectWhileMerging(repo);
         var head = repo.Refs.ReadHead();
         if (head.Hash == null || head.Branch == null)
             throw TreeErrors.InvalidSnapshot("HEAD chưa có commit");
@@ -235,122 +430,306 @@ public sealed class SyncService
         return MergeInto(repo, wt, author, message ?? "Merge branch '" + head.Branch + "'", head.Hash, remoteHash);
     }
 
-    /// <summary>Gộp nhánh cục bộ vào nhánh hiện tại (không fetch).</summary>
+    /// <summary>
+    /// Gộp nhánh vào nhánh hiện tại (không fetch). Nhánh chỉ có ở `origin/*` thì tạo nhánh cục bộ
+    /// từ đó khi gộp được.
+    /// </summary>
     public System.Threading.Tasks.Task<PullResult> MergeAsync(
         LocalRepo repo, IWorkingTree wt, string branch, CommitAuthor author, string? message = null, CancellationToken ct = default)
     {
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
+        RejectWhileMerging(repo);
         var head = repo.Refs.ReadHead();
         if (head.Hash == null)
             throw TreeErrors.InvalidSnapshot("HEAD chưa có commit");
-        var theirs = repo.Refs.ReadBranch(branch);
-        if (theirs == null)
-            throw TreeErrors.InvalidSnapshot("nhánh không tồn tại: " + branch);
+        var (theirs, remoteOnly) = FindBranch(repo, branch);
+        PullResult result;
         if (theirs == head.Hash)
-            return System.Threading.Tasks.Task.FromResult(new PullResult(PullOutcome.UpToDate, head.Hash, null));
-        if (CommitGraph.IsAncestor(head.Hash, theirs, ParentsOf(repo)))
-            return System.Threading.Tasks.Task.FromResult(FastForward(repo, wt, head.Branch ?? branch, theirs));
-        return System.Threading.Tasks.Task.FromResult(
-            MergeInto(repo, wt, author, message ?? "Merge branch '" + branch + "'", head.Hash, theirs));
+            result = new PullResult(PullOutcome.UpToDate, head.Hash, null);
+        else if (CommitGraph.IsAncestor(head.Hash, theirs, ParentsOf(repo)))
+            result = FastForward(repo, wt, head.Branch ?? branch, theirs);
+        else
+            result = MergeInto(repo, wt, author, message ?? "Merge branch '" + branch + "'", head.Hash, theirs);
+        if (remoteOnly) repo.Refs.WriteBranch(branch, theirs, "branch " + branch + " từ origin/" + branch);
+        return System.Threading.Tasks.Task.FromResult(result);
+    }
+
+    /// <summary>
+    /// Commit của nhánh cục bộ, không có thì của `origin/&lt;nhánh&gt;` (`RemoteOnly`): nơi gọi tạo nhánh cục
+    /// bộ sau khi áp xong. Mọi lý do không tạo được phải báo ở đây, trước khi bản vẽ bị đổi.
+    /// </summary>
+    private static (string Hash, bool RemoteOnly) FindBranch(LocalRepo repo, string name)
+    {
+        var local = repo.Refs.ReadBranch(name);
+        if (local != null) return (local, false);
+        var remote = repo.Refs.ReadRemote(name);
+        if (remote == null)
+            throw TreeErrors.InvalidSnapshot("nhánh không tồn tại: " + name);
+        if (!repo.Objects.Has(remote))
+            throw TreeErrors.InvalidSnapshot("nhánh " + name + " có trên máy chủ nhưng nội dung chưa tải về máy này: chạy CG_FETCH (dòng lệnh: cadgit fetch) rồi thử lại");
+        repo.Refs.RequireStorableBranch(name);
+        return (remote, true);
+    }
+
+    /// <summary>Tên các nhánh chỉ có ở `origin/*`, chưa có nhánh cục bộ (cho hộp chọn nhánh).</summary>
+    public static List<string> RemoteOnlyBranches(LocalRepo repo)
+    {
+        var local = new HashSet<string>(repo.Refs.ListBranches());
+        return repo.Refs.ListRemotes().FindAll(name => !local.Contains(name));
     }
 
     // ---------------------------------------------------------------- resolve
 
     /// <summary>
     /// Giải xung đột theo lựa chọn từng oid (`choices[oid]`; layer-props dùng
-    /// khóa `"layer:KEY"`), áp kết quả vào bản vẽ. `newOid` sinh oid cho
-    /// `keep-both` (mặc định Guid mới).
+    /// khóa `"layer:KEY"`), cộng dồn với các lựa chọn đã áp trước đó, rồi áp kết
+    /// quả vào bản vẽ. `newOid` sinh oid cho `keep-both` (mặc định Guid mới), chỉ
+    /// một lần cho mỗi xung đột. Object không nằm trong `choices` mà người dùng đã
+    /// sửa tay thì không bị ghi đè.
     /// </summary>
     public async System.Threading.Tasks.Task<Snapshot> ResolveAsync(
         LocalRepo repo, IWorkingTree wt, IReadOnlyDictionary<string, ConflictChoice> choices, Func<string>? newOid = null, CancellationToken ct = default)
     {
-        var session = MergeSession.Load(repo);
-        if (session == null)
-            throw TreeErrors.InvalidSnapshot("không có merge đang dở");
-        var merged = Merge.MergeSnapshots(
-            repo.LoadSnapshot(session.Base),
-            repo.LoadSnapshot(session.Head),
-            repo.LoadSnapshot(session.Theirs));
-        var remaining = new List<Conflict>(merged.Conflicts);
-        var current = merged.Merged;
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
+        var session = RequireMerge(repo);
+        var progress = MergeSession.ProgressOf(repo, session.Head, session.Theirs)
+            ?? new MergeProgress { Head = session.Head, Theirs = session.Theirs };
+        var merged = MergeOf(repo, session);
+        var chosen = new HashSet<string>();
+        var recorded = new Dictionary<string, MergeResolution>();
+        foreach (var resolution in progress.Resolutions)
+        {
+            if (!recorded.ContainsKey(resolution.Key)) recorded[resolution.Key] = resolution;
+        }
         foreach (var conflict in merged.Conflicts)
         {
-            var key = conflict.Oid ?? ("layer:" + conflict.Layer);
-            if (!choices.TryGetValue(key, out var choice))
-                continue;
-            current = Merge.ResolveConflict(current, conflict, choice, choice == ConflictChoice.KeepBoth ? (newOid ?? DefaultNewOid)() : null);
-            remaining.Remove(conflict);
+            var key = MergeSession.KeyOf(conflict);
+            if (!choices.TryGetValue(key, out var choice)) continue;
+            if (!recorded.TryGetValue(key, out var record))
+            {
+                record = new MergeResolution { Key = key, Kind = conflict.Kind };
+                recorded[key] = record;
+                progress.Resolutions.Add(record);
+            }
+            record.Choice = choice;
+            if (choice == ConflictChoice.KeepBoth && record.NewOid == null)
+                record.NewOid = (newOid ?? DefaultNewOid)();
+            chosen.Add(key);
+            if (record.NewOid != null) chosen.Add(record.NewOid);
         }
+        var (target, remaining) = ApplyResolutions(merged, progress.Resolutions);
+        var status = StatusService.Compute(repo, wt);
+        wt.ApplyOperations(PlanMergeStep(repo, wt, status, target, TouchedKeys(repo, session.Head, target), chosen));
+        // Ghi sau khi áp: áp lỗi thì lựa chọn chưa được coi là xong.
+        repo.WriteMergeProgress(progress);
         repo.WriteConflicts(remaining);
-        var plan = ApplyPlanner.Plan(
-            wt.ListEntities(repo.Config.TrackedLayers), wt.ListLayers(), current, LoaderOf(repo));
-        wt.ApplyOperations(plan);
         await System.Threading.Tasks.Task.CompletedTask.ConfigureAwait(false);
-        return current;
+        return target;
     }
 
     /// <summary>
-    /// Hoàn tất merge: yêu cầu hết xung đột, commit 2 cha (HEAD, MERGE_HEAD),
-    /// xóa `MERGE_HEAD`/`conflicts.json`, ghi điểm đồng bộ.
+    /// Hoàn tất merge: yêu cầu hết xung đột, commit 2 cha (HEAD, MERGE_HEAD) với cây
+    /// là kết quả gộp cộng các lựa chọn, xóa trạng thái merge, ghi điểm đồng bộ.
+    ///
+    /// Cây lấy từ kết quả gộp chứ không đọc ngược từ bản vẽ (spec/protocol.md §6.8,
+    /// §6.9). Vì vậy entity không hỗ trợ, object mới vẽ và chỗ sửa tay không cản
+    /// merge; chúng ở lại bản vẽ là thay đổi chưa commit.
     /// </summary>
     public System.Threading.Tasks.Task<string> FinishMergeAsync(
         LocalRepo repo, IWorkingTree wt, string message, CommitAuthor author, CancellationToken ct = default)
     {
-        var session = MergeSession.Load(repo);
-        if (session == null)
-            throw TreeErrors.InvalidSnapshot("không có merge đang dở");
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
+        var session = RequireMerge(repo);
+        if (session.Conflicts.Count > 0)
+            throw TreeErrors.InvalidSnapshot("còn " + session.Conflicts.Count + " xung đột chưa giải: " + MergeSession.KeyOf(session.Conflicts[0]));
+        var (target, _) = ApplyResolutions(MergeOf(repo, session), session.Resolutions);
         var status = StatusService.Compute(repo, wt);
+        var plan = PlanMergeStep(repo, wt, status, target, TouchedKeys(repo, session.Head, target), new HashSet<string>());
+        var commit = repo.WriteCommitObject(target, new List<string> { session.Theirs }, author, message, Reflog.NowUtc());
+        ApplyPlanAndSync(repo, wt, target, plan, commit, commit, "merge", session.Head, true);
+        return System.Threading.Tasks.Task.FromResult(commit);
+    }
+
+    /// <summary>
+    /// Hủy merge đang dở: đưa những gì lần merge đã chạm vào về HEAD và xóa trạng
+    /// thái merge. Việc dở không liên quan ở lại; chỗ sửa tay trên object mà lần
+    /// merge chạm vào thì mất (người gọi phải hỏi trước). Trả HEAD.
+    /// </summary>
+    public string AbortMerge(LocalRepo repo, IWorkingTree wt)
+    {
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
+        var session = RequireMerge(repo);
+        var head = repo.LoadSnapshot(session.Head);
+        var progress = MergeSession.ProgressOf(repo, session.Head, session.Theirs);
+        var merged = MergeOf(repo, session);
+        var touched = TouchedKeys(repo, session.Head, merged.Merged);
+        foreach (var conflict in merged.Conflicts) touched.Add(MergeSession.KeyOf(conflict));
+        foreach (var resolution in session.Resolutions)
+        {
+            if (resolution.NewOid != null) touched.Add(resolution.NewOid);
+        }
+        var status = StatusService.Compute(repo, wt);
+        wt.ApplyOperations(PlanMergeStep(repo, wt, status, head, new HashSet<string>(), touched));
+        if (progress != null) UntrackEmptyLayers(repo, wt, progress.AddedLayers);
+        repo.ClearMergeState();
+        RebuildIndex(repo, wt);
+        return session.Head;
+    }
+
+    private static MergeSession RequireMerge(LocalRepo repo) =>
+        MergeSession.Load(repo) ?? throw TreeErrors.InvalidSnapshot("không có merge đang dở");
+
+    /// <summary>
+    /// Commit, chuyển nhánh hay gộp tiếp khi đang merge dở sẽ làm mất quan hệ hai
+    /// cha hoặc ghi đè các xung đột đã giải.
+    /// </summary>
+    private static void RejectWhileMerging(LocalRepo repo)
+    {
+        if (repo.ReadMergeHead() != null)
+            throw TreeErrors.InvalidSnapshot("đang có merge dở: chạy CG_RESOLVE (dòng lệnh: cadgit resolve) để hoàn tất, hoặc hủy merge trong AutoCAD trước");
+    }
+
+    private static MergeResult MergeOf(LocalRepo repo, MergeSession session)
+    {
+        // Hai lịch sử không liên quan: `Base` là gốc của cây rỗng, không phải commit.
+        var baseSnapshot = repo.Objects.Get(session.Base).Kind == ObjectKind.Commit
+            ? repo.LoadSnapshot(session.Base) : EmptySnapshot();
+        return Merge.MergeSnapshots(baseSnapshot, repo.LoadSnapshot(session.Head), repo.LoadSnapshot(session.Theirs));
+    }
+
+    private static (Snapshot Target, List<Conflict> Remaining) ApplyResolutions(
+        MergeResult merged, IReadOnlyList<MergeResolution> resolutions)
+    {
+        var byKey = new Dictionary<string, MergeResolution>();
+        foreach (var resolution in resolutions) byKey[resolution.Key] = resolution;
+        var answered = new List<(Conflict, ConflictChoice, string?)>();
+        var remaining = new List<Conflict>();
+        foreach (var conflict in merged.Conflicts)
+        {
+            if (byKey.TryGetValue(MergeSession.KeyOf(conflict), out var resolution))
+                answered.Add((conflict, resolution.Choice, resolution.NewOid));
+            else
+                remaining.Add(conflict);
+        }
+        return (Merge.ResolveConflicts(merged.Merged, answered), remaining);
+    }
+
+    /// <summary>
+    /// Thao tác đưa bản vẽ tới `target` trong lúc merge dở, chỉ gồm: mục trong
+    /// `forced` (người dùng vừa chọn), và mục merge thay đổi (`touched`) mà bản vẽ
+    /// vẫn như HEAD (chưa áp, hoặc đã bị U hoàn tác). Mọi khác biệt còn lại là chỗ
+    /// người dùng tự sửa nên giữ nguyên.
+    /// </summary>
+    private static IReadOnlyList<WtOperation> PlanMergeStep(
+        LocalRepo repo, IWorkingTree wt, StatusResult status, Snapshot target, HashSet<string> touched, HashSet<string> forced)
+    {
+        var differsFromHead = new HashSet<string>();
         foreach (var item in status.Items)
         {
-            if (item.Kind == StatusKind.Conflicted)
-                throw TreeErrors.InvalidSnapshot("còn xung đột chưa giải: " + item.Id);
+            if (item.Oid != null) differsFromHead.Add(item.Oid);
+            else if (item.Kind == StatusKind.LayerModified) differsFromHead.Add("layer:" + item.Layer);
         }
-        var ids = new List<string>();
-        foreach (var item in status.Items) ids.Add(item.Id);
-        var head = repo.LoadSnapshot(session.Head);
-        var merged = CommitSelector.BuildSnapshot(head, status.Items, ids);
-        foreach (var treeObject in TreeBuilder.BuildTree(merged).Objects)
-            repo.Objects.Put(treeObject.Kind, treeObject.Body);
-        foreach (var oid in merged.Objects.Keys)
+        var plan = ApplyPlanner.Plan(
+            WithoutCopies(status, wt.ListEntities(repo.Config.TrackedLayers)), wt.ListLayers(), target, LoaderOf(repo));
+        var kept = new List<WtOperation>();
+        foreach (var op in plan)
         {
-            var entry = FindEntity(repo, wt, oid);
-            if (entry != null)
-            {
-                var (body, hash) = EntityConverter.ToBlob(entry.ToWorkingTreeObject());
-                if (hash == merged.Objects[oid].Blob)
-                    repo.Objects.Put(ObjectKind.Blob, body);
-            }
+            var key = op.Oid ?? "layer:" + op.Key;
+            if (op.Kind == WtOperationKind.CreateLayer || forced.Contains(key)
+                || (touched.Contains(key) && !differsFromHead.Contains(key)))
+                kept.Add(op);
         }
-        var commit = repo.CreateCommit(merged, new List<string> { session.Theirs }, author, message, Reflog.NowUtc(), "merge");
-        repo.WriteMergeHead(null);
-        repo.WriteConflicts(new List<Conflict>());
-        ApplyAndSync(repo, wt, commit, commit, "merge");
-        return System.Threading.Tasks.Task.FromResult(commit);
+        return kept;
+    }
+
+    /// <summary>
+    /// Bỏ bản COPY chưa commit (mang cùng oid với bản gốc) khỏi danh sách, để thao
+    /// tác của oid đó luôn nhắm vào bản gốc.
+    /// </summary>
+    private static List<WtEntity> WithoutCopies(StatusResult status, IReadOnlyList<WtEntity> entities)
+    {
+        var copies = new HashSet<string>();
+        foreach (var item in status.Items)
+        {
+            if (item.Kind == StatusKind.New && item.Oid == null && item.Handle != null) copies.Add(item.Handle);
+        }
+        var originals = new List<WtEntity>();
+        foreach (var entity in entities)
+        {
+            if (!copies.Contains(entity.Handle)) originals.Add(entity);
+        }
+        return originals;
+    }
+
+    /// <summary>Thôi theo dõi các layer do lần merge đã hủy thêm vào, trừ layer người dùng đã vẽ lên.</summary>
+    private static void UntrackEmptyLayers(LocalRepo repo, IWorkingTree wt, List<string> layers)
+    {
+        var changed = false;
+        foreach (var key in layers)
+        {
+            if (wt.ListEntities(new List<string> { key }).Count > 0) continue;
+            changed |= repo.Config.TrackedLayers.Remove(key);
+        }
+        if (changed) repo.SaveConfig();
     }
 
     // ---------------------------------------------------------------- branch
 
-    /// <summary>Tạo nhánh từ HEAD.</summary>
+    /// <summary>Tạo nhánh từ HEAD. Từ chối khi nhánh đã tồn tại (không dời nhánh cũ).</summary>
     public System.Threading.Tasks.Task<string> BranchAsync(LocalRepo repo, string name, CancellationToken ct = default)
     {
         var head = repo.Refs.ReadHead().Hash;
         if (head == null)
             throw TreeErrors.InvalidSnapshot("chưa có commit");
+        if (repo.Refs.ReadBranch(name) != null)
+            throw TreeErrors.InvalidSnapshot("nhánh đã tồn tại: " + name);
         repo.Refs.WriteBranch(name, head, "branch " + name);
         return System.Threading.Tasks.Task.FromResult(head);
     }
 
     /// <summary>
+    /// Xóa nhánh cục bộ. Nhánh có commit chưa gộp (`IsBranchMerged` sai) thì
+    /// từ chối, trừ khi `force` (người dùng đã xác nhận), như `git branch -d/-D`.
+    /// </summary>
+    public static void DeleteBranch(LocalRepo repo, string name, bool force = false)
+    {
+        if (!force && !IsBranchMerged(repo, name))
+            throw TreeErrors.InvalidSnapshot("nhánh có commit chưa gộp: " + name);
+        repo.Refs.DeleteBranch(name);
+    }
+
+    /// <summary>
+    /// Mọi commit của nhánh đã có trong HEAD hoặc trong `origin/&lt;nhánh&gt;`, nên xóa
+    /// nhánh không làm mất đường tới commit nào. Nhánh không tồn tại thì trả true
+    /// (để `RefStore.DeleteBranch` báo lỗi).
+    /// </summary>
+    public static bool IsBranchMerged(LocalRepo repo, string name)
+    {
+        var tip = repo.Refs.ReadBranch(name);
+        if (tip == null) return true;
+        foreach (var into in new[] { repo.Refs.ReadHead().Hash, repo.Refs.ReadRemote(name) })
+        {
+            if (into == null) continue;
+            if (into == tip) return true;
+            if (repo.Objects.Has(into) && CommitGraph.IsAncestor(tip, into, ParentsOf(repo))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Chuyển nhánh: từ chối khi working copy bẩn chồng lên nội dung sẽ bị ghi;
-    /// áp cây nhánh đích, đổi HEAD, ghi điểm đồng bộ.
+    /// áp cây nhánh đích, đổi HEAD, ghi điểm đồng bộ. Nhánh chỉ có ở `origin/*` thì tạo nhánh
+    /// cục bộ từ đó.
     /// </summary>
     public async System.Threading.Tasks.Task<string> SwitchAsync(LocalRepo repo, IWorkingTree wt, string name, CancellationToken ct = default)
     {
-        var target = repo.Refs.ReadBranch(name);
-        if (target == null)
-            throw TreeErrors.InvalidSnapshot("nhánh không tồn tại: " + name);
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
+        RejectWhileMerging(repo);
+        var (target, remoteOnly) = FindBranch(repo, name);
         var head = repo.Refs.ReadHead();
         if (head.Hash == target)
         {
+            if (remoteOnly) repo.Refs.WriteBranch(name, target, "branch " + name + " từ origin/" + name);
             repo.Refs.SetHeadToBranch(name, "switch " + name);
             return target;
         }
@@ -358,8 +737,10 @@ public sealed class SyncService
         var targetSnapshot = repo.LoadSnapshot(target);
         var plan = ApplyPlanner.Plan(
             wt.ListEntities(repo.Config.TrackedLayers), wt.ListLayers(), targetSnapshot, LoaderOf(repo));
-        RejectIfDirtyOverlap(status, plan);
+        plan = GuardDirty(status, plan, DirtyRule.KeepUnsupported, TouchedKeys(repo, head.Hash, targetSnapshot));
         wt.ApplyOperations(plan);
+        TrackNewLayers(repo, head.Hash, targetSnapshot);
+        if (remoteOnly) repo.Refs.WriteBranch(name, target, "branch " + name + " từ origin/" + name);
         repo.Refs.SetHeadToBranch(name, "switch " + name);
         wt.WriteSyncCommit(target);
         repo.WriteSync(new SyncState { Commit = target });
@@ -378,10 +759,12 @@ public sealed class SyncService
     public async System.Threading.Tasks.Task<string> CommitAsync(
         LocalRepo repo, IWorkingTree wt, IReadOnlyCollection<string>? selectedIds, string message, CommitAuthor author, CancellationToken ct = default)
     {
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
+        RejectWhileMerging(repo);
         var head = repo.Refs.ReadHead();
         var headSnapshot = head.Hash == null ? EmptySnapshot() : repo.LoadSnapshot(head.Hash);
         var status = StatusService.Compute(repo, wt);
-        var ids = new List<string>();
+        var ids = new HashSet<string>();
         if (selectedIds == null)
         {
             foreach (var item in status.Items)
@@ -392,7 +775,7 @@ public sealed class SyncService
         }
         else
         {
-            ids.AddRange(selectedIds);
+            ids.UnionWith(selectedIds);
         }
         var byHandle = IndexEntities(wt, repo);
         foreach (var item in status.Items)
@@ -400,15 +783,12 @@ public sealed class SyncService
             if (!ids.Contains(item.Id)) continue;
             if ((item.Kind == StatusKind.New || item.Kind == StatusKind.Modified || item.Kind == StatusKind.Moved) && item.Handle != null)
             {
-                if (byHandle.TryGetValue(item.Handle, out var entity))
-                {
-                    var (blobBody, blobHash) = EntityConverter.ToBlob(entity.ToWorkingTreeObject());
-                    repo.Objects.Put(ObjectKind.Blob, blobBody);
-                }
+                if (byHandle.TryGetValue(item.Handle, out var entity) && entity.TryGetBlob(out var blobBody, out var blobHash, out _))
+                    repo.Objects.PutBuilt(blobHash, ObjectKind.Blob, blobBody);
             }
         }
         var merged = CommitSelector.BuildSnapshot(headSnapshot, status.Items, ids);
-        AssignNewOids(wt, status, new HashSet<string>(ids), merged, byHandle, headSnapshot);
+        AssignNewOids(wt, status, ids, merged, byHandle, headSnapshot);
         var extra = new List<string>();
         var hash = repo.CreateCommit(merged, extra, author, message, Reflog.NowUtc(), "commit");
         wt.WriteSyncCommit(hash);
@@ -471,6 +851,7 @@ public sealed class SyncService
     public async System.Threading.Tasks.Task<IReadOnlyList<WtOperation>> RevertAsync(
         LocalRepo repo, IWorkingTree wt, IReadOnlyList<string> selectedIds, CancellationToken ct = default)
     {
+        wt = WorkingTreeScan.Of(wt); // cả lệnh chỉ quét bản vẽ một lần
         var status = StatusService.Compute(repo, wt);
         var ops = RevertService.Revert(repo, wt, status.Items, selectedIds);
         wt.ApplyOperations(ops);
@@ -484,11 +865,13 @@ public sealed class SyncService
         LocalRepo repo, IWorkingTree wt, string branch, string remoteHash)
     {
         var status = StatusService.Compute(repo, wt);
+        var previousHead = repo.Refs.ReadHead().Hash;
         var target = repo.LoadSnapshot(remoteHash);
         var plan = ApplyPlanner.Plan(
             wt.ListEntities(repo.Config.TrackedLayers), wt.ListLayers(), target, LoaderOf(repo));
-        RejectIfDirtyOverlap(status, plan);
+        plan = GuardDirty(status, plan, DirtyRule.KeepUnsupported, TouchedKeys(repo, previousHead, target));
         wt.ApplyOperations(plan);
+        TrackNewLayers(repo, previousHead, target);
         repo.Refs.WriteBranch(branch, remoteHash, "fast-forward");
         wt.WriteSyncCommit(remoteHash);
         repo.WriteSync(new SyncState { Commit = remoteHash });
@@ -502,59 +885,187 @@ public sealed class SyncService
         var mergeBase = repo.MergeBase(headHash, theirsHash);
         var baseSnapshot = mergeBase == null ? EmptySnapshot() : repo.LoadSnapshot(mergeBase);
         var result = Merge.MergeSnapshots(baseSnapshot, repo.LoadSnapshot(headHash), repo.LoadSnapshot(theirsHash));
+
+        // Kiểm việc dở TRƯỚC khi tạo commit hay ghi MERGE_HEAD (plan §6.8).
+        var status = StatusService.Compute(repo, wt);
+        var touched = TouchedKeys(repo, headHash, result.Merged);
+        // Object xung đột giữ bản của mình nên không khác HEAD, nhưng bước giải sẽ ghi lên nó.
+        foreach (var conflict in result.Conflicts) touched.Add(MergeSession.KeyOf(conflict));
+        var plan = GuardDirty(status,
+            ApplyPlanner.Plan(WithoutCopies(status, wt.ListEntities(repo.Config.TrackedLayers)),
+                wt.ListLayers(), result.Merged, LoaderOf(repo)),
+            DirtyRule.KeepAll, touched);
         if (result.Conflicts.Count == 0)
         {
-            foreach (var treeObject in TreeBuilder.BuildTree(result.Merged).Objects)
-                repo.Objects.Put(treeObject.Kind, treeObject.Body);
-            var commit = repo.CreateCommit(result.Merged, new List<string> { theirsHash }, author, message, Reflog.NowUtc(), "merge");
-            ApplyAndSync(repo, wt, commit, commit, "merge");
+            var commit = repo.WriteCommitObject(result.Merged, new List<string> { theirsHash }, author, message, Reflog.NowUtc());
+            ApplyPlanAndSync(repo, wt, result.Merged, plan, commit, commit, "merge", headHash);
             return new PullResult(PullOutcome.Merged, commit, null);
         }
-        repo.WriteMergeHead(theirsHash);
+        // Trạng thái merge ghi trước khi áp: sập giữa chừng thì bản vẽ đã gộp không bị
+        // hiểu nhầm là việc của mình. `MERGE_HEAD` ghi sau cùng (xem `ClearMergeState`).
+        repo.WriteMergeProgress(new MergeProgress
+        {
+            Head = headHash,
+            Theirs = theirsHash,
+            AddedLayers = NewLayers(repo, headHash, result.Merged),
+        });
         repo.WriteConflicts(new List<Conflict>(result.Conflicts));
-        var plan = ApplyPlanner.Plan(
-            wt.ListEntities(repo.Config.TrackedLayers), wt.ListLayers(), result.Merged, LoaderOf(repo));
-        wt.ApplyOperations(plan);
+        repo.WriteMergeHead(theirsHash);
+        try
+        {
+            wt.ApplyOperations(plan);
+        }
+        catch
+        {
+            repo.ClearMergeState();
+            throw;
+        }
+        TrackNewLayers(repo, headHash, result.Merged);
         return new PullResult(PullOutcome.Conflicts, headHash,
             new MergeSession(mergeBase ?? EmptyRoot(repo), headHash, theirsHash, new List<Conflict>(result.Conflicts)));
     }
 
     private void ApplyAndSync(
-        LocalRepo repo, IWorkingTree wt, string newHead, string syncCommit, string note)
+        LocalRepo repo, IWorkingTree wt, string newHead, string syncCommit, string note, string? previousHead = null)
     {
         var snapshot = repo.LoadSnapshot(newHead);
         var plan = ApplyPlanner.Plan(
             wt.ListEntities(repo.Config.TrackedLayers), wt.ListLayers(), snapshot, LoaderOf(repo));
+        ApplyPlanAndSync(repo, wt, snapshot, plan, newHead, syncCommit, note, previousHead);
+    }
+
+    private static void ApplyPlanAndSync(
+        LocalRepo repo, IWorkingTree wt, Snapshot snapshot, IReadOnlyList<WtOperation> plan,
+        string newHead, string syncCommit, string note, string? previousHead, bool finishesMerge = false)
+    {
         wt.ApplyOperations(plan);
+        if (previousHead != null) TrackNewLayers(repo, previousHead, snapshot);
         wt.WriteSyncCommit(syncCommit);
-        var head = repo.Refs.ReadHead();
-        if (head.Branch != null && (head.Hash == null || head.Hash != newHead))
-            repo.Refs.WriteBranch(head.Branch, newHead, note);
+        // Áp xong mới dời HEAD: áp lỗi thì HEAD, `MERGE_HEAD` và bản vẽ còn như cũ, chạy lại được.
+        if (repo.Refs.ReadHead().Hash != newHead) repo.MoveHead(newHead, note);
+        if (finishesMerge) repo.ClearMergeState();
         repo.WriteSync(new SyncState { Commit = syncCommit });
         RebuildIndex(repo, wt);
     }
 
-    private static void RejectIfDirtyOverlap(StatusResult status, IReadOnlyList<WtOperation> plan)
+    /// <summary>Số object chặn nêu tên trong lời từ chối; còn lại chỉ đếm.</summary>
+    private const int DirtyOverlapListLimit = 10;
+
+    /// <summary>Việc dở không bị cây đích đụng tới thì được giữ lại (bỏ khỏi kế hoạch) hay chặn.</summary>
+    private enum DirtyRule
     {
+        /// <summary>
+        /// Chỉ giữ entity `unsupported` có oid: nó không commit hay revert được,
+        /// nên chặn thì người dùng không có lối ra, còn áp thì mất entity.
+        /// </summary>
+        KeepUnsupported,
+
+        /// <summary>Giữ mọi việc dở không liên quan (gộp ba chiều, plan §6.8).</summary>
+        KeepAll,
+    }
+
+    /// <summary>Khóa của những gì cây đích đổi so với HEAD: `oid` và `layer:KEY`.</summary>
+    private static HashSet<string> TouchedKeys(LocalRepo repo, string? headHash, Snapshot target)
+    {
+        var diff = Diff.DiffSnapshots(headHash == null ? EmptySnapshot() : repo.LoadSnapshot(headHash), target);
+        var touched = new HashSet<string>();
+        foreach (var change in diff.Changes) touched.Add(change.Oid);
+        foreach (var change in diff.LayerChanges) touched.Add("layer:" + change.Layer);
+        return touched;
+    }
+
+    /// <summary>
+    /// Từ chối khi thay đổi chưa commit chồng lên thao tác sẽ áp; trả kế hoạch đã
+    /// bỏ các thao tác trên việc dở được giữ lại (`rule`, `touched`). Gom đủ mọi
+    /// mục chặn rồi mới ném, để người dùng biết hết những gì cần commit hoặc
+    /// revert (CG_SWITCH, CG_PULL, CG_MERGE): nêu tối đa 10 mục đầu và tổng số.
+    /// </summary>
+    private static IReadOnlyList<WtOperation> GuardDirty(
+        StatusResult status, IReadOnlyList<WtOperation> plan, DirtyRule rule, HashSet<string>? touched)
+    {
+        var unsupportedOids = new HashSet<string>();
         var dirtyOids = new HashSet<string>();
         var dirtyHandles = new HashSet<string>();
         var dirtyLayers = new HashSet<string>();
         foreach (var item in status.Items)
         {
-            if (item.Kind == StatusKind.Unsupported || item.Kind == StatusKind.Conflicted) continue;
+            if (item.Kind == StatusKind.Conflicted) continue;
+            if (item.Kind == StatusKind.Unsupported)
+            {
+                if (item.Oid != null) unsupportedOids.Add(item.Oid);
+                continue;
+            }
             if (item.Oid != null) dirtyOids.Add(item.Oid);
             if (item.Handle != null) dirtyHandles.Add(item.Handle);
             if (item.Kind == StatusKind.LayerModified && item.Layer != null) dirtyLayers.Add(item.Layer);
         }
+        var blocking = new List<string>();
+        var seen = new HashSet<string>();
+        var kept = new List<WtOperation>();
         foreach (var op in plan)
         {
-            if (op.Oid != null && dirtyOids.Contains(op.Oid))
-                throw new CoreException(CoreErrorCode.DirtyConflict, "bản vẽ có thay đổi chưa commit trùng vào " + op.Oid);
-            if (op.Handle != null && dirtyHandles.Contains(op.Handle))
-                throw new CoreException(CoreErrorCode.DirtyConflict, "bản vẽ có thay đổi chưa commit trùng vào handle " + op.Handle);
-            if ((op.Kind == WtOperationKind.CreateLayer || op.Kind == WtOperationKind.UpdateLayerProps) && op.Key != null && dirtyLayers.Contains(op.Key))
-                throw new CoreException(CoreErrorCode.DirtyConflict, "bản vẽ có thay đổi chưa commit ở layer " + op.Key);
+            string? label = null;
+            var unsupported = op.Oid != null && unsupportedOids.Contains(op.Oid);
+            if (unsupported)
+                label = op.Oid;
+            else if (op.Oid != null && dirtyOids.Contains(op.Oid))
+                label = op.Oid;
+            else if (op.Handle != null && dirtyHandles.Contains(op.Handle))
+                label = "handle " + op.Handle;
+            else if ((op.Kind == WtOperationKind.CreateLayer || op.Kind == WtOperationKind.UpdateLayerProps) && op.Key != null && dirtyLayers.Contains(op.Key))
+                label = "layer " + op.Key;
+            if (label == null)
+            {
+                kept.Add(op);
+                continue;
+            }
+            var canKeep = rule == DirtyRule.KeepAll || (rule == DirtyRule.KeepUnsupported && unsupported);
+            if (canKeep && touched != null && !touched.Contains(op.Oid ?? "layer:" + op.Key)) continue;
+            if (seen.Add(label)) blocking.Add(label);
         }
+        if (blocking.Count == 0) return kept;
+        string message;
+        if (blocking.Count <= DirtyOverlapListLimit)
+        {
+            message = "bản vẽ có thay đổi chưa commit trùng vào " + string.Join(", ", blocking);
+        }
+        else
+        {
+            message = "bản vẽ có thay đổi chưa commit trùng vào " + blocking.Count + " mục, "
+                + DirtyOverlapListLimit + " mục đầu: "
+                + string.Join(", ", blocking.GetRange(0, DirtyOverlapListLimit))
+                + " (và " + (blocking.Count - DirtyOverlapListLimit) + " mục khác)";
+        }
+        throw new CoreException(CoreErrorCode.DirtyConflict, message,
+            new Dictionary<string, object?> { ["count"] = blocking.Count, ["items"] = blocking });
+    }
+
+    /// <summary>
+    /// Theo dõi các layer mà cây đích mang tới lần đầu (chưa có trong cây
+    /// `previousHead`), như clone theo dõi mọi layer của HEAD. Cần vì status
+    /// coi object của HEAD không còn thấy trên layer được theo dõi là deleted
+    ///: không có bước này, pull về layer mới của người khác thì commit
+    /// sau sẽ xóa object của họ. Layer đã có trong `previousHead` mà không được
+    /// theo dõi là layer người dùng đã CG_UNTRACK, nên giữ nguyên.
+    /// </summary>
+    private static void TrackNewLayers(LocalRepo repo, string? previousHead, Snapshot target)
+    {
+        var added = NewLayers(repo, previousHead, target);
+        if (added.Count == 0) return;
+        repo.Config.TrackedLayers.AddRange(added);
+        repo.SaveConfig();
+    }
+
+    /// <summary>Layer của cây đích chưa có trong `previousHead` và chưa được theo dõi.</summary>
+    private static List<string> NewLayers(LocalRepo repo, string? previousHead, Snapshot target)
+    {
+        var previous = previousHead == null ? EmptySnapshot() : repo.LoadSnapshot(previousHead);
+        var added = new List<string>();
+        foreach (var key in target.Layers.Keys)
+        {
+            if (!previous.Layers.ContainsKey(key) && !repo.Config.TrackedLayers.Contains(key)) added.Add(key);
+        }
+        return added;
     }
 
     private static void RebuildIndex(LocalRepo repo, IWorkingTree wt)
@@ -562,24 +1073,22 @@ public sealed class SyncService
         var layers = wt.ListLayers();
         var layerKeys = new List<string>(layers.Keys);
         var index = new Dictionary<string, IndexEntry>();
+        Dictionary<string, IndexEntry>? previous = null;
         foreach (var entity in wt.ListEntities(layerKeys))
         {
             if (entity.Oid == null) continue;
-            string blob = string.Empty;
-            if (!entity.Unsupported)
-            {
-                try
-                {
-                    blob = EntityConverter.ToBlob(entity.ToWorkingTreeObject()).Hash;
-                }
-                catch (CoreException)
-                {
-                    blob = string.Empty;
-                }
-            }
+            var blob = entity.BlobHash ?? string.Empty;
             long? handle = null;
             if (long.TryParse(entity.Handle, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
                 handle = parsed;
+            if (index.TryGetValue(entity.Oid, out var other))
+            {
+                // Bản COPY chưa commit còn mang oid của bản gốc: index phải trỏ vào bản gốc.
+                previous ??= repo.ReadIndex();
+                previous.TryGetValue(entity.Oid, out var known);
+                if (known?.Handle != null && other.Handle == known.Handle) continue;
+                if ((known?.Handle == null || handle != known.Handle) && other.Handle <= handle) continue;
+            }
             index[entity.Oid] = new IndexEntry { Handle = handle, Layer = entity.LayerKey, Blob = blob };
         }
         repo.WriteIndex(index);
@@ -594,15 +1103,6 @@ public sealed class SyncService
                 result[entity.Handle] = entity;
         }
         return result;
-    }
-
-    private static WtEntity? FindEntity(LocalRepo repo, IWorkingTree wt, string oid)
-    {
-        foreach (var entity in wt.ListEntities(new List<string>(repo.Config.TrackedLayers)))
-        {
-            if (entity.Oid == oid) return entity;
-        }
-        return null;
     }
 
     private static string DefaultNewOid() => Guid.NewGuid().ToString("D");
@@ -639,7 +1139,12 @@ public sealed class SyncService
         return repo.Config.Remote;
     }
 
-    /// <summary>Mọi commit hash cục bộ đã có (từ các nhánh + HEAD) để làm `have` khi fetch.</summary>
+    /// <summary>
+    /// Commit đã có đủ object, để làm `have` khi fetch: HEAD, các nhánh, và `origin/*`. Phải kèm
+    /// `origin/*`: máy chủ bỏ qua hash nó không biết, nên khi HEAD chưa push thì chỉ `origin/*` cho
+    /// nó biết ta đã có lịch sử cũ. Object của một commit được ghi trước chính commit (protocol §5
+    /// bước 4), nên có tệp commit là có đủ; kho clone bằng bản cũ có tên `origin/*` mà thiếu object.
+    /// </summary>
     private static List<string> CollectLocalHeads(LocalRepo repo)
     {
         var heads = new HashSet<string>();
@@ -650,13 +1155,15 @@ public sealed class SyncService
             var hash = repo.Refs.ReadBranch(branch);
             if (hash != null) heads.Add(hash);
         }
+        foreach (var remote in repo.Refs.ListRemotes())
+        {
+            var hash = repo.Refs.ReadRemote(remote);
+            if (hash != null && repo.Objects.Has(hash)) heads.Add(hash);
+        }
         return new List<string>(heads);
     }
 
-    /// <summary>
-    /// Liệt kê object cần gửi: đi lùi từ HEAD cho tới commit server đã có,
-    /// thu tree và blob mà các commit chưa có tham chiếu (protocol §6.7 bước 2).
-    /// </summary>
+    /// <summary>Object cần hỏi server (theo thứ tự gửi) và các commit chưa gửi.</summary>
     private sealed class UnsentSet
     {
         public List<string> Objects = new List<string>();
@@ -664,7 +1171,7 @@ public sealed class SyncService
     }
 
     /// <summary>
-    /// Kiểm trước (P7-05, D48): trong các khóa layer, những layer có chủ mà người gọi không
+    /// Kiểm trước: trong các khóa layer, những layer có chủ mà người gọi không
     /// thuộc chủ đó. KHÔNG BAO GIỜ làm hỏng việc chính: mất mạng, hết hạn 8 giây, server cũ
     /// chưa có endpoint, hay lỗi bất kỳ đều trả danh sách rỗng. Chỉ việc người dùng hủy mới ném.
     /// </summary>
@@ -689,9 +1196,14 @@ public sealed class SyncService
         }
     }
 
+    /// <summary>
+    /// Liệt kê object cần gửi: đi lùi từ HEAD cho tới commit server đã có,
+    /// thu tree và blob mà các commit chưa có tham chiếu (protocol §6.7 bước 2).
+    /// </summary>
     private async System.Threading.Tasks.Task<UnsentSet> CollectUnsentAsync(LocalRepo repo, RemoteConfig remote, string head, CancellationToken ct)
     {
         var unknown = new List<string>();
+        var commits = new Dictionary<string, CommitBody>();
         var visited = new HashSet<string>();
         var stack = new List<string> { head };
         while (stack.Count > 0)
@@ -702,27 +1214,135 @@ public sealed class SyncService
             var missing = await _client.HasObjectsAsync(remote.Owner, remote.Repo, new List<string> { hash }, ct, _ui.Progress).ConfigureAwait(false);
             if (missing.Count == 0) continue;
             unknown.Add(hash);
-            foreach (var parent in repo.ReadCommit(hash).Parents)
+            var body = repo.ReadCommit(hash);
+            commits[hash] = body;
+            foreach (var parent in body.Parents)
                 stack.Add(parent);
         }
 
-        var all = new List<string>();
+        // So cây của từng commit với cây của các cha, cha trước con: cây của cha thì server đã
+        // có đủ (nhận commit nào là có đủ cây của nó, protocol §3) hoặc đã liệt kê ở vòng trước. Đi theo
+        // cây đã lưu và chỉ đọc nhánh khác nhau: không dựng lại cây (và băm lại) chỉ để biết mã băm.
+        var ordered = ParentsFirst(unknown, commits);
         var seen = new HashSet<string>();
-        foreach (var commitHash in unknown)
+        var roots = new List<string>();
+        var layers = new List<string>();
+        var buckets = new List<string>();
+        var all = new List<string>();
+        foreach (var commitHash in ordered)
         {
-            var snapshot = repo.LoadSnapshot(commitHash);
-            var built = TreeBuilder.BuildTree(snapshot);
-            foreach (var treeObject in built.Objects)
-            {
-                if (seen.Add(treeObject.Hash)) all.Add(treeObject.Hash);
-            }
-            foreach (var pair in snapshot.Objects)
-            {
-                if (seen.Add(pair.Value.Blob)) all.Add(pair.Value.Blob);
-            }
-            if (seen.Add(commitHash)) all.Add(commitHash);
+            var body = commits[commitHash];
+            var old = ParentTrees(repo, body, commits);
+            if (old.Contains(body.Tree) || !seen.Add(body.Tree)) continue;
+            var fresh = new List<string> { body.Tree };
+            roots.AddRange(fresh);
+            fresh = NewChildren(repo, fresh, ref old, seen, ct, tree => TreeReader.ReadRoot(tree.Key, _ => tree.Value).Layers);
+            layers.AddRange(fresh);
+            fresh = NewChildren(repo, fresh, ref old, seen, ct, tree => TreeReader.ReadLayer(tree.Key, _ => tree.Value).Buckets);
+            buckets.AddRange(fresh);
+            fresh = NewChildren(repo, fresh, ref old, seen, ct, tree => TreeReader.ReadBucket(tree.Key, _ => tree.Value).Objects);
+            all.AddRange(fresh);
         }
+        // Thứ tự gửi của spec/protocol.md §3.
+        all.AddRange(buckets);
+        all.AddRange(layers);
+        all.AddRange(roots);
+        all.AddRange(ordered);
         return new UnsentSet { Objects = all, Commits = unknown };
+    }
+
+    /// <summary>Cây gốc của các commit cha. Kho cục bộ không đọc được commit cha thì bỏ qua cha đó.</summary>
+    private static List<string> ParentTrees(LocalRepo repo, CommitBody commit, Dictionary<string, CommitBody> commits)
+    {
+        var trees = new List<string>();
+        foreach (var parent in commit.Parents)
+        {
+            try
+            {
+                trees.Add((commits.TryGetValue(parent, out var known) ? known : repo.ReadCommit(parent)).Tree);
+            }
+            catch (CoreException)
+            {
+            }
+        }
+        return trees;
+    }
+
+    /// <summary>
+    /// Xuống một mức: con của `fresh` mà `old` (cây của các cha) không có và chưa liệt kê. `old` đổi
+    /// thành các con của nó không còn ở phía mới, tức những nhánh đã sửa hay xóa. Bỏ sót ở `old` chỉ
+    /// làm hỏi thừa, nên kho cục bộ thiếu cây cũ thì coi như không biết gì và liệt kê đủ.
+    /// </summary>
+    private static List<string> NewChildren(
+        LocalRepo repo, List<string> fresh, ref List<string> old, HashSet<string> seen, CancellationToken ct,
+        Func<KeyValuePair<string, StoredObject>, IReadOnlyList<KeyValuePair<string, string>>> childrenOf)
+    {
+        if (fresh.Count == 0) return new List<string>();
+        var children = ReadChildren(repo, fresh, ct, childrenOf);
+        var known = new HashSet<string>();
+        try
+        {
+            known = ReadChildren(repo, old, ct, childrenOf);
+        }
+        catch (CoreException)
+        {
+        }
+        old = new List<string>(known);
+        old.RemoveAll(children.Contains);
+        var result = new List<string>();
+        foreach (var child in children)
+        {
+            if (!known.Contains(child) && seen.Add(child)) result.Add(child);
+        }
+        return result;
+    }
+
+    /// <summary>Mã băm con của các object cây `parents`.</summary>
+    private static HashSet<string> ReadChildren(
+        LocalRepo repo, List<string> parents, CancellationToken ct,
+        Func<KeyValuePair<string, StoredObject>, IReadOnlyList<KeyValuePair<string, string>>> childrenOf)
+    {
+        const int group = 500;
+        var children = new HashSet<string>();
+        for (int from = 0; from < parents.Count; from += group)
+        {
+            var slice = parents.GetRange(from, Math.Min(group, parents.Count - from));
+            var stored = repo.Objects.GetMany(slice, ct);
+            for (int i = 0; i < slice.Count; i++)
+            {
+                foreach (var child in childrenOf(new KeyValuePair<string, StoredObject>(slice[i], stored[i])))
+                    children.Add(child.Value);
+            }
+        }
+        return children;
+    }
+
+    /// <summary>Xếp commit cha trước commit con (cha ngoài danh sách thì máy chủ đã có).</summary>
+    private static List<string> ParentsFirst(List<string> unknown, Dictionary<string, CommitBody> commits)
+    {
+        var result = new List<string>(unknown.Count);
+        var opened = new HashSet<string>();
+        var closed = new HashSet<string>();
+        var stack = new Stack<string>();
+        foreach (var start in unknown)
+        {
+            stack.Push(start);
+            while (stack.Count > 0)
+            {
+                var hash = stack.Peek();
+                if (opened.Add(hash))
+                {
+                    foreach (var parent in commits[hash].Parents)
+                    {
+                        if (commits.ContainsKey(parent) && !opened.Contains(parent)) stack.Push(parent);
+                    }
+                    continue;
+                }
+                stack.Pop();
+                if (closed.Add(hash)) result.Add(hash);
+            }
+        }
+        return result;
     }
 
     private static string? FindRef(RefsResponse refs, string name)

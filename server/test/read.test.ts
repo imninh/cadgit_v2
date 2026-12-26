@@ -11,7 +11,7 @@ import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { blobOf, pointEntity } from './factories.js';
 import { OIDS, buildSampleHistory, buildTree, type SampleHistory } from './readFixtures.js';
 
-describe('API doc (P3-08)', () => {
+describe('API doc', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;
@@ -329,8 +329,8 @@ describe('API doc (P3-08)', () => {
     });
   });
 
-  // ------------------------------------------- compare khong co to tien chung (P3-08a)
-  describe('GET /compare khi hai ve khong chung to tien (P3-08a)', () => {
+  // ------------------------------------------- compare khong co to tien chung
+  describe('GET /compare khi hai ve khong chung to tien', () => {
     /** Dung mot commit (cay mot layer A co mot object tren `oid`), nap vao repo. */
     async function commitWith(
       parents: readonly string[],
@@ -471,7 +471,7 @@ describe('API doc (P3-08)', () => {
 
   // ---------------------------------------------------------------- quyen
   describe('quyen', () => {
-    it('an danh vao repo private -> 404 (P3-13); nguoi ngoai (repo private) -> 404', async () => {
+    it('an danh vao repo private -> 404; nguoi ngoai (repo private) -> 404', async () => {
       for (const path of [
         '/api/v1/repos/chu/repo/branches',
         '/api/v1/repos/chu/repo/commits',

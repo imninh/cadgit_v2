@@ -14,7 +14,7 @@ namespace CadGit.Dxf.Tests;
 
 /// <summary>
 /// `Fact` AutoCAD: chỉ chạy trên Windows khi có `accoreconsole.exe`;
-/// thiếu thì báo bỏ qua có chủ đích (theo mẫu `IntegrationFactAttribute`, P2-05).
+/// thiếu thì báo bỏ qua có chủ đích (theo mẫu `IntegrationFactAttribute`).
 /// </summary>
 public sealed class AutoCadFactAttribute : Xunit.FactAttribute
 {

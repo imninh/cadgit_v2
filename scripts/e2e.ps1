@@ -1,21 +1,26 @@
 ﻿<#
 .SYNOPSIS
-    e2e: chay test E2E (P4-01) voi server that + DB that.
+    e2e: chay test E2E voi server that + DB that.
 
 .DESCRIPTION
     Dung DB rieng `cadgit_e2e`, cong rieng (tu dong tim cong trong),
     `SESSION_SECRET` ngau nhien moi lan. Server that chay tren may host
     (container test khong co Node); test C# chay trong container Linux
-    (Smart App Control chan DLL tren Windows, D36), noi toi server qua
+    (Smart App Control chan DLL tren Windows), noi toi server qua
     `host.docker.internal`. Xong thi dung sach server, khong de tien
     trinh `node` mo coi.
 
-    Chay tren Windows PowerShell 5.1. Thoat ma khac 0 khi co test fail
-    hoac server khong khoi dong duoc.
+    Ba nhom (E2E, E2E-Dxf, Perf) chay rieng de nhom nao khong chay test nao
+    cung bi phat hien. Filter 'NONE' bo qua mot nhom; truyen -FilterE2E ma
+    khong truyen -FilterDxf thi chi chay filter do (va Perf).
+
+    Chay tren Windows PowerShell 5.1. Thoat ma khac 0 khi co test fail, mot
+    nhom khong co ket qua hoac chay 0 test, hoac server khong khoi dong duoc.
 #>
 [CmdletBinding()]
 param(
-    [string]$FilterE2E = 'Category=E2E|Category=E2E-Dxf',
+    [string]$FilterE2E = 'Category=E2E',
+    [string]$FilterDxf = 'Category=E2E-Dxf',
     [string]$FilterPerf = 'Category=Perf',
     [string]$Logger = 'minimal'
 )
@@ -26,11 +31,11 @@ if ([string]::IsNullOrEmpty($scriptDir)) {
 }
 $Root = Split-Path -Parent $scriptDir
 
-$env:npm_config_cache = 'C:\cadgit-work\npm-cache'
-$env:NUGET_PACKAGES = 'C:\cadgit-work\nuget-packages'
-$env:TEMP = 'C:\cadgit-work\tmp'
-$env:TMP = 'C:\cadgit-work\tmp'
-New-Item -ItemType Directory -Force C:\cadgit-work\tmp | Out-Null
+$serverLog = Join-Path $env:TEMP 'cadgit-e2e-server.log'
+
+if ($PSBoundParameters.ContainsKey('FilterE2E') -and -not $PSBoundParameters.ContainsKey('FilterDxf')) {
+    $FilterDxf = 'NONE'
+}
 
 function Fail([string]$message) {
     Write-Host ("FAIL: {0}" -f $message)
@@ -107,8 +112,8 @@ try {
 }
 
 # --- Khoi dong server ---
-$runScript = '$env:DB_PASSWORD=\"' + $dbPassword + '\"; $env:SESSION_SECRET=\"' + $sessionSecret + '\"; $env:DB_NAME=\"cadgit_e2e\"; $env:PORT=\"' + $port + '\"; $env:CORS_ORIGIN=\"http://localhost:5180\"; $env:PUBLIC_URL=\"http://127.0.0.1:' + $port + '\"; Set-Location \"' + $serverDir + '\"; node dist/index.js > C:\\cadgit-work\\tmp\\e2e-server.log 2>&1'
-# P5-08a: chi diet wrapper cua e2e va node con cua no (ParentProcessId), KHONG
+$runScript = '$env:DB_PASSWORD=\"' + $dbPassword + '\"; $env:SESSION_SECRET=\"' + $sessionSecret + '\"; $env:DB_NAME=\"cadgit_e2e\"; $env:PORT=\"' + $port + '\"; $env:CORS_ORIGIN=\"http://localhost:5180\"; $env:PUBLIC_URL=\"http://127.0.0.1:' + $port + '\"; Set-Location \"' + $serverDir + '\"; node dist/index.js > \"' + $serverLog + '\" 2>&1'
+# chi diet wrapper cua e2e va node con cua no (ParentProcessId), KHONG
 # diet moi node dist/index.js: server demo cong 3400 phai song sau e2e.
 function Stop-E2EServer([int]$wrapperId) {
     $mine = @(Get-WmiObject Win32_Process -Filter "ParentProcessId = $wrapperId" -ErrorAction SilentlyContinue |
@@ -133,7 +138,7 @@ for ($i = 0; $i -lt 60; $i++) {
 }
 if (-not $ready) {
     Stop-E2EServer $serverProcess.Id
-    Get-Content C:\cadgit-work\tmp\e2e-server.log | Select-Object -Last 10 | Out-Host
+    Get-Content -LiteralPath $serverLog | Select-Object -Last 10 | Out-Host
     Fail 'server e2e khong san sang sau 120 giay'
 }
 Write-Host 'server e2e san sang.'
@@ -146,30 +151,35 @@ $LoggerArgs = ''
 if ($Logger -ne 'minimal') {
     $LoggerArgs = "--logger 'console;verbosity=" + $Logger + "'"
 }
+$groups = @(@(
+    @{ Name = 'E2E'; Filter = $FilterE2E },
+    @{ Name = 'E2E-Dxf'; Filter = $FilterDxf },
+    @{ Name = 'Perf'; Filter = $FilterPerf }
+) | Where-Object { $_.Filter -ne 'NONE' })
 $e2eFailed = $false
+$summary = @()
 try {
-    Write-Host 'chay test E2E (S1-S20)...'
-    if ($LoggerArgs -eq '') {
-        powershell -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts\test-csharp.ps1') -Project 'client/CadGit.E2E' -Filter $FilterE2E 2>&1 | Out-Host
-    } else {
-        powershell -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts\test-csharp.ps1') -Project 'client/CadGit.E2E' -Filter $FilterE2E -ExtraArgs $LoggerArgs 2>&1 | Out-Host
-    }
-    if ($LASTEXITCODE -ne 0) { $e2eFailed = $true }
-
-    if (-not $e2eFailed -and $FilterPerf -ne 'NONE') {
-        Write-Host 'chay test Perf (T3 + clone)...'
-        if ($LoggerArgs -eq '') {
-            powershell -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts\test-csharp.ps1') -Project 'client/CadGit.E2E' -Filter $FilterPerf 2>&1 | Out-Host
-        } else {
-            powershell -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts\test-csharp.ps1') -Project 'client/CadGit.E2E' -Filter $FilterPerf -ExtraArgs $LoggerArgs 2>&1 | Out-Host
+    foreach ($group in $groups) {
+        Write-Host ("chay nhom {0}..." -f $group.Name)
+        $testArgs = @('-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Root 'scripts\test-csharp.ps1'), '-Project', 'client/CadGit.E2E', '-Filter', $group.Filter)
+        if ($LoggerArgs -ne '') { $testArgs += @('-ExtraArgs', $LoggerArgs) }
+        $count = 'khong co ket qua'
+        & powershell @testArgs 2>&1 | ForEach-Object {
+            if ("$_" -match '^SO TEST: (.+)$') { $count = $Matches[1] }
+            Write-Host "$_"
         }
-        if ($LASTEXITCODE -ne 0) { $e2eFailed = $true }
+        $status = 'PASS'
+        if ($LASTEXITCODE -ne 0) { $status = 'FAIL'; $e2eFailed = $true }
+        $summary += ("  {0,-8} {1}  {2}" -f $group.Name, $status, $count)
     }
 } finally {
     Write-Host 'dung server e2e...'
     Stop-E2EServer $serverProcess.Id
 }
 
+Write-Host 'so test tung nhom:'
+$summary | ForEach-Object { Write-Host $_ }
+if ($groups.Count -eq 0) { Fail 'khong nhom test nao duoc chon' }
 if ($e2eFailed) { Fail 'test E2E that bai' }
 Write-Host 'PASS: e2e (server that + DB that).'
 exit 0

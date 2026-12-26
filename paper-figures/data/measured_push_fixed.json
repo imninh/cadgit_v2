@@ -1,0 +1,158 @@
+[
+ {
+  "changed": 10,
+  "rate_bps": 0,
+  "rtt_s": 0.0,
+  "up_bytes": 166403,
+  "down_bytes": 4181,
+  "wall_s": 2.663,
+  "cli": {
+   "pushed": true,
+   "sent": 25,
+   "head": "daed662100dac628d9088c48621f1ab494fc6605afa1ba0e9eb49c4ef9eb395c"
+  }
+ },
+ {
+  "changed": 100,
+  "rate_bps": 0,
+  "rtt_s": 0.0,
+  "up_bytes": 1005597,
+  "down_bytes": 16110,
+  "wall_s": 2.758,
+  "cli": {
+   "pushed": true,
+   "sent": 203,
+   "head": "5a3606cd5cdd513200e3476fe2aaf6f2957843bd48374dd7e3535792249477c0"
+  }
+ },
+ {
+  "changed": 1000,
+  "rate_bps": 0,
+  "rtt_s": 0.0,
+  "up_bytes": 4902711,
+  "down_bytes": 106764,
+  "wall_s": 4.066,
+  "cli": {
+   "pushed": true,
+   "sent": 1556,
+   "head": "1ff823a03f2c1d6c92ffec47c94a667aa4b1971258cd3950b10cf7ca59582e9e"
+  }
+ },
+ {
+  "changed": 10,
+  "rate_bps": 2000000.0,
+  "rtt_s": 0.05,
+  "up_bytes": 169185,
+  "down_bytes": 4181,
+  "wall_s": 3.4,
+  "cli": {
+   "pushed": true,
+   "sent": 25,
+   "head": "7daf6ae7652ab82d21084760f7eb40d7a6259d7fd261fbe3b1514ce7e4c6e454"
+  }
+ },
+ {
+  "changed": 100,
+  "rate_bps": 2000000.0,
+  "rtt_s": 0.05,
+  "up_bytes": 940097,
+  "down_bytes": 15909,
+  "wall_s": 6.745,
+  "cli": {
+   "pushed": true,
+   "sent": 200,
+   "head": "183ee4e75ab0c50d86640f915bb1a468db8eaf1a560e31923b87a41eb651332a"
+  }
+ },
+ {
+  "changed": 1000,
+  "rate_bps": 2000000.0,
+  "rtt_s": 0.05,
+  "up_bytes": 4933709,
+  "down_bytes": 106563,
+  "wall_s": 24.241,
+  "cli": {
+   "pushed": true,
+   "sent": 1553,
+   "head": "b7f6d16ab56f2288651661fccca675919b6f0099929e90c05056f1a8516b8bb9"
+  }
+ },
+ {
+  "changed": 10,
+  "rate_bps": 2000000.0,
+  "rtt_s": 0.6,
+  "up_bytes": 167299,
+  "down_bytes": 4181,
+  "wall_s": 7.425,
+  "cli": {
+   "pushed": true,
+   "sent": 25,
+   "head": "c4e686e8badef0bd76720a0c490dd733d8488bb06798b61114834c0ee3be9222"
+  }
+ },
+ {
+  "changed": 100,
+  "rate_bps": 2000000.0,
+  "rtt_s": 0.6,
+  "up_bytes": 960500,
+  "down_bytes": 16043,
+  "wall_s": 10.999,
+  "cli": {
+   "pushed": true,
+   "sent": 202,
+   "head": "bd933bc14ec5f6f6ada99cdf604fbf5d49e1addf51e626394e2f5ee6b4642972"
+  }
+ },
+ {
+  "changed": 1000,
+  "rate_bps": 2000000.0,
+  "rtt_s": 0.6,
+  "up_bytes": 4956454,
+  "down_bytes": 107233,
+  "wall_s": 27.905,
+  "cli": {
+   "pushed": true,
+   "sent": 1563,
+   "head": "0a130955c72c0519e0e088c736d977e008e89e5db8ab18520718fea79eae2e44"
+  }
+ },
+ {
+  "changed": 10,
+  "rate_bps": 10000000.0,
+  "rtt_s": 0.05,
+  "up_bytes": 165828,
+  "down_bytes": 4181,
+  "wall_s": 2.738,
+  "cli": {
+   "pushed": true,
+   "sent": 25,
+   "head": "d449ab0e0b24b98c9309bb53ebff813a8fcee441a18ded26eb30cf72d9f30584"
+  }
+ },
+ {
+  "changed": 100,
+  "rate_bps": 10000000.0,
+  "rtt_s": 0.05,
+  "up_bytes": 941669,
+  "down_bytes": 16177,
+  "wall_s": 3.63,
+  "cli": {
+   "pushed": true,
+   "sent": 204,
+   "head": "5cd5e59ec116e8abe6f7edca29289396f43c87ec69670db2f5d542045493f192"
+  }
+ },
+ {
+  "changed": 1000,
+  "rate_bps": 10000000.0,
+  "rtt_s": 0.05,
+  "up_bytes": 4943017,
+  "down_bytes": 106563,
+  "wall_s": 8.023,
+  "cli": {
+   "pushed": true,
+   "sent": 1553,
+   "head": "32deb5cc18f8c37142cb9283e84c64b0eaad1b4f11124b56549e2c21db56c42d"
+  }
+ }
+]

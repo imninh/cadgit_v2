@@ -3,6 +3,7 @@ import {Box, FormControl, Link, Select, Text} from '@primer/react';
 import {Link as RouterLink, useNavigate} from 'react-router-dom';
 
 import type {Branch} from '../api/client';
+import {useT} from '../i18n';
 import {shortBranchName} from '../lib/modelProjection';
 
 /**
@@ -22,6 +23,7 @@ export function BranchSelector({
   current: string;
   defaultBranch: string;
 }) {
+  const t = useT();
   const navigate = useNavigate();
   const currentShort = shortBranchName(current);
   const isHash = /^[0-9a-f]{64}$/i.test(current);
@@ -38,23 +40,23 @@ export function BranchSelector({
     <Box sx={{display: 'flex', alignItems: 'center', gap: 2}}>
       <GitBranchIcon size={16} aria-hidden="true" />
       <FormControl>
-        <FormControl.Label visuallyHidden>Nhánh</FormControl.Label>
+        <FormControl.Label visuallyHidden>{t('repo.branch.label')}</FormControl.Label>
         <Select
-          aria-label="Chọn nhánh"
+          aria-label={t('repo.branch.select')}
           value={isHash ? current : currentShort}
           onChange={e => {
             onChange(e.target.value);
           }}
         >
           {isHash ? (
-            <Select.Option value={current}>commit {current.slice(0, 8)}</Select.Option>
+            <Select.Option value={current}>{t('repo.branch.commitOption', {hash: current.slice(0, 8)})}</Select.Option>
           ) : null}
           {branches.map(branch => {
             const short = shortBranchName(branch.name);
             return (
               <Select.Option key={branch.name} value={short}>
                 {short}
-                {branch.isDefault === true ? ' (mặc định)' : ''}
+                {branch.isDefault === true ? t('repo.branch.defaultSuffix') : ''}
               </Select.Option>
             );
           })}
@@ -62,7 +64,7 @@ export function BranchSelector({
       </FormControl>
       <Text sx={{color: 'fg.muted', fontSize: 1}}>
         <Link as={RouterLink} to={`/${owner}/${repo}/branches`} sx={{color: 'fg.muted'}}>
-          {branches.length} nhánh
+          {t('repo.branch.count', {count: branches.length})}
         </Link>
       </Text>
     </Box>

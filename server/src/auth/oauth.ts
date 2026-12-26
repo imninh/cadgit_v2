@@ -47,7 +47,7 @@ export function providerEndpoints(provider: OAuthProvider): ProviderEndpoints {
     tokenUrl: envOr('OAUTH_GITHUB_TOKEN_URL', 'https://github.com/login/oauth/access_token'),
     userinfoUrl: null,
     userUrl: envOr('OAUTH_GITHUB_USER_URL', 'https://api.github.com/user'),
-    emailsUrl: envOr('OAUTH_GITHUB_EMAILS_URL', 'https://api.github.com/emails'),
+    emailsUrl: envOr('OAUTH_GITHUB_EMAILS_URL', 'https://api.github.com/user/emails'),
   };
 }
 

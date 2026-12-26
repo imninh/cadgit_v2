@@ -1,5 +1,5 @@
 /**
- * Contract test (P3-10): đảm bảo `spec/openapi.yaml` khớp code.
+ * Contract test: đảm bảo `spec/openapi.yaml` khớp code.
  *
  * (a) Mọi route Express (trừ phần `x-phase: P7`) có trong `openapi.yaml` và
  *     ngược lại (so cả phương thức và đường dẫn).
@@ -153,7 +153,7 @@ function normalizeSchema(schema: unknown): unknown {
   return out;
 }
 
-describe('contract (P3-10)', () => {
+describe('contract', () => {
   let spec: unknown;
   let expressRoutes: Set<string>;
   let openApiRoutes: Set<string>;
@@ -218,11 +218,26 @@ describe('contract (P3-10)', () => {
     const layers = await request(app).get('/api/v1/repos/chu/repo/layers').set('Cookie', cookie);
     record('GET', '/repos/{owner}/{repo}/layers', layers.status, layers.body);
 
+    const mapInfo = await request(app).get('/api/v1/repos/chu/repo/map-info').set('Cookie', cookie);
+    expect(mapInfo.status).toBe(200);
+    record('GET', '/repos/{owner}/{repo}/map-info', mapInfo.status, mapInfo.body);
+
+    const identified = await request(app)
+      .get('/api/v1/repos/chu/repo/identify')
+      .query({ x: 3, y: 3, tolerance: 5 })
+      .set('Cookie', cookie);
+    expect((identified.body as { objects: unknown[] }).objects.length).toBeGreaterThan(0);
+    record('GET', '/repos/{owner}/{repo}/identify', identified.status, identified.body);
+
     const stats = await request(app).get('/api/v1/repos/chu/repo/stats').set('Cookie', cookie);
     record('GET', '/repos/{owner}/{repo}/stats', stats.status, stats.body);
 
     const feed = await request(app).get('/api/v1/me/events').set('Cookie', cookie);
     record('GET', '/me/events', feed.status, feed.body);
+
+    const dashboard = await request(app).get('/api/v1/me/dashboard').set('Cookie', cookie);
+    expect((dashboard.body as { recent: unknown[] }).recent).toHaveLength(1);
+    record('GET', '/me/dashboard', dashboard.status, dashboard.body);
 
     const byOwner = await request(app).get('/api/v1/repos').query({owner: 'chu'}).set('Cookie', cookie);
     record('GET', '/repos', byOwner.status, byOwner.body);
@@ -335,7 +350,7 @@ describe('contract (P3-10)', () => {
     expect(badLogin.status).toBe(401);
     record('POST', '/auth/login', badLogin.status, badLogin.body);
 
-    // ---- route dang ky cong khai (P3-11) ----
+    // ---- route dang ky cong khai ----
     const authConfig = await request(app).get('/api/v1/auth/config');
     expect(authConfig.status).toBe(200);
     record('GET', '/auth/config', authConfig.status, authConfig.body);
@@ -380,7 +395,7 @@ describe('contract (P3-10)', () => {
     expect(badVerify.status).toBe(400);
     record('POST', '/auth/email/verify', badVerify.status, badVerify.body);
 
-    // ---- doc cong khai khong can dang nhap (P3-13) ----
+    // ---- doc cong khai khong can dang nhap ----
     await createTestUser(pool, { login: 'chucong', password: 'mat-khau-123456' });
     const congLogin = await request(app)
       .post('/api/v1/auth/login')
@@ -421,7 +436,7 @@ describe('contract (P3-10)', () => {
     expect(deleteAnon.status).toBe(401);
     record('DELETE', '/me', deleteAnon.status, deleteAnon.body);
 
-    // ---- route OAuth (P3-12): provider la -> 404; phieu rac -> 400. ----
+    // ---- route OAuth: provider la -> 404; phieu rac -> 400. ----
     const unknownProvider = await request(app).get('/api/v1/auth/oauth/unknown/start?redirect=/');
     expect(unknownProvider.status).toBe(404);
     record('GET', '/auth/oauth/{provider}/start', unknownProvider.status, unknownProvider.body);
@@ -470,6 +485,6 @@ describe('contract (P3-10)', () => {
     }
 
     expect(errors, errors.join('\n')).toEqual([]);
-    expect(responses.length).toBe(39);
+    expect(responses.length).toBe(42);
   });
 });

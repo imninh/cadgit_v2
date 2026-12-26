@@ -4,7 +4,7 @@ import {feedSegments, feedText} from './lib/feedText';
 
 const REPO = {owner: 'mo-than-a', name: 'hien-trang', fullName: 'mo-than-a/hien-trang'};
 
-describe('cau su kien kieu GitHub (P6-11)', () => {
+describe('cau su kien kieu GitHub', () => {
   it('push co old/new: cau + lien ket compare', () => {
     const segments = feedSegments({
       type: 'push',
@@ -40,7 +40,7 @@ describe('cau su kien kieu GitHub (P6-11)', () => {
     ).toBe('hệ thống đã xóa nhánh x trong mo-than-a/hien-trang');
   });
 
-  it('push co commitCount va headMessage (P6-12)', () => {
+  it('push co commitCount va headMessage', () => {
     const segments = feedSegments({
       type: 'push',
       actor: {login: 'quan-ly'},
@@ -71,9 +71,22 @@ describe('cau su kien kieu GitHub (P6-11)', () => {
     ).toBe('quan-ly đã cấp quyền write cho tham-do trong mo-than-a/hien-trang');
     expect(
       feedText({type: 'permission_change', actor: {login: 'quan-ly'}, data: {team: 'tham-do', permission: 'write', action: 'set'}, repo: REPO}),
-    ).toBe('quan-ly đã cấp quyền write cho team tham-do trong mo-than-a/hien-trang');
+    ).toBe('quan-ly đã cấp quyền write cho nhóm tham-do trong mo-than-a/hien-trang');
     expect(feedText({type: 'permission_change', actor: {login: 'a'}, repo: REPO})).toBe(
       'a đã permission_change trong mo-than-a/hien-trang',
     );
+  });
+
+  it('mo va gop pull request: so, ten va lien ket', () => {
+    const event = {type: 'pull_open', actor: {login: 'tham-do'}, data: {number: 2, title: 'Dời điểm A'}, repo: REPO};
+    expect(feedText(event)).toBe('tham-do đã mở pull request #2 Dời điểm A trong mo-than-a/hien-trang');
+    expect(feedText({...event, type: 'pull_merge'})).toBe(
+      'tham-do đã gộp pull request #2 Dời điểm A trong mo-than-a/hien-trang',
+    );
+    expect(feedSegments(event).map(segment => segment.to)).toContain('/mo-than-a/hien-trang/pull/2');
+  });
+
+  it('ten nguoi lam la mot doan rieng', () => {
+    expect(feedSegments({type: 'push', actor: {login: 'a'}, ref: 'refs/heads/x', repo: REPO})[0]).toEqual({text: 'a', actor: true});
   });
 });

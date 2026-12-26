@@ -148,6 +148,16 @@ public static class Names
     /// <summary>So sánh hai chuỗi theo byte UTF-8.</summary>
     public static int CompareCodePoints(string a, string b)
     {
+        // Đường nhanh: oid, mã băm, KEY thường là ASCII, mỗi ký tự một byte.
+        int common = Math.Min(a.Length, b.Length);
+        int at = 0;
+        while (at < common && a[at] < 0x80 && b[at] < 0x80)
+        {
+            if (a[at] != b[at]) return a[at] - b[at];
+            at++;
+        }
+        if (at == common) return a.Length - b.Length;
+
         var ba = Encoding.UTF8.GetBytes(a);
         var bb = Encoding.UTF8.GetBytes(b);
         int n = Math.Min(ba.Length, bb.Length);

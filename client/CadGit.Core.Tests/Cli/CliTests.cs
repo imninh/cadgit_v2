@@ -8,6 +8,7 @@ using Xunit;
 namespace CadGit.Core.Tests.Cli
 {
     /// <summary>Test CLI trong tiến trình: gọi Run, kiểm đầu ra và mã thoát.</summary>
+    [Collection("cli-env")]
     public class CliTests : IDisposable
     {
         private readonly string _workDir;
@@ -227,7 +228,7 @@ namespace CadGit.Core.Tests.Cli
             var (dirtyCode, _, _) = Run("switch", "phu");
             Assert.Equal(2, dirtyCode);
 
-            Assert.Equal(0, Run("revert").Code);
+            Assert.Equal(0, Run("revert", "--all").Code);
             Assert.Equal(0, Run("switch", "phu").Code);
         }
 
@@ -288,6 +289,13 @@ namespace CadGit.Core.Tests.Cli
             var content = File.ReadAllText(CadGit.Cli.CliConfig.ConfigPath());
             Assert.DoesNotContain(secret, content);
             Assert.Equal(secret, CadGit.Cli.CliConfig.Load().Token);
+
+            // Tệp do bản trước P5-27 ghi: DPAPI thật, còn thêm token dạng thường.
+            var old = Newtonsoft.Json.Linq.JObject.Parse(content);
+            old["Token"] = secret;
+            File.WriteAllText(CadGit.Cli.CliConfig.ConfigPath(), old.ToString());
+            Assert.Equal(secret, CadGit.Cli.CliConfig.Load().Token);
+            Assert.DoesNotContain(secret, File.ReadAllText(CadGit.Cli.CliConfig.ConfigPath()));
         }
     }
 }

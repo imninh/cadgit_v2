@@ -1,7 +1,7 @@
 namespace CadGit.Cli;
 
 /// <summary>
-/// Văn bản giấy phép in bởi `cadgit license` (P8-04).
+/// Văn bản giấy phép in bởi `cadgit license`.
 ///
 /// Nội dung trùng `legal/eula.md` (phiên bản 1). Nhúng hằng chuỗi thay vì
 /// đọc file để CLI chạy độc lập ở mọi nơi (container, máy khác) mà không

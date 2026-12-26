@@ -1,14 +1,15 @@
 import {useState} from 'react';
-import {Box, Button, Flash, Link, RelativeTime, Text, Textarea} from '@primer/react';
+import {Box, Button, Flash, Link, Text, Textarea} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
 
-import {ApiError} from '../api/client';
 import {
   useDeleteComment,
   useEditComment,
   usePullComments,
   type PullComment,
 } from '../api/commentQueries';
+import {apiErrorText, RelativeTime, useT} from '../i18n';
+import {objectHistoryPath} from '../lib/objectHistoryPath';
 import {Avatar} from './Avatar';
 import {EmptyState, ErrorState, LoadingState} from './states';
 
@@ -25,14 +26,17 @@ function CommentItem({
   repo,
   number,
   comment,
+  historyRef,
   mine,
 }: {
   owner: string;
   repo: string;
   number: number;
   comment: PullComment;
+  historyRef: string | undefined;
   mine: boolean;
 }) {
+  const t = useT();
   const edit = useEditComment(owner, repo, number);
   const remove = useDeleteComment(owner, repo, number);
   const [editing, setEditing] = useState(false);
@@ -70,18 +74,18 @@ function CommentItem({
         <Avatar login={authorName} kind="user" size={20} />
         <Text sx={{fontWeight: '600'}}>{authorName}</Text>
         <Text sx={{color: 'fg.muted'}}>
-          đã bình luận <RelativeTime datetime={comment.createdAt} />
+          {t.rich('pulls.comments.commented', {time: <RelativeTime datetime={comment.createdAt} />})}
         </Text>
-        {comment.updatedAt ? <Text sx={{color: 'fg.muted'}}>(đã sửa)</Text> : null}
+        {comment.updatedAt ? <Text sx={{color: 'fg.muted'}}>{t('pulls.comments.edited')}</Text> : null}
         {comment.oid != null ? (
           <Link
             as={RouterLink}
-            to={`/${owner}/${repo}/object/${comment.oid}`}
+            to={objectHistoryPath(owner, repo, comment.oid, historyRef)}
             className="mono"
             sx={{fontSize: 0}}
-            aria-label={`Object ${comment.oid}`}
+            aria-label={t('pulls.comments.objectLink', {oid: comment.oid})}
           >
-            object {comment.oid.slice(0, 8)}
+            {t('pulls.comments.objectShort', {oid: comment.oid.slice(0, 8)})}
           </Link>
         ) : null}
         <Box sx={{flexGrow: 1}} />
@@ -94,7 +98,7 @@ function CommentItem({
                 setEditing(true);
               }}
             >
-              Sửa
+              {t('common.actions.edit')}
             </Button>
             <Button
               size="small"
@@ -103,7 +107,7 @@ function CommentItem({
                 setConfirmDelete(true);
               }}
             >
-              Xóa
+              {t('common.actions.delete')}
             </Button>
           </Box>
         ) : null}
@@ -112,7 +116,7 @@ function CommentItem({
         {editing ? (
           <Box
             as="form"
-            aria-label="Sửa bình luận"
+            aria-label={t('pulls.comments.editForm')}
             onSubmit={(event: React.FormEvent) => {
               event.preventDefault();
               if (draft.trim().length === 0) return;
@@ -129,7 +133,7 @@ function CommentItem({
             <Textarea
               block
               rows={4}
-              aria-label="Nội dung bình luận"
+              aria-label={t('pulls.comments.bodyLabel')}
               value={draft}
               maxLength={20000}
               onChange={event => {
@@ -138,7 +142,7 @@ function CommentItem({
             />
             <Box sx={{display: 'flex', gap: 2, mt: 2}}>
               <Button type="submit" variant="primary" size="small" loading={edit.isPending} disabled={edit.isPending || draft.trim().length === 0}>
-                Lưu
+                {t('common.actions.save')}
               </Button>
               <Button
                 type="button"
@@ -148,7 +152,7 @@ function CommentItem({
                   setEditing(false);
                 }}
               >
-                Hủy
+                {t('common.actions.cancel')}
               </Button>
             </Box>
           </Box>
@@ -157,7 +161,7 @@ function CommentItem({
         )}
         {confirmDelete ? (
           <Box sx={{display: 'flex', gap: 2, alignItems: 'center', mt: 2, flexWrap: 'wrap'}}>
-            <Text sx={{fontSize: 1}}>Xóa bình luận này? Không hoàn tác được.</Text>
+            <Text sx={{fontSize: 1}}>{t('pulls.comments.confirmDelete')}</Text>
             <Button
               size="small"
               variant="danger"
@@ -171,7 +175,7 @@ function CommentItem({
                 });
               }}
             >
-              Xác nhận xóa
+              {t('pulls.comments.confirmDeleteButton')}
             </Button>
             <Button
               size="small"
@@ -180,13 +184,13 @@ function CommentItem({
                 setConfirmDelete(false);
               }}
             >
-              Hủy
+              {t('common.actions.cancel')}
             </Button>
           </Box>
         ) : null}
         {failure !== null ? (
           <Flash variant="danger" sx={{mt: 2}} role="alert">
-            {failure instanceof ApiError ? failure.message : 'Thao tác không thành công. Hãy thử lại.'}
+            {apiErrorText(failure, t('pulls.comments.actionFailed'))}
           </Flash>
         ) : null}
       </Box>
@@ -199,19 +203,23 @@ export function CommentThread({
   owner,
   repo,
   number,
+  historyRef,
   meLogin,
 }: {
   owner: string;
   repo: string;
   number: number;
+  /** Commit hoặc nhánh của PR để xem lịch sử object được nhắc tới. Không đặt thì là nhánh mặc định. */
+  historyRef?: string | undefined;
   meLogin: string | undefined;
 }) {
+  const t = useT();
   const commentsQuery = usePullComments(owner, repo, number);
-  if (commentsQuery.isLoading) return <LoadingState label="Đang tải bình luận…" />;
+  if (commentsQuery.isLoading) return <LoadingState label={t('pulls.comments.loading')} />;
   if (commentsQuery.isError || commentsQuery.data === undefined) {
     return (
       <ErrorState
-        message="Không tải được bình luận."
+        message={t('pulls.comments.loadFailed')}
         onRetry={() => {
           void commentsQuery.refetch();
         }}
@@ -220,10 +228,10 @@ export function CommentThread({
   }
   const comments = commentsQuery.data;
   if (comments.length === 0) {
-    return <EmptyState title="Chưa có bình luận" description="Hãy là người đầu tiên bình luận ở pull request này." />;
+    return <EmptyState title={t('pulls.comments.emptyTitle')} description={t('pulls.comments.emptyDescription')} />;
   }
   return (
-    <Box as="ul" aria-label="Bình luận" sx={{m: 0, p: 0}}>
+    <Box as="ul" aria-label={t('pulls.comments.list')} sx={{m: 0, p: 0}}>
       {comments.map(comment => (
         <CommentItem
           key={comment.id}
@@ -231,6 +239,7 @@ export function CommentThread({
           repo={repo}
           number={number}
           comment={comment}
+          historyRef={historyRef}
           mine={meLogin !== undefined && meLogin === comment.author.login}
         />
       ))}

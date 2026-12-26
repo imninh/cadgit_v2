@@ -5,7 +5,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests;
 
-/// <summary>Test tóm tắt thay đổi theo layer (P5-12); số liệu tính tay từ snapshot nhỏ tự dựng (fixture).</summary>
+/// <summary>Test tóm tắt thay đổi theo layer; số liệu tính tay từ snapshot nhỏ tự dựng (fixture).</summary>
 public class LayerSummaryTests : RepoTestBase
 {
     private static string Blob(char c) => new string(c, 64);

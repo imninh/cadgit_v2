@@ -1,5 +1,5 @@
 import {GitBranchIcon} from '@primer/octicons-react';
-import {Box, Button, Heading, Label, Link, RelativeTime, Text} from '@primer/react';
+import {Box, Button, Heading, Label, Link, Text} from '@primer/react';
 import {Link as RouterLink, useParams} from 'react-router-dom';
 
 import {ApiError, type Branch} from '../api/client';
@@ -10,6 +10,7 @@ import {Avatar} from '../components/Avatar';
 import {RepoHeader} from '../components/RepoHeader';
 import {RepoTabsBar} from '../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
+import {RelativeTime, useT} from '../i18n';
 import {shortBranchName} from '../lib/modelProjection';
 import {buildRange} from '../lib/parseRange';
 import {protectionNote, ruleFor, type BranchRule} from '../lib/branchProtection';
@@ -20,17 +21,18 @@ import {protectionNote, ruleFor, type BranchRule} from '../lib/branchProtection'
  * về phía nào; số và chữ "sau"/"trước" đọc được cả khi không phân biệt màu.
  */
 export function AheadBehindBars({ahead, behind}: {ahead: number; behind: number}) {
+  const t = useT();
   const largest = Math.max(ahead, behind);
   const behindWidth = largest === 0 ? 0 : (behind / largest) * 100;
   const aheadWidth = largest === 0 ? 0 : (ahead / largest) * 100;
   return (
     <Box
       role="img"
-      aria-label={`Đi sau ${behind} commit, đi trước ${ahead} commit`}
+      aria-label={t('history.branches.barsLabel', {behind, ahead})}
       sx={{display: 'flex', alignItems: 'center', gap: 2}}
     >
       <Text sx={{color: 'fg.muted', fontSize: 1, minWidth: '52px', textAlign: 'right'}}>
-        sau <Text sx={{fontWeight: '600', color: 'fg.default'}}>{behind}</Text>
+        {t('history.branches.behind')} <Text sx={{fontWeight: '600', color: 'fg.default'}}>{behind}</Text>
       </Text>
       <Box
         aria-hidden="true"
@@ -60,7 +62,7 @@ export function AheadBehindBars({ahead, behind}: {ahead: number; behind: number}
         </Box>
       </Box>
       <Text sx={{color: 'fg.muted', fontSize: 1, minWidth: '64px'}}>
-        trước <Text sx={{fontWeight: '600', color: 'fg.default'}}>{ahead}</Text>
+        {t('history.branches.ahead')} <Text sx={{fontWeight: '600', color: 'fg.default'}}>{ahead}</Text>
       </Text>
     </Box>
   );
@@ -79,6 +81,7 @@ function BranchRow({
   isDefault: boolean;
   rules: BranchRule[];
 }) {
+  const t = useT();
   const short = shortBranchName(branch.name);
   const note = protectionNote(ruleFor(rules, short));
   const ahead = branch.ahead ?? 0;
@@ -95,19 +98,19 @@ function BranchRow({
         </Link>
         {isDefault ? (
           <Label variant="primary" size="small">
-            mặc định
+            {t('history.branches.default')}
           </Label>
         ) : null}
         {note !== null ? (
           <Label variant="success" size="small" title={note}>
-            Được bảo vệ
+            {t('history.branches.protected')}
           </Label>
         ) : null}
         <Box sx={{flexGrow: 1}} />
         {!isDefault && (ahead > 0 || behind > 0) ? (
           <AheadBehindBars ahead={ahead} behind={behind} />
         ) : !isDefault ? (
-          <Text sx={{color: 'fg.muted', fontSize: 1}}>bằng nhánh mặc định</Text>
+          <Text sx={{color: 'fg.muted', fontSize: 1}}>{t('history.branches.even')}</Text>
         ) : null}
         {!isDefault ? (
           <Button
@@ -116,7 +119,7 @@ function BranchRow({
             size="small"
             variant="default"
           >
-            Compare
+            {t('history.branches.compare')}
           </Button>
         ) : null}
       </Box>
@@ -132,11 +135,12 @@ function BranchRow({
 }
 
 /**
- * Trang Branches kiểu GitHub (P6-12): nhóm Mặc định / Của bạn / Đang hoạt
+ * Trang Branches kiểu GitHub: nhóm Mặc định / Của bạn / Đang hoạt
  * động; mỗi nhánh có cột Sau|Trước dạng hai thanh đối xứng kèm số (so với
  * nhánh mặc định); nút Compare dạng nút viền.
  */
 export function BranchesPage() {
+  const t = useT();
   const params = useParams();
   const owner = params.owner ?? '';
   const repo = params.repo ?? '';
@@ -147,15 +151,15 @@ export function BranchesPage() {
   const rulesQuery = useBranchProtections(owner, repo, repoQuery.isSuccess);
   const rules = rulesQuery.data ?? [];
 
-  if (repoQuery.isLoading) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (repoQuery.isLoading) return <LoadingState label={t('history.repo.loading')} />;
   if (repoQuery.isError) {
     const error = repoQuery.error;
     if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
-      return <NoAccessState title="Không tìm thấy kho bản vẽ" />;
+      return <NoAccessState title={t('history.repo.notFound')} />;
     }
     return (
       <ErrorState
-        message="Không tải được kho bản vẽ."
+        message={t('history.repo.loadFailed')}
         onRetry={() => {
           void repoQuery.refetch();
         }}
@@ -163,7 +167,7 @@ export function BranchesPage() {
     );
   }
   const data = repoQuery.data;
-  if (data === undefined) return <LoadingState label="Đang tải kho bản vẽ…" />;
+  if (data === undefined) return <LoadingState label={t('history.repo.loading')} />;
 
   const base = `/${data.owner.login}/${data.name}`;
   const defaultName = shortBranchName(data.defaultBranch);
@@ -216,24 +220,24 @@ export function BranchesPage() {
       <RepoTabsBar repo={data} current="branches" />
       <Box sx={{py: 3}}>
         <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-          Branches
+          {t('history.branches.heading')}
         </Heading>
         {branchesQuery.isLoading ? (
-          <LoadingState label="Đang tải nhánh…" />
+          <LoadingState label={t('history.branches.loading')} />
         ) : branchesQuery.isError || branchesQuery.data === undefined ? (
           <ErrorState
-            message="Không tải được danh sách nhánh."
+            message={t('history.branches.loadFailed')}
             onRetry={() => {
               void branchesQuery.refetch();
             }}
           />
         ) : branches.length === 0 ? (
-          <EmptyState title="Chưa có nhánh nào" description="Kho bản vẽ chưa có commit nào." />
+          <EmptyState title={t('history.branches.emptyTitle')} description={t('history.branches.emptyDescription')} />
         ) : (
           <Box>
-            {group('Mặc định', defaults)}
-            {group('Của bạn', mine)}
-            {group('Đang hoạt động', active)}
+            {group(t('history.branches.groupDefault'), defaults)}
+            {group(t('history.branches.groupMine'), mine)}
+            {group(t('history.branches.groupActive'), active)}
           </Box>
         )}
       </Box>

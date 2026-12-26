@@ -1,7 +1,7 @@
 /**
  * Gộp các lần gọi dồn dập vào một khung hình. Dùng cho `pointermove` trên
  * bản đồ: chỉ chạy `forEachFeatureAtPixel` tối đa một lần mỗi
- * `requestAnimationFrame`, không chạy theo từng pixel (bẫy P6-15).
+ * `requestAnimationFrame`, không chạy theo từng pixel.
  */
 export function createRafThrottle<T>(callback: (value: T) => void): (value: T) => void {
   let scheduled = false;

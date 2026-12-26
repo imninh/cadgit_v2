@@ -161,7 +161,7 @@ public sealed class UserRef
     public string Name { get; set; } = string.Empty;
 }
 
-/// <summary>Một layer có chủ mà người gọi không thuộc chủ đó (P7-05, `POST .../layer-owners/check`).</summary>
+/// <summary>Một layer có chủ mà người gọi không thuộc chủ đó (`POST .../layer-owners/check`).</summary>
 public sealed class ForeignLayerInfo
 {
     [JsonProperty("layer")]

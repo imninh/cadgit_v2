@@ -35,7 +35,7 @@
     <!-- Framework assemblies không có sẵn mặc định trong SDK-style net48. -->
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Security" />
-    <!-- WPF Dispatcher cho bộ dò ngoại lệ không bắt (P5-08). -->
+    <!-- WPF Dispatcher cho bộ dò ngoại lệ không bắt. -->
     <Reference Include="WindowsBase" />
   </ItemGroup>
 

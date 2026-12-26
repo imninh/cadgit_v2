@@ -6,7 +6,7 @@ import {MODEL_PROJECTION} from './lib/modelProjection';
 import {clearStyleCache, makeFeatureStyle, resolveColor} from './lib/featureStyle';
 
 /**
- * Đo hiệu năng nạp 10.000 object (P6-02): hình học TỰ SINH tất định (không
+ * Đo hiệu năng nạp 10.000 object: hình học TỰ SINH tất định (không
  * phải dữ liệu demo), đo pipeline JS (đọc GeoJSON → source → phân giải
  * style cho mọi feature). Vẽ canvas không đo được trong jsdom; số đo vẽ
  * thật ghi ở báo cáo qua trình duyệt.

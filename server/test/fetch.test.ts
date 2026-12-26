@@ -11,7 +11,7 @@ import { findUserByLogin } from '../src/accounts/repository.js';
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { createCommit, treeObjectsFor } from './git.js';
 
-describe('fetch (P3-07)', () => {
+describe('fetch', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

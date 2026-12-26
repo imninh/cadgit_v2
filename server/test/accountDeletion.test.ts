@@ -1,5 +1,5 @@
 /**
- * Xóa tài khoản (D31, P3-13): bia mộ, giải phóng tên, thu hồi quyền,
+ * Xóa tài khoản: bia mộ, giải phóng tên, thu hồi quyền,
  * chủ duy nhất của tổ chức bị chặn.
  */
 

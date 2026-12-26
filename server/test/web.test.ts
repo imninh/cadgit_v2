@@ -7,7 +7,7 @@ import type { Pool } from 'pg';
 
 import { createTestApp, testPool } from './helpers.js';
 
-describe('phuc vu web build (P6-01)', () => {
+describe('phuc vu web build', () => {
   let pool: Pool;
   const oldWebDist = process.env.WEB_DIST;
 

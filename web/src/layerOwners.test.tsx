@@ -18,15 +18,15 @@ const REPO = {
   myPermission: 'admin',
 };
 
-describe('ForeignLayersLabel (P7-05)', () => {
-  it('co layer thi hien chu canh bao, khong co thi khong hien gi', () => {
+describe('ForeignLayersLabel', () => {
+  it('co label thi hien chu canh bao, khong co thi khong hien gi', () => {
     const {container, rerender} = renderWithProviders(<ForeignLayersLabel layers={['THIET_KE', 'HIEN_TRANG_NHA']} />);
-    expect(screen.getByText(/Sửa layer của đội khác: THIET_KE, HIEN_TRANG_NHA/)).toBeInTheDocument();
+    expect(screen.getByText(/Sửa label của đội khác: THIET_KE, HIEN_TRANG_NHA/)).toBeInTheDocument();
     rerender(<ForeignLayersLabel layers={[]} />);
     expect(container.textContent ?? '').not.toContain('đội khác');
   });
 
-  it('gop layer cua nhieu commit, bo trung, sap xep', () => {
+  it('gop label cua nhieu commit, bo trung, sap xep', () => {
     expect(unionForeignLayers([{foreignLayers: ['B', 'A']}, {foreignLayers: ['A']}, {}])).toEqual(['A', 'B']);
   });
 
@@ -34,7 +34,7 @@ describe('ForeignLayersLabel (P7-05)', () => {
     renderWithProviders(<ForeignLayersNotice layers={['THIET_KE']} />);
     const note = screen.getByRole('note');
     expect(within(note).getByText(/THIET_KE/)).toBeInTheDocument();
-    expect(within(note).getByText(/vẫn merge được/)).toBeInTheDocument();
+    expect(within(note).getByText(/vẫn gộp được/)).toBeInTheDocument();
   });
 
   it('dong commit trong danh sach hien nhan khi co co', () => {
@@ -47,7 +47,7 @@ describe('ForeignLayersLabel (P7-05)', () => {
       foreignLayers: ['THIET_KE'],
     };
     renderWithProviders(<CommitRow owner="mo" repo="dr" commit={commit} />);
-    expect(screen.getByText(/Sửa layer của đội khác: THIET_KE/)).toBeInTheDocument();
+    expect(screen.getByText(/Sửa label của đội khác: THIET_KE/)).toBeInTheDocument();
   });
 });
 
@@ -62,7 +62,7 @@ describe('parseOwners', () => {
   });
 });
 
-describe('route cai dat layer', () => {
+describe('route cai dat label', () => {
   it('/:owner/:repo/settings/layers co route rieng, truoc /:owner', () => {
     const paths = (matchRoutes(appRoutes, '/mo/dr/settings/layers') ?? []).map(m => (m.route as {path?: string}).path);
     expect(paths).toContain('/:owner/:repo/settings/layers');
@@ -111,14 +111,14 @@ describe('LayerOwnersPage', () => {
     expect(await screen.findByText('HIEN_TRANG_*')).toBeInTheDocument();
     expect(screen.getByText('an')).toBeInTheDocument();
     expect(screen.getByText('team:doi-binh')).toBeInTheDocument();
-    expect(screen.getByText(/push và merge vẫn luôn được phép/)).toBeInTheDocument();
+    expect(screen.getByText(/push và gộp vẫn luôn được phép/)).toBeInTheDocument();
   });
 
   it('rong thi bao rong; luu thieu chu thi bao loi tai cho, khong goi PUT', async () => {
     const calls = mockFetch(routes('admin', []));
     renderPage();
-    expect(await screen.findByText('Chưa có layer nào được gán chủ')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Layer hoặc mẫu'), 'THIET_KE');
+    expect(await screen.findByText('Chưa có label nào được gán chủ')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Label hoặc mẫu'), 'THIET_KE');
     await user.click(screen.getByRole('button', {name: 'Lưu quy tắc'}));
     expect(await screen.findByText(/ít nhất một chủ/)).toBeInTheDocument();
     expect(calls.some(c => c.startsWith('PUT'))).toBe(false);

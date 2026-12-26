@@ -2,6 +2,8 @@ import {createContext, useCallback, useContext, useEffect, useMemo, useState} fr
 import type {ReactNode} from 'react';
 import {BaseStyles, ThemeProvider} from '@primer/react';
 
+import {translate} from '../i18n';
+
 type Mode = 'auto' | 'day' | 'night';
 
 const STORAGE_KEY = 'cadgit-color-mode';
@@ -46,14 +48,14 @@ interface ColorModeState {
 const ColorModeContext = createContext<ColorModeState | null>(null);
 
 /**
- * Chủ đề sáng/tối (P6-01): mặc định `auto` theo hệ thống
+ * Chủ đề sáng/tối: mặc định `auto` theo hệ thống
  * (`prefers-color-scheme`, theo dõi thay đổi), nút đổi xoay vòng
  * theo hệ thống → sáng → tối, lưu vào localStorage.
  *
  * Primer v37 giữ nguyên `data-color-mode="auto"` nên CSS theo `auto` luôn
  * rơi vào light: vì vậy tự quyết `day`/`night` rồi mới truyền vào
  * ThemeProvider. Màu sắc lấy từ theme Primer, không mã màu thô
- * (DESIGN_SYSTEM.md §3.2).
+ *.
  */
 export function ColorModeProvider({children}: {children: ReactNode}) {
   const [mode, setModeState] = useState<Mode>(initialMode);
@@ -85,7 +87,7 @@ export function ColorModeProvider({children}: {children: ReactNode}) {
 
 export function useColorMode(): ColorModeState {
   const state = useContext(ColorModeContext);
-  if (state === null) throw new Error('useColorMode phải nằm trong ColorModeProvider.');
+  if (state === null) throw new Error('useColorMode must be used inside ColorModeProvider.');
   return state;
 }
 
@@ -97,6 +99,6 @@ export function nextMode(mode: Mode): Mode {
 }
 
 export function modeLabel(mode: Mode): string {
-  if (mode === 'auto') return 'theo hệ thống';
-  return mode === 'night' ? 'tối' : 'sáng';
+  if (mode === 'auto') return translate('header.colorMode.auto');
+  return mode === 'night' ? translate('header.colorMode.night') : translate('header.colorMode.day');
 }

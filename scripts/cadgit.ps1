@@ -20,7 +20,7 @@ if ([string]::IsNullOrEmpty($scriptDir)) {
 }
 $Root = Split-Path -Parent $scriptDir
 
-# .NET SDK co the khong co trong PATH (worker cai vao %LocalAppData%).
+# .NET SDK co the khong co trong PATH (vi du cai o %LocalAppData%).
 $dotnetExe = 'dotnet'
 $dotnetDir = Join-Path $env:LocalAppData 'Microsoft\dotnet'
 if (Test-Path -LiteralPath (Join-Path $dotnetDir 'dotnet.exe')) {

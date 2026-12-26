@@ -1,7 +1,7 @@
-/* Kiểu chung tối thiểu của cadgit web (P6-01).
+/* Kiểu chung tối thiểu của cadgit web.
  * Màu sắc và chữ do Primer theme/theme Primer quyết định; ở đây chỉ:
  * phông hệ thống, trạng thái :focus-visible nhìn thấy được bằng bàn phím,
- * tôn trọng prefers-reduced-motion (DESIGN_SYSTEM.md §10, §11). */
+ * tôn trọng prefers-reduced-motion. */
 
 body {
   margin: 0;
@@ -29,6 +29,11 @@ code,
 }
 
 /* Nút điều khiển OpenLayers theo theme (sáng/tối), dùng biến Primer. */
+/* Không có ol.css thì ô chứa nút rộng bằng cả bản đồ và nuốt click ở dải trên cùng. */
+.cadgit-map .ol-control {
+  width: fit-content;
+}
+
 .cadgit-map .ol-control button {
   background-color: var(--bgColor-default);
   color: var(--fgColor-default);

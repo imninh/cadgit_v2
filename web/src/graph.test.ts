@@ -134,6 +134,6 @@ describe('changePresentation', () => {
     expect(changePresentation('add').label).toBe('Thêm');
     expect(changePresentation('delete').label).toBe('Xóa');
     expect(changePresentation('modify').label).toBe('Sửa');
-    expect(changePresentation('move').label).toBe('Đổi layer');
+    expect(changePresentation('move').label).toBe('Đổi label');
   });
 });

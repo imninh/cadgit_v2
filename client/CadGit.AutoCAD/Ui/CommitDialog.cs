@@ -14,21 +14,24 @@ namespace CadGit.AutoCAD.Ui
     /// </summary>
     public sealed class CommitDialog : Form
     {
-        private readonly ListView _list;
+        private readonly ChangeList _list;
         private readonly ComboBox _messageBox;
         private readonly Label _errorLabel;
-        private readonly Dictionary<int, CommitRow> _rows = new Dictionary<int, CommitRow>();
+        private readonly IReadOnlyList<CommitRow> _rows;
 
         public event EventHandler<string>? RowZoom;
+
+        /// <summary>Lệnh đặt: kiểm các mục đã tick trước khi đóng hộp; trả câu báo, null khi được.</summary>
+        public Func<IReadOnlyList<string>, string?>? CheckTicked { get; set; }
 
         public IReadOnlyList<string> TickedIds
         {
             get
             {
                 var ids = new List<string>();
-                foreach (var pair in _rows)
+                for (int i = 0; i < _rows.Count; i++)
                 {
-                    if (_list.Items[pair.Key].Checked) ids.Add(pair.Value.Id);
+                    if (_list.IsTicked(i)) ids.Add(_rows[i].Id);
                 }
                 return ids;
             }
@@ -38,6 +41,7 @@ namespace CadGit.AutoCAD.Ui
 
         public CommitDialog(IReadOnlyList<CommitRow> rows, IReadOnlyList<string> recentMessages)
         {
+            _rows = rows;
             Text = "cadgit - Commit";
             FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
@@ -49,78 +53,64 @@ namespace CadGit.AutoCAD.Ui
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
 
-            _list = new ListView
+            _list = new ChangeList
             {
                 Location = new Point(12, 12),
                 Size = new Size(536, 280),
-                View = View.Details,
                 CheckBoxes = true,
-                FullRowSelect = true,
-                MultiSelect = false,
-                HideSelection = false,
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
             };
             _list.Columns.Add("Trạng thái", 100);
             _list.Columns.Add("Layer", 120);
             _list.Columns.Add("Oid", 80);
             _list.Columns.Add("Mô tả", 220);
-            _list.DoubleClick += (s, e) =>
+            // Độ rộng cột theo tỉ lệ bề rộng danh sách: ListView không tự co giãn cột theo DPI (cột bị cắt chữ ở 150%).
+            System.EventHandler fitColumns = (s, e) =>
             {
-                if (_list.SelectedItems.Count == 0) return;
-                int index = _list.SelectedItems[0].Index;
-                if (_rows.TryGetValue(index, out CommitRow? row) && row != null && row.Handle != null)
-                    RowZoom?.Invoke(this, row.Handle);
+                int total = _list.ClientSize.Width;
+                if (total <= 0) return;
+                _list.Columns[0].Width = total * 18 / 100;
+                _list.Columns[1].Width = total * 24 / 100;
+                _list.Columns[2].Width = total * 14 / 100;
+                _list.Columns[3].Width = total - _list.Columns[0].Width - _list.Columns[1].Width - _list.Columns[2].Width;
             };
-            int row = 0;
-            string? lastLayer = null;
+            _list.Resize += fitColumns;
+            _list.HandleCreated += fitColumns;
+            _list.RowActivated += (s, handle) => RowZoom?.Invoke(this, handle);
+            // Ô tick phản ánh mặc định; dòng không tick được thì khóa ô.
+            var view = new List<ChangeListRow>(rows.Count);
             foreach (var item in rows)
             {
-                if (item.LayerName != lastLayer)
-                {
-                    lastLayer = item.LayerName;
-                    _list.Groups.Add(new ListViewGroup(item.LayerName));
-                }
-                var viewItem = new ListViewItem(
+                view.Add(new ChangeListRow(
                     new[] { item.KindText, item.LayerName, item.OidShort, item.Description },
-                    _list.Groups[_list.Groups.Count - 1]);
-                _list.Items.Add(viewItem);
-                _rows[row] = item;
-                row++;
+                    item.LayerName, item.Handle, canTick: item.CanTick, ticked: item.Ticked));
             }
-            // Ô tick phản ánh mặc định; dòng không tick được thì khóa ô.
-            for (int i = 0; i < _list.Items.Count; i++)
-            {
-                var item = _rows[i];
-                _list.Items[i].Checked = item.Ticked;
-            }
-            _list.ItemCheck += (s, e) =>
-            {
-                if (!_rows[e.Index].CanTick) e.NewValue = CheckState.Unchecked;
-            };
+            _list.ShowRows(view);
 
             var allButton = new Button { Text = "Chọn tất cả", Location = new Point(12, 300), Size = new Size(110, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
             var noneButton = new Button { Text = "Bỏ chọn", Location = new Point(130, 300), Size = new Size(96, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-            allButton.Click += (s, e) => { for (int i = 0; i < _list.Items.Count; i++) if (_rows[i].CanTick) _list.Items[i].Checked = true; };
-            noneButton.Click += (s, e) => { for (int i = 0; i < _list.Items.Count; i++) _list.Items[i].Checked = false; };
+            allButton.Click += (s, e) => _list.TickAll(true);
+            noneButton.Click += (s, e) => _list.TickAll(false);
 
             var messageLabel = new Label { Text = "Lời nhắn (bắt buộc):", Location = new Point(12, 336), Size = new Size(536, 18), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
             _messageBox = new ComboBox { Location = new Point(12, 356), Size = new Size(536, 24), DropDownStyle = ComboBoxStyle.DropDown, Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
             foreach (var recent in recentMessages)
                 _messageBox.Items.Add(recent);
-            _errorLabel = new Label { Text = string.Empty, Location = new Point(12, 384), Size = new Size(320, 20), ForeColor = Color.FromArgb(180, 40, 40), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+            _errorLabel = new Label { Text = string.Empty, Location = new Point(12, 384), Size = new Size(536, 20), AutoEllipsis = true, ForeColor = Color.FromArgb(180, 40, 40), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
 
             var okButton = new Button { Text = "Commit", DialogResult = DialogResult.OK, Location = new Point(372, 404), Size = new Size(96, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
             var cancelButton = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel, Location = new Point(476, 404), Size = new Size(72, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
             okButton.Click += (s, e) =>
             {
                 var ticked = new List<CommitRow>();
-                foreach (var pair in _rows)
+                for (int i = 0; i < _rows.Count; i++)
                 {
-                    bool on = _list.Items[pair.Key].Checked && pair.Value.CanTick;
-                    pair.Value.Ticked = on;
-                    if (on) ticked.Add(pair.Value);
+                    bool on = _list.IsTicked(i) && _rows[i].CanTick;
+                    _rows[i].Ticked = on;
+                    if (on) ticked.Add(_rows[i]);
                 }
-                string? error = CommitModel.Validate(ticked, _messageBox.Text);
+                string? error = CommitModel.Validate(ticked, _messageBox.Text)
+                    ?? CheckTicked?.Invoke(ticked.ConvertAll(row => row.Id));
                 if (error != null)
                 {
                     _errorLabel.Text = error;

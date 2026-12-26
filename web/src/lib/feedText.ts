@@ -1,10 +1,13 @@
 import type {FeedEvent} from '../api/client';
+import {translate} from '../i18n/LocaleContext';
 import {shortBranchName} from './modelProjection';
 
 /** Một đoạn trong câu sự kiện: chữ trơn hoặc liên kết. */
 export interface FeedSegment {
   readonly text: string;
   readonly to?: string;
+  /** Tên người làm, đứng đầu câu. */
+  readonly actor?: true;
 }
 
 function shorten(hash: string): string {
@@ -13,11 +16,12 @@ function shorten(hash: string): string {
 
 /**
  * Dựng câu sự kiện kiểu GitHub bằng tiếng Việt, dùng chung cho dashboard
- * (P6-11) và trang Activity (P6-12).
+ * và trang Activity.
  *
  * - push: "X đã push lên `head` trong `owner/repo`" (+ liên kết so sánh
  *   `cũ...mới` khi có; số commit và lời nhắn do P6-12 bổ sung từ `data`).
  * - tạo/xóa nhánh: "X đã tạo/xóa nhánh `nhánh` trong `owner/repo`".
+ * - Mở/gộp pull request: "X đã mở pull request `#2 tên` trong `owner/repo`".
  * - Loại khác: câu chung "X đã <loại> trong `owner/repo`" (không bịa chi tiết).
  */
 export function feedSegments(event: {
@@ -27,7 +31,10 @@ export function feedSegments(event: {
   readonly data?: Record<string, unknown> | null;
   readonly repo: { readonly owner: string; readonly name: string; readonly fullName?: string };
 }): FeedSegment[] {
-  const who = event.actor?.login ?? event.actor?.name ?? 'hệ thống';
+  const who: FeedSegment = {
+    text: event.actor?.login ?? event.actor?.name ?? translate('history.feed.system'),
+    actor: true,
+  };
   const repoTo = `/${event.repo.owner}/${event.repo.name}`;
   const repoName = `${event.repo.owner}/${event.repo.name}`;
   const branch = shortBranchName(event.ref ?? '');
@@ -37,13 +44,13 @@ export function feedSegments(event: {
     const count = typeof data.commitCount === 'number' ? data.commitCount : null;
     const capped = data.commitCountCapped === true;
     const headMessage = typeof data.headMessage === 'string' && data.headMessage !== '' ? data.headMessage : null;
-    const segments: FeedSegment[] = [{text: `${who} đã push `}];
+    const segments: FeedSegment[] = [who, {text: translate('history.feed.pushed')}];
     if (count !== null) {
-      segments.push({text: `${count}${capped ? '+' : ''} commit `});
+      segments.push({text: translate('history.feed.commitCount', {count, plus: capped ? '+' : ''})});
     }
-    segments.push({text: 'lên '});
-    segments.push({text: branch === '' ? 'nhánh' : branch, to: `${repoTo}/commits/${encodeURIComponent(branch)}`});
-    segments.push({text: ' trong '});
+    segments.push({text: translate('history.feed.to')});
+    segments.push({text: branch === '' ? translate('history.feed.branchFallback') : branch, to: `${repoTo}/commits/${encodeURIComponent(branch)}`});
+    segments.push({text: translate('history.feed.in')});
     segments.push({text: repoName, to: repoTo});
     const oldHash = data.old;
     const newHash = data.new;
@@ -63,11 +70,15 @@ export function feedSegments(event: {
   }
 
   if (event.type === 'branch_create' || event.type === 'branch_delete') {
-    const verb = event.type === 'branch_create' ? 'đã tạo nhánh' : 'đã xóa nhánh';
+    const lead =
+      event.type === 'branch_create'
+        ? translate('history.feed.branchCreated')
+        : translate('history.feed.branchDeleted');
     return [
-      {text: `${who} ${verb} `},
+      who,
+      {text: lead},
       {text: branch, to: `${repoTo}/branches`},
-      {text: ' trong '},
+      {text: translate('history.feed.in')},
       {text: repoName, to: repoTo},
     ];
   }
@@ -79,16 +90,39 @@ export function feedSegments(event: {
     const team = typeof data.team === 'string' ? data.team : null;
     if (permission !== null && (target !== null || team !== null)) {
       return [
-        {text: `${who} đã cấp quyền `},
+        who,
+        {text: translate('history.feed.granted')},
         {text: permission},
-        {text: target !== null ? ` cho ${target}` : ` cho team ${team as string}`},
-        {text: ' trong '},
+        {
+          text:
+            target !== null
+              ? translate('history.feed.toUser', {target})
+              : translate('history.feed.toTeam', {team: team as string}),
+        },
+        {text: translate('history.feed.in')},
         {text: repoName, to: repoTo},
       ];
     }
   }
 
-  return [{text: `${who} đã ${event.type} trong `}, {text: repoName, to: repoTo}];
+  if (event.type === 'pull_open' || event.type === 'pull_merge') {
+    const {number, title} = event.data ?? {};
+    if (typeof number === 'number') {
+      return [
+        who,
+        {text: translate(event.type === 'pull_open' ? 'history.feed.pullOpened' : 'history.feed.pullMerged')},
+        {text: typeof title === 'string' ? `#${number} ${title}` : `#${number}`, to: `${repoTo}/pull/${number}`},
+        {text: translate('history.feed.in')},
+        {text: repoName, to: repoTo},
+      ];
+    }
+  }
+
+  if (event.type === 'repo_update') {
+    return [who, {text: translate('history.feed.repoUpdated')}, {text: repoName, to: repoTo}];
+  }
+
+  return [who, {text: translate('history.feed.generic', {type: event.type})}, {text: repoName, to: repoTo}];
 }
 
 /** Câu chữ trơn (để test không cần render). */

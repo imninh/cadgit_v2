@@ -1,7 +1,8 @@
-import {Box, Link, RelativeTime, Text} from '@primer/react';
+import {Box, Link, Text} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
 
 import type {ObjectHistoryEntry} from '../api/client';
+import {RelativeTime, useT} from '../i18n';
 import {changePresentation} from '../lib/diffStyle';
 import {Avatar} from './Avatar';
 import {ForeignLayersLabel} from './ForeignLayersLabel';
@@ -23,6 +24,7 @@ export function HistoryTable({
   selectedHash: string | null;
   onSelect: (hash: string | null) => void;
 }) {
+  const t = useT();
   return (
     <Box
       as="ul"
@@ -75,7 +77,7 @@ export function HistoryTable({
               <Text sx={{color: 'fg.muted', fontSize: 1}}>
                 {entry.commit.author.name} · <RelativeTime datetime={entry.commit.time} />
                 {entry.layer !== undefined && entry.layer !== null && entry.layer !== ''
-                  ? ` · layer ${entry.layer}`
+                  ? t('history.historyTable.layer', {layer: entry.layer})
                   : null}
               </Text>
               <ForeignLayersLabel layers={entry.commit.foreignLayers} />
@@ -85,7 +87,7 @@ export function HistoryTable({
                 to={`/${owner}/${repo}/commit/${entry.commit.hash}`}
                 sx={{fontSize: 1, flexShrink: 0}}
               >
-                Xem commit
+                {t('history.historyTable.viewCommit')}
               </Link>
             </Box>
           </Box>

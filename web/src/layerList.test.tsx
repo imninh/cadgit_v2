@@ -14,8 +14,8 @@ function layers(count: number): LayerSummary[] {
   }));
 }
 
-describe('bang layer thu gon (P6-13)', () => {
-  it('chi hien 10 layer nhieu object nhat, co dong "Xem tat ca"', async () => {
+describe('bang label thu gon', () => {
+  it('chi hien 10 label nhieu object nhat, co dong "Xem tat ca"', async () => {
     const list = layers(12);
     renderWithProviders(
       <LayerList
@@ -31,9 +31,9 @@ describe('bang layer thu gon (P6-13)', () => {
     // 12 object -> 1 object: 10 dong dau la LOP-01..LOP-10.
     expect(screen.getByText('LOP-10')).toBeInTheDocument();
     expect(screen.queryByText('LOP-11')).not.toBeInTheDocument();
-    const expand = screen.getByRole('button', {name: 'Xem tất cả 12 layer'});
+    const expand = screen.getByRole('button', {name: 'Xem tất cả 12 label'});
     await user.click(expand);
     expect(screen.getAllByRole('checkbox')).toHaveLength(12);
-    expect(screen.getByRole('button', {name: 'Thu gọn danh sách layer'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Thu gọn danh sách label'})).toBeInTheDocument();
   });
 });

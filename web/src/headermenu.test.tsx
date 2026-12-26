@@ -11,7 +11,7 @@ describe('nut menu nguoi dung tren header', () => {
     mockFetch([{match: url => url.endsWith('/api/v1/me'), status: 200, body: ME}]);
     renderWithProviders(<AppHeader />, '/');
 
-    const anchor = await screen.findByRole('button', {name: 'Menu của tham-do'});
+    const anchor = await screen.findByRole('button', {name: 'Tài khoản của tham-do'});
     await user.click(anchor);
     expect(await screen.findByRole('menuitem', {name: 'Đăng xuất'})).toBeInTheDocument();
   });
@@ -27,6 +27,6 @@ describe('nut menu nguoi dung tren header', () => {
     renderWithProviders(<AppHeader />, '/');
 
     expect(await screen.findByRole('link', {name: 'Đăng nhập'})).toHaveAttribute('href', '/login');
-    expect(screen.queryByRole('button', {name: /Menu của/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Tài khoản của/})).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Diff dạng GeoJSON — `GET …/commits/{hash}/diff` và `compare?format=geojson`
- * (P3-09).
+ *.
  *
  * Năm tập: `added`, `removed`, `modifiedOld`, `modifiedNew`, `moved`.
  *
@@ -16,6 +16,7 @@ import type { Pool } from 'pg';
 
 import type { Change } from '@cadgit/core';
 
+import { bodyTypeSql } from './blobTail.js';
 import type { FeatureCollectionOut, FeatureOut } from './features.js';
 import {
   geometryGeoJsonSql,
@@ -23,6 +24,7 @@ import {
   type Crs,
   type Georef,
 } from './georef.js';
+import { queryWithoutParallel } from './serialQuery.js';
 
 /** Năm tập hình của một diff. */
 export interface DiffGeoJsonOut {
@@ -70,8 +72,10 @@ export async function diffGeoJson(
 
   const geometryByBlob = new Map<string, GeometryRow>();
   if (blobHashes.size > 0) {
-    const result = await pool.query<GeometryRow>(
-      `SELECT g.hash, ${geojsonExpression} AS geojson, o.body::jsonb ->> 'type' AS entity_type
+    // Không song song: cùng nguy cơ hết /dev/shm như `/features`.
+    const result = await queryWithoutParallel<GeometryRow>(
+      pool,
+      `SELECT g.hash, ${geojsonExpression} AS geojson, ${bodyTypeSql('o.body')} AS entity_type
          FROM blob_geom g
          JOIN objects o ON o.repo_id = g.repo_id AND o.hash = g.hash
         WHERE g.repo_id = $1 AND g.hash = ANY($2::text[])`,

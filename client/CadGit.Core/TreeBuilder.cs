@@ -42,11 +42,11 @@ public static class TreeBuilder
 {
     public static BuildTreeResult BuildTree(Snapshot snapshot)
     {
-        var snap = SnapshotValidator.Validate(SnapshotValidator.ToJObject(snapshot));
+        SnapshotValidator.Check(snapshot);
 
         // Gom object theo layer, rồi theo bucket (hai ký tự hex đầu của oid).
         var byLayer = new Dictionary<string, Dictionary<string, List<KeyValuePair<string, string>>>>();
-        foreach (var entry in snap.Objects)
+        foreach (var entry in snapshot.Objects)
         {
             var bucket = Names.BucketOf(entry.Key);
             if (!byLayer.TryGetValue(entry.Value.Layer, out var buckets))
@@ -66,11 +66,11 @@ public static class TreeBuilder
         var layerObjects = new List<TreeObject>();
         var layerEntries = new List<KeyValuePair<string, string>>();
 
-        var layerKeys = new List<string>(snap.Layers.Keys);
+        var layerKeys = new List<string>(snapshot.Layers.Keys);
         layerKeys.Sort(Utf8StringComparer.Instance);
         foreach (var key in layerKeys)
         {
-            var info = snap.Layers[key];
+            var info = snapshot.Layers[key];
             var bucketEntries = new List<KeyValuePair<string, string>>();
 
             if (byLayer.TryGetValue(key, out var buckets))

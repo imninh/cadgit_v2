@@ -1,4 +1,4 @@
--- 014_branch_protection.sql — quy tắc bảo vệ nhánh (P7-03).
+-- 014_branch_protection.sql — quy tắc bảo vệ nhánh.
 --
 -- `pattern` là tên nhánh đầy đủ (ví dụ `main`) hoặc mẫu kết thúc bằng đúng một
 -- dấu `*` (ví dụ `release/*`, `*`). Khớp và chọn quy tắc cụ thể nhất nằm ở
@@ -23,4 +23,4 @@ CREATE TABLE branch_protections (
 );
 
 COMMENT ON TABLE branch_protections IS
-  'Quy tắc bảo vệ nhánh theo repo (P7-03). require_pull_request: chỉ merge PR mới cập nhật được nhánh; required_approvals: số lượt duyệt (chưa có tính năng duyệt, > 0 thì không merge được).';
+  'Quy tắc bảo vệ nhánh theo repo. require_pull_request: chỉ merge PR mới cập nhật được nhánh; required_approvals: số lượt duyệt (chưa có tính năng duyệt, > 0 thì không merge được).';

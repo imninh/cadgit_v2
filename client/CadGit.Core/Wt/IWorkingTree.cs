@@ -3,13 +3,13 @@ using System.Collections.Generic;
 namespace CadGit.Core.Wt;
 
 /// <summary>
-/// Bản vẽ, trừu tượng hóa AutoCAD (docs/plan/plan.md §6.16).
+/// Bản vẽ, trừu tượng hóa AutoCAD.
 /// `CadGit.Core` chỉ làm việc qua giao diện này: `JsonWorkingTree` (test, e2e),
-/// `DxfWorkingTree` (P4-02), `AcadWorkingTree` (P5).
+/// `DxfWorkingTree`, `AcadWorkingTree` (P5).
 /// </summary>
 public interface IWorkingTree
 {
-    /// <summary>Đơn vị bản vẽ (`m`, `mm`...), chốt lúc tạo repo (D15).</summary>
+    /// <summary>Đơn vị bản vẽ (`m`, `mm`...), chốt lúc tạo repo.</summary>
     string Units { get; }
 
     /// <summary>Mọi layer trong bản vẽ, theo KEY.</summary>
@@ -22,7 +22,7 @@ public interface IWorkingTree
     void AssignOid(string handle, string oid);
 
     /// <summary>
-    /// Gán nhiều `oid` một lần (P4-04): mỗi lần commit chỉ ghi một lần.
+    /// Gán nhiều `oid` một lần: mỗi lần commit chỉ ghi một lần.
     /// Hành vi giống gọi `AssignOid` từng cái (kể cả khi hai object giống hệt
     /// nhau vẫn nhận hai `oid` khác nhau — `oid` do tầng trên chọn).
     /// </summary>

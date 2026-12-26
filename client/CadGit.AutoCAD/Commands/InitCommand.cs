@@ -45,7 +45,7 @@ namespace CadGit.AutoCAD.Commands
                     doc,
                     "cadgit - Init",
                     settings.ServerUrl,
-                    CredentialStore.LoadToken() ?? string.Empty,
+                    RepoServer.TokenFor(settings.ServerUrl),
                     async (client, ct, progress) =>
                     {
                         var repos = await client.ListMyReposAsync(ct, progress).ConfigureAwait(false);
@@ -53,7 +53,7 @@ namespace CadGit.AutoCAD.Commands
                             doc, () => ChooseRepo(doc, repos)).ConfigureAwait(false);
                         if (choice == null) throw new OperationCanceledException();
                         var info = await client.GetRepoAsync(choice.Owner, choice.Repo, ct, progress).ConfigureAwait(false);
-                        return new InitStep(info, choice.Owner, choice.Repo);
+                        return new InitStep(info, client.ServerAddress, choice.Owner, choice.Repo);
                     },
                     step => "Repo: " + step.Owner + "/" + step.RepoName + " (" + step.Info.Units + ").",
                     (active, step) => PickLayers(active, step),
@@ -115,27 +115,42 @@ namespace CadGit.AutoCAD.Commands
                 if (AcApp.ShowModalDialog(dialog) != DialogResult.OK) return;
                 var config = new RepoConfig
                 {
-                    Remote = new RemoteConfig { Url = string.Empty, Owner = step.Owner, Repo = step.RepoName },
+                    Remote = new RemoteConfig { Url = step.ServerUrl, Owner = step.Owner, Repo = step.RepoName },
                     TrackedLayers = new List<string>(dialog.SelectedKeys),
                     Units = step.Info.Units,
                     AutoSave = true,
                     Format = 1,
                 };
                 string repoDir = CommandHelpers.RepoDirOf(doc.Name);
-                using (doc.LockDocument())
-                {
-                    LocalRepo.Init(repoDir, config);
-                    using (var tr = doc.Database.TransactionManager.StartTransaction())
-                    {
-                        SyncPointStore.Write(doc.Database, tr, step.Owner + "/" + step.RepoName, null, step.Info.DefaultBranch);
-                        tr.Commit();
-                    }
-                    ed.WriteMessage("\nĐã tạo kho " + repoDir + " (" + dialog.SelectedKeys.Count + " layer).\n");
-                    CadGitLog.Info("CG_INIT: " + step.Owner + "/" + step.RepoName);
-                }
+                CreateLocalRepo(doc, config, step.Owner + "/" + step.RepoName, step.Info.DefaultBranch);
+                ed.WriteMessage("\nĐã tạo kho " + repoDir + " (" + dialog.SelectedKeys.Count + " layer).\n");
+                CadGitLog.Info("CG_INIT: " + step.Owner + "/" + step.RepoName);
             }
             // QSAVE ngoài document lock.
             CommandHelpers.Qsave(doc);
+        }
+
+        /// <summary>
+        /// Phần "làm" của `CG_INIT` sau khi đã chọn kho và layer (P5-13 tách
+        /// khỏi hộp thoại, dùng chung với `CG_SELFTEST`): tạo kho `.cadgit` cạnh
+        /// bản vẽ và ghi NOD (chưa có commit đồng bộ), trong `LockDocument`.
+        /// </summary>
+        internal static LocalRepo CreateLocalRepo(Document doc, RepoConfig config, string repoUrl, string defaultBranch)
+        {
+            string repoDir = CommandHelpers.RepoDirOf(doc.Name);
+            using (doc.LockDocument())
+            using (var staged = StagedRepo.Create(repoDir, config))
+            {
+                LocalRepo repo;
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    SyncPointStore.Write(doc.Database, tr, repoUrl, null, defaultBranch);
+                    repo = staged.Publish();
+                    tr.Commit();
+                }
+                staged.Complete();
+                return repo;
+            }
         }
 
         private sealed class InitChoice
@@ -152,14 +167,16 @@ namespace CadGit.AutoCAD.Commands
 
         private sealed class InitStep
         {
-            public InitStep(RepoInfo info, string owner, string repoName)
+            public InitStep(RepoInfo info, string serverUrl, string owner, string repoName)
             {
                 Info = info;
+                ServerUrl = serverUrl;
                 Owner = owner;
                 RepoName = repoName;
             }
 
             public RepoInfo Info { get; }
+            public string ServerUrl { get; }
             public string Owner { get; }
             public string RepoName { get; }
         }

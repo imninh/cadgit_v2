@@ -1,0 +1,38 @@
+import type {SameShape} from '../types';
+import type {errors as viErrors} from '../vi/errors';
+
+export const errors: SameShape<typeof viErrors> = {
+  code: {
+    network_error: 'Could not reach the server. Check your connection and try again.',
+    unknown_error: 'The server returned an unknown error.',
+    validation_failed: 'The submitted data is invalid.',
+    conflict: 'This conflicts with existing data.',
+    not_found: 'Not found.',
+    invalid_token: 'The code is invalid, already used, or expired.',
+    unauthenticated: 'You need to sign in, or the sign-in details are incorrect.',
+    forbidden: 'You do not have permission to do that.',
+    internal: 'Internal server error.',
+    internal_error: 'Internal server error.',
+    bad_object: 'That commit does not exist in this repository.',
+    unknown_commit: 'That commit does not exist in this repository.',
+    default_branch: 'The default branch cannot be deleted.',
+    email_not_verified: 'You need to verify your email address before doing this.',
+    merge_conflict: 'This pull request has conflicts. Pull it and resolve them in AutoCAD.',
+    non_fast_forward: 'Not a fast-forward: the ref was updated by someone else.',
+    payload_too_large: 'The submitted data is too large.',
+    protected_branch: 'Protected branch: it can only be updated by merging a pull request.',
+    rate_limited: 'Too many attempts. Try again later.',
+    ref_exists: 'Reference already exists.',
+    signup_closed: 'This server does not allow public sign-ups.',
+    sole_org_owner: 'You are the only owner of an organization. Transfer ownership or delete the organization first.',
+    bad_request: 'The request is invalid.',
+    diff_too_large: 'Too many changes to draw on one map.',
+    too_many_objects: 'Too many objects for one request.',
+    georef_missing: 'This repository has no georeference yet.',
+  },
+  serverStatus: 'The server returned error {status}.',
+  generic: 'Something went wrong. Try again.',
+  missingOwner: 'Owner is missing.',
+  unknownCode: 'The server returned an error ({code}).',
+  fieldGeneric: 'Invalid value.',
+};

@@ -12,7 +12,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
     /// `client/CadGit.AutoCAD/**/*.cs`, tìm mọi lớp có `[CommandMethod(`, rồi
     /// so với các `[assembly: CommandClass(typeof(...))]`.
     ///
-    /// Lý do có test này (P5-07): khi có thuộc tính `CommandClass`, AutoCAD
+    /// Lý do có test này: khi có thuộc tính `CommandClass`, AutoCAD
     /// CHỈ tìm `[CommandMethod]` trong các lớp được liệt kê. Thiếu một dòng
     /// là lệnh đó báo `Unknown command` trên AutoCAD thật, mà test thường
     /// (không có AutoCAD) không bắt được.

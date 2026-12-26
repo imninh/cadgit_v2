@@ -1,7 +1,6 @@
 # spec/protocol.md — Giao thức đồng bộ, gộp và so sánh (phiên bản 1)
 
-> **Trạng thái:** ĐÃ DUYỆT 21/10/2026 (P0-02). Chỉ PM được sửa.
-> Đọc kèm: `spec/format.md` (định dạng object), `spec/openapi.yaml` (hình dạng HTTP), `docs/plan/plan.md` §6.6–6.10.
+> Đọc kèm: `spec/format.md` (định dạng object), `spec/openapi.yaml` (hình dạng HTTP), tài liệu thiết kế
 > Phần HTTP (đường dẫn, tham số, mã trạng thái) nằm ở `openapi.yaml`. File này nói **ý nghĩa** và **quy tắc**.
 
 ---
@@ -12,7 +11,7 @@
 - Client làm việc trên kho cục bộ (`.cadgit/`). Đồng bộ chỉ có bốn thao tác: **liệt kê ref**, **hỏi object nào còn thiếu**, **gửi object**, **cập nhật ref**; và một thao tác tải về: **fetch**.
 - Quy tắc sắt: **server không bao giờ nhận một ref di chuyển không phải fast-forward**, và không có cách nào xóa hay ghi đè lịch sử. Mất thay đổi của người khác là không thể xảy ra ở tầng giao thức.
 
-Tên nhánh hợp lệ: `^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}[A-Za-z0-9_]$` hoặc một ký tự `[A-Za-z0-9]`; không chứa `//`, `..`, `.lock` ở cuối. Tên ref đầy đủ là `refs/heads/<nhánh>`. Phiên bản 1 chỉ có `refs/heads/*` (chưa có tag).
+Tên nhánh hợp lệ: `^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}[A-Za-z0-9_]$` hoặc một ký tự `[A-Za-z0-9]`; không chứa `//`, `..`; không phần nào giữa các dấu `/` kết thúc bằng `.lock`. Tên ref đầy đủ là `refs/heads/<nhánh>`. Phiên bản 1 chỉ có `refs/heads/*` (chưa có tag). Khi **tạo** nhánh, server từ chối tên trùng với một nhánh đang có nếu bỏ qua hoa thường (`Main` và `main`), hoặc là thư mục của nhau (`dev` và `dev/x`), hoặc có phần thư mục chỉ khác nhau hoa thường (`Dev/x` và `dev/y`), vì client lưu mỗi nhánh thành một tệp; mã lỗi như tên nhánh không hợp lệ. Nhánh đã có từ trước vẫn dùng được.
 
 ---
 
@@ -267,11 +266,11 @@ Mọi lỗi API có dạng `{"error":{"code":"…","message":"…","details":{�
 | 409 | `ref_exists` | tạo nhánh đã có |
 | 409 | `default_branch` | xóa nhánh mặc định |
 | 409 | `conflict` | trùng tên (tài khoản, repo, team…); pull request đang mở cùng cặp nhánh |
-| 409 | `merge_conflict` | (P7-01) merge pull request trên server gặp xung đột (kèm `details.conflicts`: tối đa 50 phần tử `{oid, layer, kind}`, và `details.count`); hãy pull về giải trong AutoCAD |
-| 400 | `invalid_token` | (P3-11, P3-12) mã xác thực email, đặt lại mật khẩu hay phiếu OAuth sai, đã dùng hoặc hết hạn |
-| 403 | `signup_closed` | (P3-11) site admin đã đóng đăng ký (`SIGNUP_MODE=closed`) |
-| 403 | `email_not_verified` | (P3-11) việc này cần email đã xác thực (tạo repo, tạo tổ chức, push, tải object lên) |
-| 409 | `sole_org_owner` | (P3-13) xóa tài khoản khi đang là chủ duy nhất của một tổ chức (kèm `details.orgs`) |
+| 409 | `merge_conflict` | merge pull request trên server gặp xung đột (kèm `details.conflicts`: tối đa 50 phần tử `{oid, layer, kind}`, và `details.count`); hãy pull về giải trong AutoCAD |
+| 400 | `invalid_token` | mã xác thực email, đặt lại mật khẩu hay phiếu OAuth sai, đã dùng hoặc hết hạn |
+| 403 | `signup_closed` | site admin đã đóng đăng ký (`SIGNUP_MODE=closed`) |
+| 403 | `email_not_verified` | việc này cần email đã xác thực (tạo repo, tạo tổ chức, push, tải object lên) |
+| 409 | `sole_org_owner` | xóa tài khoản khi đang là chủ duy nhất của một tổ chức (kèm `details.orgs`) |
 | 413 | `payload_too_large` | lô object quá lớn |
 | 422 | `bad_object` | object sai (kèm `details.reason`: `bad_hash_format`, `hash_mismatch`, `not_canonical`, `bad_schema`, `missing_reference`, `bad_reference_kind`, `author_mismatch`, `tree_invariant`) |
 | 422 | `validation_failed` | dữ liệu không đúng quy tắc (kèm `details.fields`) |

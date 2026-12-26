@@ -3,6 +3,9 @@
  * `createTestApp()`.
  */
 
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { Pool } from 'pg';
 import type { Express } from 'express';
 
@@ -19,6 +22,7 @@ export function testConfig(): Config {
   return {
     port: 3400,
     nodeEnv: 'test',
+    secureCookie: false,
     db: {
       host: process.env.DB_HOST ?? '127.0.0.1',
       port: Number(process.env.DB_PORT ?? 5437),
@@ -35,6 +39,7 @@ export function testConfig(): Config {
     publicUrl: 'http://localhost:3400',
     anonRateLimitPerMinute: 120,
     newAccountRepoLimit: 20,
+    rasterCache: { dir: join(tmpdir(), `cadgit-raster-test-${process.pid}`), maxBytes: 256 * 1024 * 1024 },
   };
 }
 
@@ -46,7 +51,7 @@ export function testPool(): Pool {
 /** Xoá dữ liệu mọi bảng nghiệp vụ, giữ nguyên `schema_migrations`. */
 export async function resetDb(pool: Pool): Promise<void> {
   // `spatial_ref_sys` là dữ liệu tham chiếu của PostGIS (EPSG/ST_Transform);
-  // xóa nó sẽ làm test georeference (P3-14) và mọi transform hỏng.
+  // xóa nó sẽ làm test georeference và mọi transform hỏng.
   const tables = await pool.query<{ tablename: string }>(
     "SELECT tablename FROM pg_tables WHERE schemaname = 'public' " +
       "AND tablename NOT IN ('schema_migrations', 'spatial_ref_sys')",

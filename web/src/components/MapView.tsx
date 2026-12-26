@@ -8,18 +8,30 @@ import {defaults as defaultControls} from 'ol/control';
 import type Feature from 'ol/Feature';
 import type {FeatureLike} from 'ol/Feature';
 import type {Geometry} from 'ol/geom';
+import Point from 'ol/geom/Point';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 
 import type {DisplayFeature, LayerSummary} from '../api/client';
+import {useT} from '../i18n';
 import {FIT_MAX_ZOOM, MODEL_PROJECTION, fitTargetOf, mergeExtents, toOlExtent} from '../lib/modelProjection';
 import type {DrawingExtent} from '../lib/modelProjection';
 import {FALLBACK_STROKE} from '../lib/aciPalette';
 import {browserCssVar, layerDisplayColor, type CssVarReader} from '../lib/layerColor';
+import {
+  EMPTY_DISPLAY,
+  effectiveLayerColor,
+  isFeatureShown,
+  isTextType,
+  layerOpacity,
+  type DisplaySettings,
+} from '../lib/displaySettings';
 import {linetypeToDash, makeFeatureStyle, resolveLinetype} from '../lib/featureStyle';
-import {FeatureIndex, type IndexItem} from '../lib/featureIndex';
+import {FeatureIndex, geometryArea, type IndexItem} from '../lib/featureIndex';
 import {paintHighlights, type HighlightSpec} from '../lib/highlightCanvas';
 import {createRafThrottle} from '../lib/hoverScheduler';
+import {TextLayer, textContentOf, type PointItem, type TextContent} from '../lib/textLayer';
+import type {TextItem} from '../lib/textLayout';
 import {extentOfFeature} from '../lib/mapFocus';
 import {extentOfOids} from '../lib/viewKeep';
 import {objectRowFromProperties, type ObjectRow} from '../lib/objectList';
@@ -46,6 +58,12 @@ export interface SelectedObject {
   linetype: string;
   linetypeRaw: string;
   lineweight: string;
+}
+
+/** Text hoặc MText của bản vẽ đang nạp, tọa độ theo hệ của view. */
+interface DrawingText extends PointItem, TextContent {
+  readonly layer: string;
+  readonly type: string;
 }
 
 interface LayerConf {
@@ -130,7 +148,7 @@ function featureInfo(
 }
 
 /**
- * Bản đồ không gian mẫu bằng OpenLayers (P6-02): projection riêng không
+ * Bản đồ không gian mẫu bằng OpenLayers: projection riêng không
  * chiếu, Y hướng lên, tự co khung theo hình học, kéo/phóng/cảm ứng, hiển
  * thị theo layer, bấm object. Không bản đồ nền (chưa georeference).
  */
@@ -150,6 +168,7 @@ export function MapView({
   basemapOn,
   georef,
   flaggedOids,
+  display,
 }: {
   layers: LayerSummary[];
   features: DisplayFeature[];
@@ -169,9 +188,12 @@ export function MapView({
   /** Bật nền OSM (chỉ có tác dụng khi repo có georef). */
   basemapOn?: boolean;
   georef?: Georef | null;
-  /** Object "Cần xem lại" (P7-07): vẽ viền cảnh báo kèm biểu tượng; rỗng hoặc bỏ qua thì không vẽ. */
+  /** Object "Cần xem lại": vẽ viền cảnh báo kèm biểu tượng; rỗng hoặc bỏ qua thì không vẽ. */
   flaggedOids?: ReadonlySet<string>;
+  /** Tùy chỉnh hiển thị của người xem: màu, độ đục, chữ, ẩn theo kiểu hình. */
+  display?: DisplaySettings;
 }) {
+  const t = useT();
   const useBasemap = basemapOn === true && georef !== null && georef !== undefined;
   const lastBasemapRef = useRef(false);
   const loadedOnceRef = useRef(false);
@@ -191,6 +213,8 @@ export function MapView({
   darkRef.current = dark;
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const displayRef = useRef<DisplaySettings>(display ?? EMPTY_DISPLAY);
+  displayRef.current = display ?? EMPTY_DISPLAY;
   const extentRef = useRef<DrawingExtent | null>(null);
   // Màu CSS từng layer (tính một lần khi nạp, vẽ lại khi đổi chế độ sáng/tối).
   const layerTokenRef = useRef(new Map<string, string>());
@@ -201,6 +225,9 @@ export function MapView({
   flaggedRef.current = flaggedOids;
   const featureByOidRef = useRef(new Map<string, Feature<Geometry>>());
   const featureIndexRef = useRef<FeatureIndex<string> | null>(null);
+  const textsRef = useRef<DrawingText[]>([]);
+  const georefRef = useRef(georef);
+  georefRef.current = useBasemap ? georef : null;
   // Oid các object đang nằm trong khung nhìn lúc đổi chế độ nền; dùng để fit lại sau khi nạp dữ liệu mới.
   const keepRef = useRef<{oids: string[]} | null>(null);
   const [tooltip, setTooltip] = useState<{
@@ -210,6 +237,28 @@ export function MapView({
     width: number;
     height: number;
   } | null>(null);
+
+  /** Object có được hiện theo tùy chỉnh (kiểu hình bị ẩn, chữ bị tắt) không. */
+  function shownByDisplay(feature: Feature<Geometry>): boolean {
+    const props = feature.getProperties();
+    return isFeatureShown(
+      displayRef.current,
+      typeof props.layer === 'string' ? props.layer : '',
+      typeof props.type === 'string' ? props.type : '',
+    );
+  }
+
+  /** Các chữ đang hiện, màu và độ đục theo label như nét của nó. */
+  function* textsToDraw(): Generator<TextItem> {
+    for (const text of textsRef.current) {
+      if (!visibleRef.current.has(text.layer) || !isFeatureShown(displayRef.current, text.layer, text.type)) continue;
+      yield {
+        ...text,
+        color: layerTokenRef.current.get(text.layer) ?? FALLBACK_STROKE,
+        opacity: layerOpacity(displayRef.current, text.layer),
+      };
+    }
+  }
 
   /** Vẽ object chọn/rê chuột lên canvas phủ; bỏ qua layer đang ẩn. */
   function drawHighlights(): void {
@@ -222,6 +271,7 @@ export function MapView({
       if (feature === undefined) return;
       const layerKey = feature.getProperties().layer;
       if (typeof layerKey === 'string' && !visibleRef.current.has(layerKey)) return;
+      if (!shownByDisplay(feature)) return;
       specs.push({
         feature,
         stroke: hoverStrokeRef.current,
@@ -238,6 +288,7 @@ export function MapView({
         if (feature === undefined) continue;
         const layerKey = feature.getProperties().layer;
         if (typeof layerKey === 'string' && !visibleRef.current.has(layerKey)) continue;
+        if (!shownByDisplay(feature)) continue;
         specs.push({
           feature,
           stroke: warnStrokeRef.current,
@@ -268,8 +319,9 @@ export function MapView({
     for (const layer of layersRef.current) {
       css.set(
         layer.key,
-        layerDisplayColor(
+        effectiveLayerColor(
           {key: layer.key, props: (layer.props ?? {}) as {color?: unknown}},
+          displayRef.current,
           {dark: darkRef.current, getVar},
         ),
       );
@@ -299,26 +351,37 @@ export function MapView({
       view: new View({projection: MODEL_PROJECTION, center: [0, 0], zoom: 2}),
     });
     mapRef.current = map;
+    const textLayer = new TextLayer(textsToDraw, () => georefRef.current ?? null);
+    textLayer.setMap(map);
+    map.set('cadgitTexts', textLayer);
 
     const visibleLayer = (item: IndexItem<string>): boolean => {
       const key = item.feature.getProperties().layer;
+      if (!shownByDisplay(item.feature)) return false;
       return typeof key !== 'string' || visibleRef.current.has(key);
     };
-    const onClick = (event: MapBrowserEvent<UIEvent>) => {
+    /** Object dưới con trỏ: nét gần nhất trước, rồi mặt chữ, rồi vùng nhỏ nhất. */
+    const featureAt = (coordinate: number[]): Feature<Geometry> | null => {
       const resolution = map.getView().getResolution() ?? 0;
-      const hit =
-        featureIndexRef.current?.closest(event.coordinate, resolution * 2, visibleLayer) ?? null;
+      const hit = featureIndexRef.current?.closest(coordinate, resolution * 2, visibleLayer) ?? null;
+      if (hit?.onStroke === true) return hit.item.feature;
+      const pixel = map.getPixelFromCoordinate(coordinate) as number[] | null;
+      const label = pixel === null ? null : textLayer.oidAt(pixel);
+      return (label === null ? undefined : featureByOidRef.current.get(label)) ?? hit?.item.feature ?? null;
+    };
+    const onClick = (event: MapBrowserEvent<UIEvent>) => {
+      const hit = featureAt(event.coordinate);
       if (hit === null) {
         selectRef.current(null);
         return;
       }
       selectRef.current(
-        featureInfo(hit.item.feature, layersRef.current, darkRef.current, elementCssVar(container)),
+        featureInfo(hit, layersRef.current, darkRef.current, elementCssVar(container)),
       );
     };
     map.on('click', onClick);
 
-    // Rê chuột: gộp theo khung hình, hitTolerance nhỏ (bẫy P6-15). Chỉ báo
+    // Rê chuột: gộp theo khung hình, hitTolerance nhỏ. Chỉ báo
     // `onHover` khi oid đổi, còn di chuyển trong cùng object chỉ dời chú thích.
     const scheduleHover = createRafThrottle<{
       coordinate: number[];
@@ -327,15 +390,13 @@ export function MapView({
       width: number;
       height: number;
     }>(({coordinate, x, y, width, height}) => {
-      const resolution = map.getView().getResolution() ?? 0;
-      const hit =
-        featureIndexRef.current?.closest(coordinate, resolution * 2, visibleLayer) ?? null;
+      const hit = featureAt(coordinate);
       if (hit === null) {
         setTooltip(null);
         if (hoveredRef.current !== null) hoverRef.current(null);
         return;
       }
-      const info = featureInfo(hit.item.feature, layersRef.current, darkRef.current, elementCssVar(container));
+      const info = featureInfo(hit, layersRef.current, darkRef.current, elementCssVar(container));
       if (info === null) {
         setTooltip(null);
         if (hoveredRef.current !== null) hoverRef.current(null);
@@ -365,6 +426,7 @@ export function MapView({
     resize.observe(container);
     return () => {
       resize.disconnect();
+      textLayer.setMap(null);
       map.un('pointermove', onPointerMove);
       map.un('postrender', drawHighlights);
       map.setTarget(undefined);
@@ -386,11 +448,10 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (map === null) return;
-    for (const layer of map.getLayers().getArray()) {
-      map.removeLayer(layer);
-    }
+    map.getLayers().clear();
     featureByOidRef.current.clear();
     featureIndexRef.current = null;
+    const texts: DrawingText[] = [];
     // Đổi chế độ thì giữ vùng đang xem (đã chuyển ở effect trước); chỉ tự fit
     // khi nạp dữ liệu lần đầu hoặc đổi nhánh, không fit lại lúc bật/tắt nền.
     const modeChanged = lastBasemapRef.current !== useBasemap;
@@ -410,6 +471,33 @@ export function MapView({
     const indexItems: IndexItem<string>[] = [];
     const confs = new Map<string, LayerConf>();
     const css = refreshLayerCss();
+    const styleOf = (feature: FeatureLike, part: 'fill' | 'stroke') => {
+      const props = feature.getProperties() as Record<string, unknown>;
+      const key = typeof props.layer === 'string' ? props.layer : '';
+      const type = typeof props.type === 'string' ? props.type : '';
+      // Chữ và dấu chấm của Text, MText do `TextLayer` vẽ.
+      if (isTextType(type) || !isFeatureShown(displayRef.current, key, type)) return undefined;
+      const conf = confs.get(key) ?? {
+        color: 'aci:7',
+        linetype: 'continuous',
+        lineweight: 'default',
+      };
+      const rawLinetype = typeof props.linetype === 'string' ? props.linetype : 'bylayer';
+      const stroke = layerTokenRef.current.get(key) ?? css.get(key) ?? FALLBACK_STROKE;
+      const dash = linetypeToDash(resolveLinetype(rawLinetype, conf.linetype));
+      const closed = props.closed === true;
+      if (part === 'stroke') return makeFeatureStyle({stroke, dash, closed, part});
+      return makeFeatureStyle({stroke, closed, part, fillOpacity: layerOpacity(displayRef.current, key)});
+    };
+    // Nền của vùng kín ở mọi label nằm chung một lớp dưới mọi nét, vùng lớn vẽ trước.
+    const areas = new Map<FeatureLike, number>();
+    const fills = new VectorLayer({
+      source: new VectorSource<Feature<Geometry>>(),
+      renderOrder: (a: FeatureLike, b: FeatureLike) => (areas.get(b) ?? 0) - (areas.get(a) ?? 0),
+      style: (feature: FeatureLike) =>
+        visibleRef.current.has(String(feature.get('layer'))) ? styleOf(feature, 'fill') : undefined,
+    });
+    fills.set('cadgitFills', true);
     for (const layer of layers) {
       confs.set(layer.key, layerConf(layers, layer.key));
       const list = byLayer.get(layer.key) ?? [];
@@ -421,20 +509,8 @@ export function MapView({
       const vector = new VectorLayer({
         source,
         visible: visible.has(layer.key),
-        style: (feature: FeatureLike) => {
-          const props = feature.getProperties() as Record<string, unknown>;
-          const key = typeof props.layer === 'string' ? props.layer : '';
-          const conf = confs.get(key) ?? {
-            color: 'aci:7',
-            linetype: 'continuous',
-            lineweight: 'default',
-          };
-          const rawLinetype = typeof props.linetype === 'string' ? props.linetype : 'bylayer';
-          const baseStroke = css.get(key) ?? layerTokenRef.current.get(key) ?? FALLBACK_STROKE;
-          const dash = linetypeToDash(resolveLinetype(rawLinetype, conf.linetype));
-          const closed = props.closed === true;
-          return makeFeatureStyle({stroke: baseStroke, dash, closed});
-        },
+        opacity: layerOpacity(displayRef.current, layer.key),
+        style: (feature: FeatureLike) => styleOf(feature, 'stroke'),
       });
       vector.set('cadgitLayer', layer.key);
       map.addLayer(vector);
@@ -452,6 +528,11 @@ export function MapView({
         }
         const geometry = feature.getGeometry();
         if (geometry === undefined) continue;
+        if (typeof props.oid === 'string' && typeof props.type === 'string' && isTextType(props.type) && geometry instanceof Point) {
+          const [x = 0, y = 0] = geometry.getCoordinates();
+          texts.push({oid: props.oid, x, y, layer: layer.key, type: props.type, ...textContentOf(props)});
+        }
+        if (props.closed === true) areas.set(feature as Feature<Geometry>, geometryArea(geometry, true));
         const extent = geometry.getExtent();
         combined = mergeExtents(combined, {
           minX: extent[0] ?? 0,
@@ -461,7 +542,12 @@ export function MapView({
         });
       }
     }
+    if (areas.size > 0) {
+      fills.getSource()?.addFeatures([...areas.keys()] as Feature<Geometry>[]);
+      map.getLayers().insertAt(useBasemap ? 1 : 0, fills);
+    }
     featureIndexRef.current = new FeatureIndex(indexItems);
+    textsRef.current = texts;
     extentRef.current = combined;
     if (modeChanged) {
       // Đổi nền: fit vào các object đang xem lúc trước (hệ mới); không có thì toàn bộ.
@@ -475,7 +561,7 @@ export function MapView({
         map.getView().fit(fit.extent, {padding: [40, 40, 40, 40], maxZoom: fit.maxZoom});
       }
     } else if (combined !== null) {
-      // Khung một điểm có kích thước 0: fitTargetOf nới khung và giới hạn zoom (P7-02a).
+      // Khung một điểm có kích thước 0: fitTargetOf nới khung và giới hạn zoom.
       const fit = fitTargetOf(combined);
       map.getView().fit(fit.extent, {padding: [40, 40, 40, 40], maxZoom: fit.maxZoom});
     }
@@ -493,11 +579,14 @@ export function MapView({
     for (const layer of map.getLayers().getArray()) {
       const vector = layer as VectorLayer<Feature>;
       const key = vector.get('cadgitLayer') as string | undefined;
-      if (typeof key === 'string') vector.setVisible(visible.has(key));
+      if (typeof key === 'string') {
+        vector.setVisible(visible.has(key));
+        vector.setOpacity(layerOpacity(displayRef.current, key));
+      }
       vector.changed();
     }
     drawHighlights();
-  }, [mapRef, visible, dark]);
+  }, [mapRef, visible, dark, display]);
 
   // Đổi chọn/rê chuột: chỉ vẽ lại canvas phủ 1-2 object, không vẽ lại map.
   useEffect(() => {
@@ -558,7 +647,7 @@ export function MapView({
             if (hoveredRef.current !== null) hoverRef.current(null);
           }}
           role="application"
-          aria-label="Bản đồ bản vẽ (kéo để di chuyển, lăn chuột để phóng)"
+          aria-label={t('repo.map.label')}
           className={useBasemap && dark ? 'cadgit-map cadgit-map--dark' : 'cadgit-map'}
           sx={{
             width: '100%',
@@ -590,7 +679,7 @@ export function MapView({
       </Box>
       {useBasemap ? <BasemapAttribution /> : null}
       <Text sx={{color: 'fg.muted', fontSize: 1, mt: 1, display: 'block'}}>
-        Rê chuột để xem object; bấm một object để xem thông tin, bấm nền trống hoặc phím Escape để bỏ chọn.
+        {t('repo.map.hint')}
       </Text>
     </Box>
   );

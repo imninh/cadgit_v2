@@ -1,5 +1,5 @@
 /**
- * P7-06: theo dõi layer và thông báo theo layer. DB thật (cadgit_test), không mock.
+ * theo dõi layer và thông báo theo layer. DB thật (cadgit_test), không mock.
  *
  * Mọi bản vẽ là FIXTURE do test tự dựng (`impactFixtures.ts`).
  */

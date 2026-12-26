@@ -1,4 +1,4 @@
--- 017_layer_owners.sql — chu so huu layer (P7-05, D48: chi canh bao, khong chan).
+-- 017_layer_owners.sql — chu so huu layer (chi canh bao, khong chan).
 --
 -- `pattern` la layerKey (chu hoa ASCII, NFC) cua ten layer, hoac tien to ket thuc
 -- bang `*` (vi du `HIEN_TRANG_*`). Mot mau co the co nhieu chu (nguoi hoac team).

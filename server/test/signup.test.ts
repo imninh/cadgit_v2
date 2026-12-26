@@ -1,5 +1,5 @@
 /**
- * Đăng ký công khai, xác thực email, quên/đặt lại mật khẩu (D31, P3-11).
+ * Đăng ký công khai, xác thực email, quên/đặt lại mật khẩu.
  *
  * Mail thật qua Mailpit (127.0.0.1:8025): không mock việc gửi mail.
  * DB thật, không mock.

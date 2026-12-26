@@ -1,34 +1,57 @@
+import {translate, type MessageKey} from '../i18n/LocaleContext';
+
 /**
  * Mức quyền repo kiểu GitHub (thấp lên cao): Read < Triage < Write <
- * Maintain < Admin. Nhãn + giải thích ngắn tiếng Việt cho giao diện; giữ
- * nguyên thuật ngữ Git ở tên mức.
+ * Maintain < Admin. Tên mức giữ nguyên ở cả hai ngôn ngữ; giải thích ngắn
+ * lấy từ từ điển (getter, nên đọc lúc render là đúng ngôn ngữ đang chọn).
  */
 export const PERMISSION_ORDER = ['read', 'triage', 'write', 'maintain', 'admin'] as const;
 
 export type RepoPermission = (typeof PERMISSION_ORDER)[number];
 
-export const PERMISSION_INFO: Record<RepoPermission, {label: string; description: string}> = {
-  read: {label: 'Read', description: 'Xem, clone, pull.'},
-  triage: {label: 'Triage', description: 'Quản lý pull request của người khác.'},
-  write: {label: 'Write', description: 'Đẩy commit, tạo nhánh.'},
-  maintain: {label: 'Maintain', description: 'Quản lý cộng tác viên, đổi nhánh mặc định.'},
-  admin: {label: 'Admin', description: 'Toàn quyền với kho bản vẽ.'},
+interface Info {
+  readonly label: string;
+  readonly description: string;
+}
+
+function info(label: string, descriptionKey: MessageKey): Info {
+  return {
+    label,
+    get description() {
+      return translate(descriptionKey);
+    },
+  };
+}
+
+export const PERMISSION_INFO: Record<RepoPermission, Info> = {
+  read: info('Read', 'settings.permissions.read'),
+  triage: info('Triage', 'settings.permissions.triage'),
+  write: info('Write', 'settings.permissions.write'),
+  maintain: info('Maintain', 'settings.permissions.maintain'),
+  admin: info('Admin', 'settings.permissions.admin'),
 };
 
 export type BasePermission = 'none' | 'read' | 'write' | 'admin';
 
-export const BASE_PERMISSION_INFO: Record<BasePermission, {label: string; description: string}> = {
-  none: {label: 'Không có', description: 'Thành viên mới chưa thấy gì.'},
-  read: {label: 'Read', description: 'Xem mọi kho bản vẽ của tổ chức.'},
-  write: {label: 'Write', description: 'Đẩy commit mọi kho bản vẽ của tổ chức.'},
-  admin: {label: 'Admin', description: 'Toàn quyền mọi kho bản vẽ của tổ chức.'},
+export const BASE_PERMISSION_INFO: Record<BasePermission, Info> = {
+  none: {
+    get label() {
+      return translate('settings.permissions.baseNoneLabel');
+    },
+    get description() {
+      return translate('settings.permissions.baseNone');
+    },
+  },
+  read: info('Read', 'settings.permissions.baseRead'),
+  write: info('Write', 'settings.permissions.baseWrite'),
+  admin: info('Admin', 'settings.permissions.baseAdmin'),
 };
 
 export type OrgRole = 'owner' | 'member';
 
-export const ORG_ROLE_INFO: Record<OrgRole, {label: string; description: string}> = {
-  owner: {label: 'Owner', description: 'Toàn quyền tổ chức.'},
-  member: {label: 'Member', description: 'Thành viên thường.'},
+export const ORG_ROLE_INFO: Record<OrgRole, Info> = {
+  owner: info('Owner', 'settings.permissions.owner'),
+  member: info('Member', 'settings.permissions.member'),
 };
 
 /** `have` có đạt ít nhất `need` không (không biết thì false). */

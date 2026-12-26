@@ -268,8 +268,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Luồng hoạt động cho dashboard (P6-11): sự kiện của mọi repo tôi có quyền Read, mới nhất trước */
+        /** Luồng hoạt động cho dashboard: sự kiện của mọi repo tôi có quyền Read, mới nhất trước */
         get: operations["getMeEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bản vẽ gần đây và việc đang chờ người gọi xử lý, cho trang chủ
+         * @description Chỉ gồm repo mà người gọi có quyền theo cùng quy tắc với `/me/events` (site admin không thấy thêm repo).
+         *     `attention.pulls` và `attention.reviews` chỉ gồm repo người gọi có quyền Write trở lên.
+         */
+        get: operations["getMeDashboard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -959,7 +980,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Số liệu cho cột "Giới thiệu" của tab "Bản vẽ" (P6-10): số commit, nhánh, layer, object, tỉ lệ kiểu object, người đóng góp */
+        /** Số liệu cho cột "Giới thiệu" của tab "Bản vẽ": số commit, nhánh, layer, object, tỉ lệ kiểu object, người đóng góp */
         get: operations["getReposOwnerRepoStats"];
         put?: never;
         post?: never;
@@ -981,6 +1002,146 @@ export interface paths {
         };
         /** Hình học hiển thị (GeoJSON, không gian mô hình) của một ref */
         get: operations["getReposOwnerRepoFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/tiles/{z}/{x}/{y}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Vector tile (MVT) của hình học hiển thị một ref, đã đơn giản hóa theo mức zoom. Chỉ để vẽ; không dùng để tính mã băm hay diff
+         * @description Lưới ô trong không gian mô hình (crs=model, mặc định): ở mức z mỗi ô là hình vuông cạnh S = 2^(20-z) đơn vị bản vẽ;
+         *     ô (x, y) phủ [x*S, (x+1)*S) theo X và [y*S, (y+1)*S) theo Y, y tăng lên trên, x và y có thể âm.
+         *     crs=EPSG:3857: lưới XYZ chuẩn của web (y tăng xuống dưới), cần kho đã khai vị trí địa lý.
+         *     Mỗi tile có một lớp MVT tên `objects`, extent 4096, thuộc tính của feature: `oid`, `layer` (KEY), `kind`;
+         *     thêm `color`, `linetype`, `lineweight` (chuỗi, cùng cách ghi với thuộc tính cùng tên của `/features`) **chỉ khi** object không dùng giá trị bylayer.
+         *     Text và MText có thêm `text`, `height`, `rotation`, `anchor` như ở `Feature.properties`; `text` cắt còn 200 ký tự.
+         *     Tile rỗng trả 204.
+         */
+        get: operations["getReposOwnerRepoTiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/map-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Thông tin để web chọn cách vẽ một ref: commit, khung bao, số object, mức zoom chuyển từ ảnh sang vector
+         * @description Web gọi route này một lần khi mở bản đồ, rồi xin `/tiles`, `/raster`, `/identify` với `ref` là **mã băm commit** trả về ở đây,
+         *     để các URL ô bất biến và cache được lâu dài.
+         *     `vectorMinZoom`: mức z nhỏ nhất của lưới `/tiles` mà ô dày nhất có không quá khoảng 3.000 object; dưới mức đó web dùng `/raster`.
+         *     `null` nghĩa là bản vẽ đủ nhỏ, không cần ảnh. `bbox` là `null` khi ref không có object nào có hình.
+         */
+        get: operations["getReposOwnerRepoMapInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/raster/{z}/{x}/{y}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Ô ảnh PNG của hình học hiển thị một ref, cho mức zoom xa của bản vẽ lớn. Chỉ để vẽ
+         * @description Cùng lưới ô với `/tiles` (cả `crs=model` và `crs=EPSG:3857`), ảnh 512×512 điểm ảnh, nền trong suốt.
+         *     Màu: màu riêng của object nếu có, nếu không thì màu của layer; `theme` quyết định màu của ACI 7 (đen trên nền sáng, trắng trên nền tối).
+         *     Object nhỏ hơn một điểm ảnh vẫn được vẽ thành một chấm. Text và MText được vẽ thành một chấm tại điểm đặt; mặt chữ chưa được vẽ.
+         *     Nền của hình kín được tô trong và nằm dưới mọi nét; hình diện tích lớn vẽ trước.
+         *     Quyền được kiểm trước khi đọc cache. Khi `ref` là mã băm commit, phản hồi có `Cache-Control: private, max-age=31536000, immutable`.
+         *     Ô trống trả 204.
+         */
+        get: operations["getReposOwnerRepoRaster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Ảnh PNG thu nhỏ của bản vẽ ở một ref, cho thẻ kho. Chỉ để vẽ
+         * @description Ảnh vuông 512×512, nền trong suốt, tọa độ bản vẽ (không cần georef). Màu theo quy tắc của `/raster`, trừ object và layer màu mặc định (ACI 7): lấy từ bảng màu phân loại theo khóa layer, để ảnh nhỏ phân biệt được các layer. Nét mảnh, không theo lineweight; điểm đủ to để nhìn thấy.
+         *     Khung hình lấy theo phần đông object (bỏ các object nằm xa hẳn), không theo khung bao của cả bản vẽ. Người gọi cắt ảnh quanh tâm.
+         *     Quyền được kiểm trước khi đọc cache. Khi `ref` là mã băm commit, phản hồi có `Cache-Control: private, max-age=31536000, immutable`.
+         */
+        get: operations["getReposOwnerRepoThumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/identify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Các object gần một điểm, để bấm chọn khi đang xem ô ảnh
+         * @description Trả tối đa 10 object của ref có hình cách điểm (x, y) không quá `tolerance`. Thứ tự: object có nét (đường, viền) gần điểm nhất trước;
+         *     object chỉ trúng phần nền của hình kín xếp sau, hình diện tích nhỏ trước.
+         *     Lọc theo snapshot của ref trước rồi mới xếp theo khoảng cách. Khi số ứng viên trong hộp dung sai vượt 2.000,
+         *     trả `tooMany: true` và danh sách rỗng: web nhắc người dùng phóng gần hơn.
+         */
+        get: operations["getReposOwnerRepoIdentify"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1040,7 +1201,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Danh sách quy tắc chủ sở hữu layer (Read). Chỉ để cảnh báo, không chặn (D48) */
+        /** Danh sách quy tắc chủ sở hữu layer (Read). Chỉ để cảnh báo, không chặn */
         get: operations["getReposOwnerRepoLayerOwners"];
         put?: never;
         post?: never;
@@ -1281,6 +1442,26 @@ export interface paths {
         get: operations["getReposOwnerRepoImpactFlags"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/impact-flags/resolve-group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đánh dấu đã xem mọi cờ đang mở có cùng object nguồn và commit nguồn (cần Write; P7-08). Không có cờ nào khớp thì trả resolved = 0 */
+        post: operations["postReposOwnerRepoImpactFlagsResolveGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1751,6 +1932,15 @@ export interface components {
             changes: components["schemas"]["Change"][];
             layerChanges: components["schemas"]["LayerChange"][];
             isMerge?: boolean;
+            /** @description Tổng số thay đổi khớp `layer`, không phụ thuộc trang; `changeCount` là của cả commit */
+            totalChanges?: number;
+            /** @description Số thay đổi theo loại, cùng phạm vi với tổng */
+            changeKinds?: {
+                add: number;
+                delete: number;
+                modify: number;
+                move: number;
+            };
         };
         Branch: {
             name: string;
@@ -1766,6 +1956,15 @@ export interface components {
             mergeBase: components["schemas"]["NullableHash"];
             ahead: number;
             behind: number;
+            /** @description Tổng số thay đổi khớp `layer`, không phụ thuộc trang */
+            totalChanges?: number;
+            /** @description Số thay đổi theo loại, cùng phạm vi với tổng */
+            changeKinds?: {
+                add: number;
+                delete: number;
+                modify: number;
+                move: number;
+            };
             commits?: components["schemas"]["CommitSummary"][];
             changes: components["schemas"]["Change"][];
             layerChanges: components["schemas"]["LayerChange"][];
@@ -1807,6 +2006,52 @@ export interface components {
                 fullName: string;
             };
         };
+        RepoName: {
+            owner: string;
+            name: string;
+            fullName: string;
+        };
+        Dashboard: {
+            /** @description Đưa vào tham số `k` của /thumbnail */
+            thumbnailKey: string;
+            /** @description Repo có commit ở nhánh mặc định, nhánh mặc định đổi gần nhất trước */
+            recent: {
+                repo: components["schemas"]["RepoName"];
+                /** @enum {string} */
+                visibility: "private" | "public";
+                commit: components["schemas"]["Hash"];
+                objectCount: number;
+                /**
+                 * Format: date-time
+                 * @description Lúc commit đầu nhánh mặc định được push
+                 */
+                updatedAt: string;
+                updatedBy: components["schemas"]["UserRef"];
+                /** @description Số object khác nhau đang có cờ "cần xem lại" */
+                openReviewCount: number;
+            }[];
+            attention: {
+                /** @description Tổng số PR đang mở, không phụ thuộc `pulls` */
+                openPullCount: number;
+                /** @description PR đang mở: có xung đột trước, rồi mới nhất trước, xét trong 20 PR mới nhất */
+                pulls: {
+                    repo: components["schemas"]["RepoName"];
+                    number: number;
+                    title: string;
+                    /** @description false = có xung đột; null = một nhánh đã bị xóa */
+                    mergeable: boolean | null;
+                }[];
+                /** @description Repo có cờ "cần xem lại" đang mở, nhiều object nhất trước */
+                reviews: {
+                    repo: components["schemas"]["RepoName"];
+                    /** @description Số object khác nhau cần xem */
+                    objectCount: number;
+                    /** @description Số cặp (object nguồn, commit nguồn) khác nhau */
+                    causeCount: number;
+                }[];
+                unreadNotifications: number;
+            };
+        };
         RepoStats: {
             ref: string;
             /** @description Hash commit ở đầu ref; null khi repo chưa có commit */
@@ -1844,8 +2089,16 @@ export interface components {
                 layer: string;
                 type: string;
                 blob?: components["schemas"]["Hash"];
+                /** @description Chỉ có, và luôn là true, với đường khép kín; không có ở điểm */
                 closed?: boolean;
+                /** @description Chỉ Text và MText: nội dung để đọc, đã bỏ mã định dạng; MText nhiều dòng ngăn bằng ký tự xuống dòng */
                 text?: string;
+                /** @description Chỉ Text và MText: chiều cao chữ theo đơn vị bản vẽ, với mọi crs */
+                height?: number;
+                /** @description Chỉ Text và MText: góc xoay trong bản vẽ, độ, ngược chiều kim đồng hồ, với mọi crs */
+                rotation?: number;
+                /** @description Chỉ Text và MText: điểm neo của chữ so với hình Point, dạng `<ngang>-<dọc>`; ngang là left, center, right; dọc là baseline, bottom, middle, top. Không có nghĩa là left-baseline */
+                anchor?: string;
             };
         };
         /** @description Năm tập đối tượng để tô màu: thêm, xóa, bản cũ và bản mới của đối tượng sửa, đối tượng chỉ đổi layer */
@@ -1873,8 +2126,10 @@ export interface components {
             ahead?: number;
             /** @description Số commit có ở base mà head chưa có */
             behind?: number;
-            /** @description Danh sách thay đổi giữa merge-base và head (chỉ có trong chi tiết PR) */
+            /** @description Thay đổi giữa merge-base và head, tối đa 500 dòng đầu (chỉ có trong chi tiết PR); các dòng sau lấy bằng /compare */
             changes?: components["schemas"]["Change"][];
+            /** @description Tổng số thay đổi (chỉ có trong chi tiết PR, P6-22) */
+            totalChanges?: number;
             /** @description Object xung đột giữa hai nhánh, theo thứ tự planMerge, tối đa 50. Chỉ có trong chi tiết PR khi mergeable = false; các trường hợp khác không có trường này */
             conflicts?: components["schemas"]["PullConflict"][];
         };
@@ -1913,7 +2168,7 @@ export interface components {
         };
         Notification: {
             id: number;
-            /** @description push (nhánh mặc định) | pull_open | pull_merge | pull_comment | layer_watch | layer_foreign | impact_review (P7-06); loại khác có thể thêm sau */
+            /** @description push (nhánh mặc định) | pull_open | pull_merge | pull_comment | layer_watch | layer_foreign | impact_review; loại khác có thể thêm sau */
             kind: string;
             repo: {
                 owner: string;
@@ -2556,6 +2811,8 @@ export interface operations {
                 /** @description Chỉ lấy sự kiện có id nhỏ hơn */
                 before?: number;
                 limit?: number;
+                /** @description Chỉ sự kiện của repo này, dạng owner/name; không có quyền Read hoặc không tồn tại thì trả mảng rỗng */
+                repo?: string;
             };
             header?: never;
             path?: never;
@@ -2570,6 +2827,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedEvent"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getMeDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -2652,6 +2931,17 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            /** @description Chưa gửi được mail xác thực nên email chưa đổi */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getUsers: {
@@ -2769,6 +3059,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
         };
     };
     getOrgs: {
@@ -3279,6 +3570,7 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
         };
     };
@@ -3303,13 +3595,14 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFound"];
         };
     };
     getRepos: {
         parameters: {
             query?: {
                 q?: string;
-                /** @description Chỉ repo của tài khoản này (người dùng hoặc tổ chức), cho trang hồ sơ `/:owner` (P6-11) */
+                /** @description Chỉ repo của tài khoản này (người dùng hoặc tổ chức), cho trang hồ sơ `/:owner` */
                 owner?: string;
                 limit?: number;
             };
@@ -3799,7 +4092,14 @@ export interface operations {
     };
     getReposOwnerRepoCommitsHash: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Bỏ qua chừng này thay đổi đầu. Thứ tự cố định: KEY của layer (mới, nếu không có thì cũ) rồi oid */
+                offset?: number;
+                /** @description Số thay đổi tối đa trong `changes` */
+                limit?: number;
+                /** @description Chỉ thay đổi có layer cũ hoặc mới là KEY này */
+                layer?: string;
+            };
             header?: never;
             path: {
                 owner: components["parameters"]["Owner"];
@@ -3849,7 +4149,15 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            409: components["responses"]["GeorefMissing"];
+            /** @description `georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             429: components["responses"]["RateLimited"];
         };
     };
@@ -3857,6 +4165,12 @@ export interface operations {
         parameters: {
             query?: {
                 format?: "summary" | "geojson";
+                /** @description Với format=summary: bỏ qua chừng này thay đổi đầu. Thứ tự cố định: KEY của layer (mới, nếu không có thì cũ) rồi oid */
+                offset?: number;
+                /** @description Số thay đổi tối đa trong `changes` */
+                limit?: number;
+                /** @description Chỉ thay đổi có layer cũ hoặc mới là KEY này */
+                layer?: string;
                 /** @description model = tọa độ bản vẽ (mặc định); EPSG:4326 = WGS 84 (kinh độ, vĩ độ), cần repo có georef */
                 crs?: components["parameters"]["Crs"];
             };
@@ -3881,7 +4195,15 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            409: components["responses"]["GeorefMissing"];
+            /** @description `georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             429: components["responses"]["RateLimited"];
         };
     };
@@ -3970,7 +4292,228 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            /** @description `georef_missing`, hoặc `too_many_objects` khi yêu cầu khớp hơn 50.000 object (P6-22; dùng `/tiles`; `details.objectCount`, `details.max`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getReposOwnerRepoTiles: {
+        parameters: {
+            query?: {
+                ref?: string;
+                /** @description Các KEY cách nhau bằng dấu phẩy */
+                layers?: string;
+                crs?: "model" | "EPSG:3857";
+                /** @description Giá trị cacheKey của /map-info; server không dùng, chỉ để URL đổi khi cách vẽ đổi */
+                k?: string;
+            };
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.mapbox-vector-tile": string;
+                };
+            };
+            /** @description Tile không có object nào */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
             409: components["responses"]["GeorefMissing"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getReposOwnerRepoMapInfo: {
+        parameters: {
+            query?: {
+                /** @description Mặc định là nhánh mặc định */
+                ref?: string;
+                /** @description model = tọa độ bản vẽ (mặc định); EPSG:4326 = WGS 84 (kinh độ, vĩ độ), cần repo có georef */
+                crs?: components["parameters"]["Crs"];
+            };
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Mã băm commit mà ref trỏ tới */
+                        commit: string;
+                        objectCount: number;
+                        /** @description minX,minY,maxX,maxY theo crs đã xin */
+                        bbox: number[] | null;
+                        vectorMinZoom: number | null;
+                        /** @description Chuỗi ngắn đổi khi cách vẽ của commit này đổi mà mã băm commit không đổi (vị trí địa lý của kho, thuộc tính hiển thị của layer, phiên bản bộ vẽ). Web gắn nó vào URL ô ở tham số k */
+                        cacheKey: string;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GeorefMissing"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getReposOwnerRepoRaster: {
+        parameters: {
+            query?: {
+                ref?: string;
+                /** @description Các KEY cách nhau bằng dấu phẩy */
+                layers?: string;
+                crs?: "model" | "EPSG:3857";
+                theme?: "light" | "dark";
+                /** @description Giá trị cacheKey của /map-info; server không dùng, chỉ để URL đổi khi cách vẽ đổi */
+                k?: string;
+            };
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            /** @description Ô không có object nào */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GeorefMissing"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getReposOwnerRepoThumbnail: {
+        parameters: {
+            query?: {
+                ref?: string;
+                theme?: "light" | "dark";
+                /** @description Phiên bản cách vẽ (`thumbnailKey` của /me/dashboard); server không dùng, chỉ để URL đổi khi cách vẽ đổi */
+                k?: string;
+            };
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            /** @description Bản vẽ không có object nào có hình */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getReposOwnerRepoIdentify: {
+        parameters: {
+            query: {
+                ref?: string;
+                x: number;
+                y: number;
+                /** @description Cùng đơn vị với x, y */
+                tolerance: number;
+                /** @description Các KEY cách nhau bằng dấu phẩy */
+                layers?: string;
+                /** @description model = tọa độ bản vẽ (mặc định); EPSG:4326 = WGS 84 (kinh độ, vĩ độ), cần repo có georef */
+                crs?: components["parameters"]["Crs"];
+            };
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tooMany: boolean;
+                        objects: {
+                            oid: string;
+                            /** @description KEY của layer */
+                            layer: string;
+                            kind: string;
+                            distance: number;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GeorefMissing"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -4297,6 +4840,10 @@ export interface operations {
         parameters: {
             query?: {
                 state?: "open" | "closed" | "merged" | "all";
+                /** @description Chỉ PR có số nhỏ hơn; xếp theo số giảm dần */
+                before?: number;
+                /** @description Trả về đúng `limit` PR thì có thể còn trang sau */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -4620,6 +5167,42 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    postReposOwnerRepoImpactFlagsResolveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    sourceOid: string;
+                    sourceCommit: components["schemas"]["Hash"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Số cờ vừa chuyển sang đã xem */
+                        resolved: number;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
         };
     };
     postReposOwnerRepoImpactFlagsIdResolve: {

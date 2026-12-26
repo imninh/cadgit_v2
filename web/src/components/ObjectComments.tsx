@@ -1,7 +1,8 @@
-import {Box, Heading, Link, RelativeTime, Text} from '@primer/react';
+import {Box, Heading, Link, Text} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
 
 import {useObjectComments} from '../api/commentQueries';
+import {RelativeTime, useT} from '../i18n';
 import {CommentBody} from './CommentThread';
 import {ErrorState, LoadingState} from './states';
 
@@ -10,12 +11,13 @@ import {ErrorState, LoadingState} from './states';
  * object. Không có bình luận thì không hiện gì (không chiếm chỗ).
  */
 export function ObjectComments({owner, repo, oid}: {owner: string; repo: string; oid: string}) {
+  const t = useT();
   const query = useObjectComments(owner, repo, oid);
-  if (query.isLoading) return <LoadingState label="Đang tải bình luận…" />;
+  if (query.isLoading) return <LoadingState label={t('repo.comments.loading')} />;
   if (query.isError) {
     return (
       <ErrorState
-        message="Không tải được bình luận của object."
+        message={t('repo.comments.loadError')}
         onRetry={() => {
           void query.refetch();
         }}
@@ -27,9 +29,9 @@ export function ObjectComments({owner, repo, oid}: {owner: string; repo: string;
   return (
     <Box sx={{mt: 4}}>
       <Heading as="h2" sx={{fontSize: 1, mb: 2}}>
-        Bình luận về object này ({comments.length})
+        {t('repo.comments.heading', {count: comments.length})}
       </Heading>
-      <Box as="ul" aria-label="Bình luận về object" sx={{m: 0, p: 0}}>
+      <Box as="ul" aria-label={t('repo.comments.listLabel')} sx={{m: 0, p: 0}}>
         {comments.map(comment => (
           <Box
             as="li"
@@ -45,9 +47,9 @@ export function ObjectComments({owner, repo, oid}: {owner: string; repo: string;
             }}
           >
             <Text sx={{fontSize: 1, color: 'fg.muted', display: 'block', mb: 1}}>
-              <strong>{comment.author.login ?? comment.author.name}</strong> ở{' '}
+              <strong>{comment.author.login ?? comment.author.name}</strong> {t('repo.comments.at')}{' '}
               <Link as={RouterLink} to={`/${owner}/${repo}/pull/${comment.pullNumber ?? ''}`}>
-                pull request #{comment.pullNumber}
+                {t('repo.comments.pullLink', {number: comment.pullNumber ?? ''})}
                 {comment.pullTitle ? `: ${comment.pullTitle}` : ''}
               </Link>{' '}
               <RelativeTime datetime={comment.createdAt} />

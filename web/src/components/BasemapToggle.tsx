@@ -8,10 +8,11 @@ import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
 import OSM from 'ol/source/OSM';
 
+import {getLocale, translate, useT} from '../i18n';
 import {MODEL_PROJECTION} from '../lib/modelProjection';
 import {oidsInView, type KeepItem} from '../lib/viewKeep';
 
-/** Vị trí địa lý của repo (schema `Georef` trong spec/openapi.yaml, P3-14). */
+/** Vị trí địa lý của repo (schema `Georef` trong spec/openapi.yaml). */
 export interface Georef {
   epsg: number;
   originX: number;
@@ -82,7 +83,7 @@ export function useBasemapPref(owner: string, repo: string): [boolean, (on: bool
   ];
 }
 
-/** Tỉ lệ mặc nhiên: mét trên một đơn vị bản vẽ (D45, sửa 16/11). */
+/** Tỉ lệ mặc nhiên: mét trên một đơn vị bản vẽ (sửa 16/11). */
 export const UNIT_SCALE: Readonly<Record<string, number>> = {
   mm: 0.001,
   cm: 0.01,
@@ -97,7 +98,7 @@ export function scaleForUnits(units: string): number | null {
 }
 
 function decimal(V: number): string {
-  return String(V).replace('.', ',');
+  return getLocale() === 'vi' ? String(V).replace('.', ',') : String(V);
 }
 
 /** Cảnh báo (không chặn lưu) khi tỉ lệ lệch quá 1% so với đơn vị của kho. */
@@ -105,7 +106,7 @@ export function scaleWarning(units: string, scale: number): string | null {
   const expected = scaleForUnits(units);
   if (expected === null || !Number.isFinite(scale)) return null;
   if (Math.abs(scale - expected) / expected > 0.01) {
-    return `Kho này dùng đơn vị ${units}; tỉ lệ thông thường là ${decimal(expected)}`;
+    return translate('repo.basemap.scaleWarning', {units, scale: decimal(expected)});
   }
   return null;
 }
@@ -141,10 +142,11 @@ export function BasemapToggle({
   disabled?: boolean;
   loading?: boolean;
 }) {
+  const t = useT();
   return (
     <Box sx={{display: 'flex', alignItems: 'center', gap: 2}}>
       <Text id="cadgit-basemap-label" sx={{fontSize: 1, color: 'fg.muted', whiteSpace: 'nowrap'}}>
-        Bản đồ nền
+        {t('repo.basemap.label')}
       </Text>
       <Box className="cadgit-basemap-switch" sx={{display: 'inline-flex'}}>
         <ToggleSwitch
@@ -156,9 +158,9 @@ export function BasemapToggle({
           aria-labelledby="cadgit-basemap-label"
         />
       </Box>
-      <Text sx={{fontSize: 1, color: 'fg.muted', minWidth: '2.5em'}}>{checked ? 'Bật' : 'Tắt'}</Text>
+      <Text sx={{fontSize: 1, color: 'fg.muted', minWidth: '2.5em'}}>{checked ? t('repo.basemap.on') : t('repo.basemap.off')}</Text>
       {loading ? (
-        <Text sx={{fontSize: 0, color: 'fg.muted'}}>Đang tải nền…</Text>
+        <Text sx={{fontSize: 0, color: 'fg.muted'}}>{t('repo.basemap.loading')}</Text>
       ) : null}
     </Box>
   );
@@ -166,16 +168,17 @@ export function BasemapToggle({
 
 /** Ghi công OSM (bắt buộc theo chính sách ô bản đồ) + lưu ý đo khoảng cách. */
 export function BasemapAttribution() {
+  const t = useT();
   return (
     <Box sx={{display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', mt: 1}}>
       <Text sx={{fontSize: 0, color: 'fg.muted'}}>
         ©{' '}
         <Link href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-          OpenStreetMap contributors
+          {t('repo.basemap.attribution')}
         </Link>
       </Text>
       <Text sx={{fontSize: 0, color: 'fg.muted'}}>
-        Đo khoảng cách trong AutoCAD, không đo trên bản đồ nền.
+        {t('repo.basemap.measureNote')}
       </Text>
     </Box>
   );

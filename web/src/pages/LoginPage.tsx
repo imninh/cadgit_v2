@@ -8,24 +8,26 @@ import {useAuth} from '../auth/AuthContext';
 import {useAuthConfig} from '../api/queries';
 import {OAuthButtons} from '../components/OAuthButtons';
 import {validateLoginForm} from '../lib/validate';
+import {apiErrorText, translate, useT} from '../i18n';
 
 function friendlyLoginError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return 'Tên đăng nhập hoặc mật khẩu không đúng.';
+    if (error.status === 401) return translate('account.login.wrongCredentials');
     if (error.status === 429) {
       return error.retryAfter !== null
-        ? `Quá nhiều lần đăng nhập sai. Hãy thử lại sau ${error.retryAfter} giây.`
-        : 'Quá nhiều lần đăng nhập sai. Hãy thử lại sau ít phút.';
+        ? translate('account.login.tooManyAfter', {seconds: error.retryAfter})
+        : translate('account.login.tooMany');
     }
-    if (error.code === 'network_error') return error.message;
-    return error.message;
+    if (error.code === 'network_error') return apiErrorText(error, translate('account.login.failed'));
+    return apiErrorText(error, translate('account.login.failed'));
   }
-  return 'Đăng nhập thất bại. Hãy thử lại.';
+  return translate('account.login.failed');
 }
 
 /** Trang đăng nhập: lỗi gần ô nhập, giữ nguyên tên đã nhập, 429 thân thiện. */
 export function LoginPage() {
   const {me, loading, login} = useAuth();
+  const t = useT();
   const configQuery = useAuthConfig();
   const navigate = useNavigate();
   const location = useLocation();
@@ -61,7 +63,7 @@ export function LoginPage() {
   return (
     <Box sx={{maxWidth: '340px', mx: 'auto', mt: 6}}>
       <Heading as="h1" sx={{fontSize: 4, mb: 1, textAlign: 'center'}}>
-        Đăng nhập vào cadgit
+        {t('account.login.title')}
       </Heading>
       {configQuery.data !== undefined && configQuery.data.oauthProviders.length > 0 ? (
         <Box sx={{mb: 2}}>
@@ -81,14 +83,14 @@ export function LoginPage() {
           </Flash>
         ) : null}
         <FormControl required id="login-username">
-          <FormControl.Label>Tên đăng nhập</FormControl.Label>
+          <FormControl.Label>{t('account.fields.username')}</FormControl.Label>
           <TextInput
             value={username}
             onChange={e => {
               setUsername(e.target.value);
             }}
             autoComplete="username"
-            aria-label="Tên đăng nhập"
+            aria-label={t('account.fields.username')}
             block
             validationStatus={fieldErrors.username !== undefined ? 'error' : undefined}
             aria-describedby={fieldErrors.username !== undefined ? 'login-username-error' : undefined}
@@ -101,7 +103,7 @@ export function LoginPage() {
         </FormControl>
         <Box sx={{mt: 3}}>
           <FormControl required id="login-password">
-            <FormControl.Label>Mật khẩu</FormControl.Label>
+            <FormControl.Label>{t('account.fields.password')}</FormControl.Label>
             <TextInput
               type="password"
               value={password}
@@ -109,7 +111,7 @@ export function LoginPage() {
                 setPassword(e.target.value);
               }}
               autoComplete="current-password"
-              aria-label="Mật khẩu"
+              aria-label={t('account.fields.password')}
               block
               validationStatus={fieldErrors.password !== undefined ? 'error' : undefined}
               aria-describedby={fieldErrors.password !== undefined ? 'login-password-error' : undefined}
@@ -122,14 +124,14 @@ export function LoginPage() {
           </FormControl>
         </Box>
         <Button type="submit" variant="primary" block disabled={pending} sx={{mt: 3}}>
-          {pending ? 'Đang đăng nhập…' : 'Đăng nhập'}
+          {pending ? t('account.login.submitting') : t('account.login.submit')}
         </Button>
         <Box sx={{display: 'flex', justifyContent: 'space-between', mt: 2, fontSize: 1}}>
           <Link as={RouterLink} to="/password/forgot">
-            Quên mật khẩu?
+            {t('account.login.forgot')}
           </Link>
           <Link as={RouterLink} to="/signup">
-            Tạo tài khoản
+            {t('account.login.createAccount')}
           </Link>
         </Box>
       </Box>

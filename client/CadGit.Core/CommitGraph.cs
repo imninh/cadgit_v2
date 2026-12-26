@@ -12,67 +12,21 @@ namespace CadGit.Core;
 /// </summary>
 public static class CommitGraph
 {
-    /// <summary>
-    /// `generation` của một commit. Duyệt bằng stack (không đệ quy).
-    /// </summary>
+    /// <summary>`generation` của một commit.</summary>
     public static int Generation(string commit, Func<string, IReadOnlyList<string>> parents)
     {
         var memo = new Dictionary<string, int>();
-        var state = new Dictionary<string, bool>(); // true = done, false = visiting
-        var stack = new List<string> { commit };
-
-        while (stack.Count > 0)
-        {
-            var hash = stack[stack.Count - 1];
-
-            if (state.TryGetValue(hash, out var done) && done)
-            {
-                stack.RemoveAt(stack.Count - 1);
-                continue;
-            }
-
-            var parentList = parents(hash);
-            string? pending = null;
-            foreach (var parent in parentList)
-            {
-                if (!state.TryGetValue(parent, out var parentDone) || !parentDone)
-                {
-                    pending = parent;
-                    break;
-                }
-            }
-
-            if (pending == null)
-            {
-                int best = 0;
-                foreach (var parent in parentList)
-                {
-                    memo.TryGetValue(parent, out var parentGeneration);
-                    if (parentGeneration + 1 > best) best = parentGeneration + 1;
-                }
-                memo[hash] = best;
-                state[hash] = true;
-                stack.RemoveAt(stack.Count - 1);
-                continue;
-            }
-
-            state[hash] = false;
-            foreach (var parent in parentList)
-            {
-                if (!state.ContainsKey(parent)) stack.Add(parent);
-            }
-        }
-
-        memo.TryGetValue(commit, out var result);
-        return result;
+        FillGenerations(commit, Cached(parents), memo);
+        return memo[commit];
     }
 
-    /// <summary>`a` có là tổ tiên của `b` không (spec/protocol.md §9).</summary>
+    /// <summary>
+    /// `a` có là tổ tiên của `b` không (spec/protocol.md §9). Không cắt tỉa theo
+    /// generation: muốn biết generation thì phải nạp hết tổ tiên, tốn hơn chính
+    /// việc duyệt từ `b`.
+    /// </summary>
     public static bool IsAncestor(string a, string b, Func<string, IReadOnlyList<string>> parents)
     {
-        if (a == b) return true;
-
-        var generationA = Generation(a, parents);
         var seen = new HashSet<string>();
         var stack = new List<string> { b };
 
@@ -82,11 +36,67 @@ public static class CommitGraph
             stack.RemoveAt(stack.Count - 1);
             if (hash == a) return true;
             if (!seen.Add(hash)) continue;
-            if (Generation(hash, parents) < generationA) continue;
             foreach (var parent in parents(hash)) stack.Add(parent);
         }
 
         return false;
+    }
+
+    /// <summary>Hỏi lại cùng một commit thì không nạp lại: mỗi commit nạp tối đa một lần.</summary>
+    private static Func<string, IReadOnlyList<string>> Cached(Func<string, IReadOnlyList<string>> parents)
+    {
+        var loaded = new Dictionary<string, IReadOnlyList<string>>();
+        return hash =>
+        {
+            if (!loaded.TryGetValue(hash, out var list))
+            {
+                list = parents(hash);
+                loaded[hash] = list;
+            }
+            return list;
+        };
+    }
+
+    /// <summary>
+    /// Ghi vào `memo` generation của `commit` và mọi tổ tiên chưa có trong đó.
+    /// Duyệt bằng stack (không đệ quy).
+    /// </summary>
+    private static void FillGenerations(
+        string commit, Func<string, IReadOnlyList<string>> parents, Dictionary<string, int> memo)
+    {
+        var stack = new List<string> { commit };
+
+        while (stack.Count > 0)
+        {
+            var hash = stack[stack.Count - 1];
+
+            if (memo.ContainsKey(hash))
+            {
+                stack.RemoveAt(stack.Count - 1);
+                continue;
+            }
+
+            int best = 0;
+            bool ready = true;
+            foreach (var parent in parents(hash))
+            {
+                if (!memo.TryGetValue(parent, out var parentGeneration))
+                {
+                    ready = false;
+                    stack.Add(parent);
+                }
+                else if (parentGeneration + 1 > best)
+                {
+                    best = parentGeneration + 1;
+                }
+            }
+
+            if (ready)
+            {
+                memo[hash] = best;
+                stack.RemoveAt(stack.Count - 1);
+            }
+        }
     }
 
     /// <summary>Tập mọi tổ tiên của một commit, kể cả chính nó.</summary>
@@ -112,8 +122,11 @@ public static class CommitGraph
     /// </summary>
     public static string? MergeBase(string a, string b, Func<string, IReadOnlyList<string>> parents)
     {
-        var ancestorsA = Ancestors(a, parents);
-        var ancestorsB = Ancestors(b, parents);
+        var once = Cached(parents);
+        var ancestorsA = Ancestors(a, once);
+        var ancestorsB = Ancestors(b, once);
+        // Dùng chung cho mọi ứng viên: mỗi generation chỉ tính một lần.
+        var generations = new Dictionary<string, int>();
 
         string? best = null;
         int bestGeneration = -1;
@@ -121,7 +134,8 @@ public static class CommitGraph
         foreach (var hash in ancestorsA)
         {
             if (!ancestorsB.Contains(hash)) continue;
-            var candidate = Generation(hash, parents);
+            FillGenerations(hash, once, generations);
+            var candidate = generations[hash];
             if (candidate > bestGeneration ||
                 (candidate == bestGeneration && best != null && Names.CompareCodePoints(hash, best) < 0))
             {

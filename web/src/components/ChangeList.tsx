@@ -3,11 +3,13 @@ import {Box, Button, FormControl, Heading, Link, Select, Text} from '@primer/rea
 import {Link as RouterLink} from 'react-router-dom';
 
 import type {Change, LayerSummary} from '../api/client';
+import {useT} from '../i18n';
 import {changePresentation} from '../lib/diffStyle';
+import {objectHistoryPath} from '../lib/objectHistoryPath';
 
 export type ChangeSelection = {kind: 'change'; oid: string} | null;
 
-function layerNameOf(layers: LayerSummary[], key: string): string {
+export function layerNameOf(layers: LayerSummary[], key: string): string {
   return layers.find(layer => layer.key === key)?.name ?? key;
 }
 
@@ -23,14 +25,21 @@ export function ChangeList({
   repo,
   selection,
   onSelect,
+  hasMore = false,
+  historyRef,
 }: {
   changes: Change[];
+  /** Danh sách chưa tải hết: nhóm cuối có thể còn dòng, nên số của nó ghi kèm dấu cộng. */
+  hasMore?: boolean;
+  /** Commit để xem lịch sử object: object có thể chưa có ở nhánh mặc định. Không đặt thì là nhánh mặc định. */
+  historyRef?: string | undefined;
   layers: LayerSummary[];
   owner: string;
   repo: string;
   selection: ChangeSelection;
   onSelect: (selection: ChangeSelection) => void;
 }) {
+  const t = useT();
   const grouped = useMemo(() => {
     const map = new Map<string, Change[]>();
     for (const change of changes) {
@@ -43,15 +52,18 @@ export function ChangeList({
   }, [changes]);
 
   if (changes.length === 0) {
-    return <Box sx={{color: 'fg.muted', fontSize: 1}}>Commit này không thay đổi object nào.</Box>;
+    return <Box sx={{color: 'fg.muted', fontSize: 1}}>{t('history.changeList.empty')}</Box>;
   }
 
   return (
     <Box>
-      {grouped.map(([key, items]) => (
+      {grouped.map(([key, items], index) => (
         <Box key={key} sx={{mb: 3}}>
           <Heading as="h3" sx={{fontSize: 1, mb: 1}}>
-            {layerNameOf(layers, key)} ({items.length})
+            {layerNameOf(layers, key)}{' '}
+            {t(hasMore && index === grouped.length - 1 ? 'history.changeList.countPartial' : 'history.changeList.count', {
+              count: items.length,
+            })}
           </Heading>
           <Box
             as="ul"
@@ -108,10 +120,10 @@ export function ChangeList({
                   </Box>
                   <Link
                     as={RouterLink}
-                    to={`/${owner}/${repo}/object/${change.oid}`}
+                    to={objectHistoryPath(owner, repo, change.oid, historyRef)}
                     sx={{fontSize: 1, flexShrink: 0}}
                   >
-                    Lịch sử
+                    {t('history.changeList.history')}
                   </Link>
                 </Box>
               );
@@ -132,18 +144,19 @@ export function LayerFilter({
   value: string;
   onChange: (key: string) => void;
 }) {
+  const t = useT();
   return (
     <Box sx={{display: 'flex', alignItems: 'center', gap: 2}}>
       <FormControl>
-        <FormControl.Label visuallyHidden>Lọc theo layer</FormControl.Label>
+        <FormControl.Label visuallyHidden>{t('history.changeList.filterLabel')}</FormControl.Label>
         <Select
-          aria-label="Lọc commit theo layer"
+          aria-label={t('history.changeList.filterAria')}
           value={value}
           onChange={e => {
             onChange(e.target.value);
           }}
         >
-          <Select.Option value="">Mọi layer</Select.Option>
+          <Select.Option value="">{t('history.changeList.allLayers')}</Select.Option>
           {layers.map(layer => (
             <Select.Option key={layer.key} value={layer.key}>
               {layer.name} ({layer.objectCount})
@@ -159,7 +172,7 @@ export function LayerFilter({
         }}
         disabled={value === ''}
       >
-        Xóa lọc
+        {t('history.changeList.clear')}
       </Button>
     </Box>
   );

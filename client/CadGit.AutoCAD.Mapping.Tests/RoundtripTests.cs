@@ -9,7 +9,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
 {
     /// <summary>
     /// Vòng kín DTO → blob → DTO' → blob' (điều kiện pull không sinh
-    /// `modified` giả, P5-02 bước 2): ≥ 1000 entity ngẫu nhiên seed cố định,
+    /// `modified` giả): ≥ 1000 entity ngẫu nhiên seed cố định,
     /// cả 10 kiểu, hash giữ nguyên.
     /// </summary>
     public sealed class RoundtripTests

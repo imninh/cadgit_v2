@@ -4,6 +4,7 @@ import {Link as RouterLink, useSearchParams} from 'react-router-dom';
 
 import {useVerifyEmail} from '../api/queries';
 import {EmptyState, LoadingState} from '../components/states';
+import {useT} from '../i18n';
 
 /**
  * Xác thực email (`/verify-email?token=…`): dùng mã một lần rồi XÓA KHỎI
@@ -12,6 +13,7 @@ import {EmptyState, LoadingState} from '../components/states';
  */
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
+  const t = useT();
   const verifyMutation = useVerifyEmail();
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -36,8 +38,8 @@ export function VerifyEmailPage() {
     return (
       <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
         <EmptyState
-          title="Thiếu mã xác thực"
-          description="Hãy bấm đúng đường dẫn trong mail cadgit gửi cho bạn."
+          title={t('account.verify.missingTitle')}
+          description={t('account.verify.missingDescription')}
         />
       </Box>
     );
@@ -46,13 +48,13 @@ export function VerifyEmailPage() {
     return (
       <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
         <Heading as="h1" sx={{fontSize: 4, mb: 2, textAlign: 'center'}}>
-          Xác thực email
+          {t('account.verify.title')}
         </Heading>
         <Flash variant="danger" role="alert">
-          Mã sai, đã dùng hoặc hết hạn. Hãy gửi lại mail xác thực từ trang cài đặt email.
+          {t('account.verify.failed')}
         </Flash>
         <Text sx={{display: 'block', mt: 2, textAlign: 'center'}}>
-          <RouterLink to="/settings/emails">Tới cài đặt email</RouterLink>
+          <RouterLink to="/settings/emails">{t('account.verify.toSettings')}</RouterLink>
         </Text>
       </Box>
     );
@@ -61,14 +63,14 @@ export function VerifyEmailPage() {
     return (
       <Box sx={{maxWidth: '480px', mx: 'auto', mt: 6}}>
         <Heading as="h1" sx={{fontSize: 4, mb: 2, textAlign: 'center'}}>
-          Đã xác thực email
+          {t('account.verify.doneTitle')}
         </Heading>
-        <Flash variant="success">Địa chỉ email của bạn đã được xác thực. Giờ bạn tạo kho bản vẽ được rồi.</Flash>
+        <Flash variant="success">{t('account.verify.done')}</Flash>
         <Text sx={{display: 'block', mt: 2, textAlign: 'center'}}>
-          <RouterLink to="/new">Tạo kho bản vẽ mới</RouterLink>
+          <RouterLink to="/new">{t('account.verify.newRepo')}</RouterLink>
         </Text>
       </Box>
     );
   }
-  return <LoadingState label="Đang xác thực…" />;
+  return <LoadingState label={t('account.verify.verifying')} />;
 }

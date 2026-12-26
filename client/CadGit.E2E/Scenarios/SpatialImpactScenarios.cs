@@ -6,7 +6,7 @@ using Xunit;
 
 namespace CadGit.E2E.Scenarios;
 
-/// <summary>Kịch bản S26: cảnh báo ảnh hưởng theo không gian (P7-07). Bản vẽ dựng sẵn (fixture).</summary>
+/// <summary>Kịch bản S26: cảnh báo ảnh hưởng theo không gian. Bản vẽ dựng sẵn (fixture).</summary>
 [Collection("e2e")]
 [Trait("Category", "E2E")]
 public class SpatialImpactScenarios

@@ -1,9 +1,10 @@
 import {CheckIcon, CopyIcon} from '@primer/octicons-react';
-import {Box, Button, ButtonGroup, IconButton, Label, Link, RelativeTime, Text, Truncate} from '@primer/react';
+import {Box, Button, ButtonGroup, IconButton, Label, Link, Text, Truncate} from '@primer/react';
 import {useState} from 'react';
 import {Link as RouterLink} from 'react-router-dom';
 
 import type {CommitSummary} from '../api/client';
+import {RelativeTime, useT} from '../i18n';
 import {copyText} from '../lib/clipboard';
 import {Avatar} from './Avatar';
 import {ROW_HEIGHT} from './CommitGraph';
@@ -24,6 +25,7 @@ export function CommitRow({
   repo: string;
   commit: CommitSummary;
 }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const isMerge = commit.parents.length === 2;
   const pushedBy = commit.pushedBy?.login ?? commit.pushedBy?.name ?? null;
@@ -49,19 +51,19 @@ export function CommitRow({
           </Truncate>
           {isMerge ? (
             <Label variant="done" size="small">
-              Merge
+              {t('history.commitRow.merge')}
             </Label>
           ) : null}
           <ForeignLayersLabel layers={commit.foreignLayers} />
         </Box>
         <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block'}}>
           {commit.author.name}
-          {pushedByOther ? ` (push bởi ${pushedBy as string})` : null} ·{' '}
+          {pushedByOther ? t('history.commitRow.pushedBy', {login: pushedBy as string}) : null} ·{' '}
           <RelativeTime datetime={commit.time} />
           {commit.changeCount !== undefined && commit.changeCount !== null
             ? isMerge
-              ? ` · so với cha thứ nhất: ${commit.changeCount} thay đổi`
-              : ` · ${commit.changeCount} thay đổi`
+              ? t('history.commitRow.changesVsFirst', {count: commit.changeCount})
+              : t('history.commitRow.changes', {count: commit.changeCount})
             : null}
         </Text>
       </Box>
@@ -83,16 +85,16 @@ export function CommitRow({
           onClick={() => {
             void copyHash();
           }}
-          aria-label={copied ? 'Đã sao chép hash' : `Sao chép hash ${commit.hash.slice(0, 8)}`}
+          aria-label={copied ? t('history.commitRow.copied') : t('history.commitRow.copy', {hash: commit.hash.slice(0, 8)})}
         />
         <Button
           as={RouterLink}
           to={`/${owner}/${repo}/tree/${commit.hash}`}
           size="small"
           variant="invisible"
-          aria-label={`Xem bản vẽ ở commit ${commit.hash.slice(0, 8)}`}
+          aria-label={t('history.commitRow.viewDrawingLabel', {hash: commit.hash.slice(0, 8)})}
         >
-          Xem bản vẽ
+          {t('history.commitRow.viewDrawing')}
         </Button>
       </ButtonGroup>
     </Box>

@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {Box, Button, FormControl, TextInput} from '@primer/react';
 
 import type {Branch} from '../api/client';
+import {useT} from '../i18n';
 import {buildRange, parseRange} from '../lib/parseRange';
 
 /**
@@ -20,6 +21,7 @@ export function RefPicker({
   initialHead: string;
   onApply: (range: string) => void;
 }) {
+  const t = useT();
   const [base, setBase] = useState(initialBase);
   const [head, setHead] = useState(initialHead);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function RefPicker({
   function apply() {
     const parsed = parseRange(`${base}...${head}`);
     if (parsed === null) {
-      setError('Mỗi vế phải có tên nhánh hoặc hash.');
+      setError(t('repo.refPicker.invalid'));
       return;
     }
     setError(null);
@@ -43,7 +45,7 @@ export function RefPicker({
       <Box sx={{display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-end'}}>
         <Box sx={{flexGrow: 1, minWidth: '200px'}}>
           <FormControl>
-            <FormControl.Label>Cơ sở (base)</FormControl.Label>
+            <FormControl.Label>{t('repo.refPicker.base')}</FormControl.Label>
             <TextInput
               value={base}
               list={datalistId('base')}
@@ -51,13 +53,13 @@ export function RefPicker({
                 setBase(e.target.value);
               }}
               block
-              placeholder="main hoặc hash"
+              placeholder={t('repo.refPicker.basePlaceholder')}
             />
           </FormControl>
         </Box>
         <Box sx={{flexGrow: 1, minWidth: '200px'}}>
           <FormControl>
-            <FormControl.Label>Đầu (head)</FormControl.Label>
+            <FormControl.Label>{t('repo.refPicker.head')}</FormControl.Label>
             <TextInput
               value={head}
               list={datalistId('head')}
@@ -65,7 +67,7 @@ export function RefPicker({
                 setHead(e.target.value);
               }}
               block
-              placeholder="sua-nha-x hoặc hash"
+              placeholder={t('repo.refPicker.headPlaceholder')}
             />
           </FormControl>
         </Box>
@@ -75,7 +77,7 @@ export function RefPicker({
             apply();
           }}
         >
-          So sánh
+          {t('repo.refPicker.compare')}
         </Button>
       </Box>
       <datalist id={datalistId('base')}>

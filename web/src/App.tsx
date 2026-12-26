@@ -1,8 +1,9 @@
-import {createBrowserRouter, Navigate, Outlet, RouterProvider} from 'react-router-dom';
+import {createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation} from 'react-router-dom';
 
 import {AuthProvider} from './auth/AuthContext';
 import {RequireAuth} from './auth/RequireAuth';
 import {PageShell} from './components/AppHeader';
+import {ErrorBoundary} from './components/ErrorBoundary';
 import {BranchesPage} from './pages/BranchesPage';
 import {PullPage} from './pages/pulls/PullPage';
 import {PullsPage} from './pages/pulls/PullsPage';
@@ -46,9 +47,12 @@ function OrgShellWrap({tab, children}: {tab: 'repos' | 'people' | 'teams' | 'set
 }
 
 function Shell() {
+  const {pathname, search} = useLocation();
   return (
     <PageShell>
-      <Outlet />
+      <ErrorBoundary resetKey={`${pathname}${search}`}>
+        <Outlet />
+      </ErrorBoundary>
     </PageShell>
   );
 }
@@ -119,7 +123,7 @@ export const appRoutes = [
       {path: '/orgs/:org/teams', element: <OrgTeamsPage />},
       {path: '/orgs/:org/teams/:slug', element: <OrgTeamPage />},
       {path: '/orgs/:org/settings', element: <OrgSettingsPage />},
-      // Trang hồ sơ `/:owner` (P6-11, đặt sau mọi route cố định để không đè):
+      // Trang hồ sơ `/:owner` (đặt sau mọi route cố định để không đè):
       // người dùng và tổ chức dùng chung; `/orgs/:org` cũ vẫn chạy.
       {path: '/:owner', element: <ProfilePage />},
       {path: '*', element: <NotFoundPage />},

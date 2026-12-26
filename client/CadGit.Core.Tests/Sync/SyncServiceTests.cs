@@ -228,6 +228,78 @@ public class SyncServiceTests : IDisposable
         Assert.Contains(headA0, log);
     }
 
+    /// <summary>Bọc working tree, đếm số lần đọc toàn bộ entity (fixture của test P5-19).</summary>
+    private sealed class CountingWt : IWorkingTree
+    {
+        private readonly IWorkingTree _inner;
+        public int ListEntitiesCalls;
+        public CountingWt(IWorkingTree inner) { _inner = inner; }
+        public string Units => _inner.Units;
+        public IReadOnlyDictionary<string, LayerInfo> ListLayers() => _inner.ListLayers();
+        public IReadOnlyList<WtEntity> ListEntities(IReadOnlyCollection<string> trackedLayerKeys)
+        {
+            ListEntitiesCalls++;
+            return _inner.ListEntities(trackedLayerKeys);
+        }
+        public void AssignOid(string handle, string oid) => _inner.AssignOid(handle, oid);
+        public void AssignOids(IReadOnlyList<KeyValuePair<string, string>> assignments) => _inner.AssignOids(assignments);
+        public void ApplyOperations(IReadOnlyList<WtOperation> ops) => _inner.ApplyOperations(ops);
+        public string? ReadSyncCommit() => _inner.ReadSyncCommit();
+        public void WriteSyncCommit(string? commit) => _inner.WriteSyncCommit(commit);
+    }
+
+    // Fixture tự dựng: n đường thẳng, hai bên cùng sửa đường đầu tiên, giải bằng "Giữ của tôi".
+    private async Task<(int Calls, string Merge)> FinishMergeListCalls(int n, string tag)
+    {
+        var fake = new FakeCadGitClient();
+        var service = Service(fake);
+        string OidOf(int i) => "3f2a9c10-7b1e-4d2a-9c55-" + (i + 1).ToString("x12");
+        JArray Lines(double firstX)
+        {
+            var arr = new JArray();
+            for (var i = 0; i < n; i++)
+                arr.Add(LineEntity((0x100 + i).ToString("X"), "A", OidOf(i), i == 0 ? firstX : 10.0 + i));
+            return arr;
+        }
+        var a = SetupSide("a" + tag);
+        WriteWt(a.Path, Lines(5.0), null);
+        a.Wt = JsonWorkingTree.Open(a.Path);
+        await CommitAll(service, a, "goc");
+        await service.PushAsync(a.Repo);
+        var b = await CloneAs(fake, "b" + tag);
+
+        WriteWt(a.Path, Lines(50.0), a.Wt.ReadSyncCommit());
+        a.Wt = JsonWorkingTree.Open(a.Path);
+        await CommitAll(service, a, "sua A");
+        await service.PushAsync(a.Repo);
+
+        WriteWt(b.Path, Lines(70.0), b.Wt.ReadSyncCommit());
+        b.Wt = JsonWorkingTree.Open(b.Path);
+        await CommitAll(service, b, "sua B");
+        var pulled = await service.PullAsync(b.Repo, b.Wt, Author);
+        Assert.Equal(PullOutcome.Conflicts, pulled.Outcome);
+        await service.ResolveAsync(b.Repo, b.Wt,
+            new Dictionary<string, ConflictChoice> { [OidOf(0)] = ConflictChoice.KeepOurs });
+
+        var counting = new CountingWt(b.Wt);
+        var merge = await service.FinishMergeAsync(b.Repo, counting, "gop", Author);
+        var snap = b.Repo.LoadSnapshot(merge);
+        Assert.Equal(n, snap.Objects.Count);
+        Assert.Equal(LineBlob(LineEntity("x", "A", null, 70.0)), snap.Objects[OidOf(0)].Blob);
+        Assert.Equal(LineBlob(LineEntity("x", "A", null, 10.0 + (n - 1))), snap.Objects[OidOf(n - 1)].Blob);
+        Assert.True(b.Repo.Objects.Has(snap.Objects[OidOf(n - 1)].Blob));
+        return (counting.ListEntitiesCalls, merge);
+    }
+
+    [Fact]
+    public async Task FinishMerge_SoLanListEntitiesKhongPhuThuocSoObject()
+    {
+        var small = await FinishMergeListCalls(5, "s");
+        var large = await FinishMergeListCalls(500, "l");
+        Assert.Equal(small.Calls, large.Calls);
+        Assert.True(large.Calls <= 4, "số lần ListEntities = " + large.Calls);
+    }
+
     [Fact]
     public async Task S4_XoaSua_BaoXungDot()
     {
@@ -327,7 +399,7 @@ public class SyncServiceTests : IDisposable
     [Fact]
     public async Task S21_PushNhanhMoi_KhongCoObjectMoi_KhongSap()
     {
-        // P4-04b: nhánh mới trỏ vào commit đã có trên server → `needed` rỗng.
+        // nhánh mới trỏ vào commit đã có trên server → `needed` rỗng.
         // Trước khi sửa, `timings["has"]`/`["upload"]` thiếu nên push ném
         // KeyNotFoundException SAU khi ref đã đổi.
         var fake = new FakeCadGitClient();
@@ -454,7 +526,7 @@ public class SyncServiceTests : IDisposable
         await Assert.ThrowsAsync<CoreException>(() => service.SwitchAsync(a.Repo, a.Wt, "phu"));
     }
 
-    // ---------------------------------------------------------------- P7-05: layer của đội khác
+    // ---------------------------------------------------------------- layer của đội khác
 
     private sealed class PromptUi : ISyncUi, IForeignLayerPrompt
     {

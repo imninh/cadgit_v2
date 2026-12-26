@@ -16,12 +16,24 @@ namespace CadGit.AutoCAD.Ui
     public sealed class CommandPanel : IDisposable
     {
         private readonly PaletteSet _paletteSet;
+        private readonly CommandView _view;
         private bool _disposed;
 
         public CommandPanel()
         {
+            _view = new CommandView();
             _paletteSet = new PaletteSet("cadgit");
-            _paletteSet.Add("Lệnh", new CommandView());
+            _paletteSet.Add("Lệnh", _view);
+        }
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: đọc và bấm nút như người dùng.</summary>
+        internal Control ViewForTest => _view;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: palette đang hiện; gán false như bấm nút đóng của palette.</summary>
+        internal bool ShownForTest
+        {
+            get => !_disposed && _paletteSet.Visible;
+            set { if (!_disposed) _paletteSet.Visible = value; }
         }
 
         public void Show()
@@ -80,6 +92,9 @@ namespace CadGit.AutoCAD.Ui
     public class PanelCommand
     {
         private static CommandPanel? _panel;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: bảng lệnh đã tạo (null khi chưa chạy CG_PANEL).</summary>
+        internal static CommandPanel? Current => _panel;
 
         [CommandMethod("CG_PANEL")]
         public void Panel()

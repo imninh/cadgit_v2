@@ -2,12 +2,15 @@ import {MarkGithubIcon} from '@primer/octicons-react';
 import {Box, Button, Link} from '@primer/react';
 import {Link as RouterLink} from 'react-router-dom';
 
+import {useT} from '../i18n';
+
 /**
  * Nút đăng nhập OAuth (chỉ hiện nhà cung cấp có trong `/auth/config`).
  * Dùng biểu tượng + câu chữ chuẩn của từng nhà cung cấp cho nút đăng nhập
  * (cho phép theo Bẫy P6-08; không dùng trang trí chỗ khác).
  */
 export function OAuthButtons({providers}: {providers: string[]}) {
+  const t = useT();
   if (providers.length === 0) return null;
   return (
     <Box>
@@ -27,7 +30,7 @@ export function OAuthButtons({providers}: {providers: string[]}) {
           block
           sx={{mb: 2}}
         >
-          Tiếp tục với Google
+          {t('account.oauth.google')}
         </Button>
       ) : null}
       {providers.includes('github') ? (
@@ -38,7 +41,7 @@ export function OAuthButtons({providers}: {providers: string[]}) {
           block
           sx={{mb: 2}}
         >
-          Tiếp tục với GitHub
+          {t('account.oauth.github')}
         </Button>
       ) : null}
     </Box>
@@ -47,14 +50,15 @@ export function OAuthButtons({providers}: {providers: string[]}) {
 
 /** Liên kết điều khoản (văn bản thật từ P8-04). */
 export function TermsLinks() {
+  const t = useT();
   return (
     <>
       <Link as={RouterLink} to="/terms">
-        Điều khoản dịch vụ
+        {t('account.terms.terms')}
       </Link>
-      {' và '}
+      {t('account.terms.and')}
       <Link as={RouterLink} to="/privacy">
-        Chính sách quyền riêng tư
+        {t('account.terms.privacy')}
       </Link>
     </>
   );

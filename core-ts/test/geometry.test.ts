@@ -263,6 +263,29 @@ describe('blobToFeature - chu', () => {
     expect(feature?.properties.text).toBe('Nha A');
   });
 
+  it('Text can le suy ra (giua, phai, Middle, TL) neo theo alignPoint', () => {
+    for (const align of [{ hAlign: 1 }, { hAlign: 2 }, { hAlign: 4 }, { vAlign: 3 }, { hAlign: 1, vAlign: 2 }]) {
+      const feature = featureOf({
+        type: 'Text',
+        // position cu (gia tri suy ra) khac diem can: hinh hien thi theo diem can.
+        geom: { position: [1, 2, 0], height: 2.5, rotation: 0, contents: 'Nha', style: 'Standard', ...align, alignPoint: [12.3456784, -7.6543216, 0] },
+        props: PROPS,
+      });
+      expect(feature?.geometry).toEqual({ type: 'Point', coordinates: [12.345678, -7.654322] });
+    }
+  });
+
+  it('Text Aligned va Fit neo theo position (diem dau do nguoi ve dat)', () => {
+    for (const hAlign of [3, 5]) {
+      const feature = featureOf({
+        type: 'Text',
+        geom: { position: [1, 2, 0], height: 2.5, rotation: 0, contents: 'Nha', style: 'Standard', hAlign, alignPoint: [21, 2, 0] },
+        props: PROPS,
+      });
+      expect(feature?.geometry).toEqual({ type: 'Point', coordinates: [1, 2] });
+    }
+  });
+
   it('MText ra Point va co properties.text', () => {
     const feature = featureOf({
       type: 'MText',

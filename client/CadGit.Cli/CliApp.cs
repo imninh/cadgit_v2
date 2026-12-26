@@ -49,32 +49,33 @@ public static class CliApp
                 case "help":
                 case "--help":
                 case "-h":
+                    NoMoreArgs(command, rest);
                     PrintHelp(Out);
                     return 0;
                 case "login": return CmdLogin(rest, Out, err);
-                case "whoami": return CmdWhoami(Out, err);
+                case "whoami": NoMoreArgs(command, rest); return CmdWhoami(Out, err);
                 case "init": return CmdInit(rest, wtSpec, repoDir, Out, err);
 
                 case "import": return CmdImport(rest, wtSpec, repoDir, Out, err);
 
                 case "remote": return CmdRemote(rest, wtSpec, repoDir, Out, err);
 
-                case "--version": return CmdVersion(Out);
+                case "--version": NoMoreArgs(command, rest); return CmdVersion(Out);
                 case "clone": return CmdClone(rest, wtSpec, repoDir, Out, err, json);
                 case "add": return CmdAdd(rest, wtSpec, repoDir, Out, err);
-                case "status": return CmdStatus(wtSpec, repoDir, Out, err, json, rest);
+                case "status": NoMoreArgs(command, rest); return CmdStatus(wtSpec, repoDir, Out, err, json);
                 case "commit": return CmdCommit(rest, wtSpec, repoDir, Out, err, json);
                 case "log": return CmdLog(rest, wtSpec, repoDir, Out, err, json);
-                case "diff": return CmdDiff(wtSpec, repoDir, Out, err, json);
+                case "diff": NoMoreArgs(command, rest); return CmdDiff(wtSpec, repoDir, Out, err, json);
                 case "branch": return CmdBranch(rest, wtSpec, repoDir, Out, err, json);
                 case "switch": return CmdSwitch(rest, wtSpec, repoDir, Out, err);
-                case "fetch": return CmdFetch(wtSpec, repoDir, Out, err);
-                case "pull": return CmdPull(rest, wtSpec, repoDir, Out, err, json);
-                case "push": return CmdPush(wtSpec, repoDir, Out, err, json);
+                case "fetch": NoMoreArgs(command, rest); return CmdFetch(wtSpec, repoDir, Out, err);
+                case "pull": NoMoreArgs(command, rest); return CmdPull(wtSpec, repoDir, Out, err, json);
+                case "push": NoMoreArgs(command, rest); return CmdPush(wtSpec, repoDir, Out, err, json);
                 case "merge": return CmdMerge(rest, wtSpec, repoDir, Out, err, json);
                 case "resolve": return CmdResolve(rest, wtSpec, repoDir, Out, err);
                 case "revert": return CmdRevert(rest, wtSpec, repoDir, Out, err);
-                case "license": return CmdLicense(Out);
+                case "license": NoMoreArgs(command, rest); return CmdLicense(Out);
                 default:
                     err.WriteLine("lệnh lạ: " + remaining[0]);
                     return 1;
@@ -87,7 +88,7 @@ public static class CliApp
         }
         catch (OperationCanceledException ex)
         {
-            // P7-05: người dùng trả lời "không" khi được hỏi về layer của đội khác.
+            // người dùng trả lời "không" khi được hỏi về layer của đội khác.
             err.WriteLine(ex.Message);
             return 1;
         }
@@ -106,7 +107,7 @@ public static class CliApp
             err.WriteLine("lỗi server (" + ex.Status + " " + ex.Code + "): " + ex.Message);
             return 1;
         }
-        catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UriFormatException || ex is ArgumentException)
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException || ex is UriFormatException || ex is ArgumentException)
         {
             err.WriteLine("lỗi: " + ex.Message);
             return 1;
@@ -123,7 +124,7 @@ public static class CliApp
         public void Warn(string message) { _err.WriteLine("cảnh báo: " + message); }
 
         /// <summary>
-        /// P7-05 (D48): cảnh báo sửa layer của đội khác. Có người gõ được thì hỏi tiếp hay dừng;
+        /// cảnh báo sửa layer của đội khác. Có người gõ được thì hỏi tiếp hay dừng;
         /// chạy trong script (stdin bị chuyển hướng) thì chỉ in cảnh báo và đi tiếp, không bao giờ chặn.
         /// </summary>
         public System.Threading.Tasks.Task<bool> ConfirmForeignLayersAsync(IReadOnlyList<ForeignLayerInfo> layers, System.Threading.CancellationToken ct)
@@ -139,16 +140,52 @@ public static class CliApp
     private sealed class Context
     {
         public LocalRepo Repo;
-        public IWorkingTree Wt;
+        private IWorkingTree? _wt;
+        /// <summary>Bản vẽ; lệnh mở với `needDrawing: false` không được đụng tới.</summary>
+        public IWorkingTree Wt
+        {
+            get => _wt ?? throw new InvalidOperationException("lệnh này không mở bản vẽ");
+            set => _wt = value;
+        }
         public CadGitClient? Client;
         public ISyncUi Ui;
-        public Context(LocalRepo repo, IWorkingTree wt, CadGitClient? client, ISyncUi ui)
+        public Context(LocalRepo repo, IWorkingTree? wt, CadGitClient? client, ISyncUi ui)
         {
             Repo = repo;
-            Wt = wt;
+            _wt = wt;
             Client = client;
             Ui = ui;
         }
+    }
+
+    /// <summary>
+    /// Lệnh không nhận thêm tham số. Bỏ qua im lặng một cờ gõ sai là nguy hiểm: `revert --selct x`
+    /// từng bỏ mọi thay đổi.
+    /// </summary>
+    private static void NoMoreArgs(string command, List<string> rest, int accepted = 0)
+    {
+        if (rest.Count > accepted) throw UnknownArg(command, rest[accepted]);
+    }
+
+    private static ArgumentException UnknownArg(string command, string arg) =>
+        new ArgumentException(command + " không nhận tham số: " + arg + " (xem cadgit help)");
+
+    /// <summary>Giá trị đứng sau cờ `rest[i]`; `i` dời tới giá trị đó.</summary>
+    private static string ValueAfter(string command, List<string> rest, ref int i)
+    {
+        if (i + 1 >= rest.Count) throw new ArgumentException(command + ": thiếu giá trị sau " + rest[i]);
+        return rest[++i];
+    }
+
+    /// <summary>
+    /// Các id đứng sau `--select`, tới cờ kế tiếp. Dừng ở cả cờ một gạch (`-m`): id luôn bắt đầu bằng
+    /// chữ (`oid:`, `handle:`, `layer:`).
+    /// </summary>
+    private static void AddSelected(string command, List<string> rest, ref int i, List<string> selected)
+    {
+        int before = selected.Count;
+        while (i + 1 < rest.Count && !rest[i + 1].StartsWith("-", StringComparison.Ordinal)) selected.Add(rest[++i]);
+        if (selected.Count == before) throw new ArgumentException(command + ": thiếu id sau --select (xem id bằng cadgit status; bỏ mọi thay đổi: revert --all)");
     }
 
     private const string DefaultSpec = "json:./drawing.json";
@@ -242,7 +279,7 @@ public static class CliApp
         return wtPath + ".cadgit";
     }
 
-    private static Context OpenContext(string? wtSpec, string? repoDir, TextWriter err, bool needServer)
+    private static Context OpenContext(string? wtSpec, string? repoDir, TextWriter err, bool needServer, bool needDrawing = true)
     {
         var spec = ResolveSpec(wtSpec);
         var wtPath = StripSpecPrefix(spec);
@@ -253,16 +290,17 @@ public static class CliApp
         if (!Directory.Exists(repoPath))
             throw new ArgumentException("Không thấy kho: " + repoPath + " (chạy init/clone trước)");
         var repo = LocalRepo.Open(repoPath);
-        var wt = OpenWt(wtPath, SpecIsDxf(spec));
+        // Push chỉ dùng kho: nạp bản vẽ 500.000 object tốn hơn 1 GB mà không để làm gì.
+        var wt = needDrawing ? OpenWt(wtPath, SpecIsDxf(spec)) : null;
         CadGitClient? client = null;
         if (needServer)
-            client = CreateClient();
+            client = CreateClient(err);
         return new Context(repo, wt, client, new ConsoleUi(err));
     }
 
-    private static CadGitClient CreateClient()
+    private static CadGitClient CreateClient(TextWriter err)
     {
-        var config = CliConfig.Load();
+        var config = CliConfig.Load(err);
         var server = Environment.GetEnvironmentVariable("CADGIT_SERVER") ?? config.Server;
         var token = Environment.GetEnvironmentVariable("CADGIT_TOKEN") ?? config.Token;
         if (string.IsNullOrEmpty(server) || string.IsNullOrEmpty(token))
@@ -270,9 +308,9 @@ public static class CliApp
         return new CadGitClient(server, token);
     }
 
-    private static CommitAuthor AuthorOf()
+    private static CommitAuthor AuthorOf(TextWriter err)
     {
-        var config = CliConfig.Load();
+        var config = CliConfig.Load(err);
         if (config.AuthorId <= 0 || string.IsNullOrEmpty(config.AuthorName))
             throw new ArgumentException("Chưa đăng nhập (chạy: cadgit login ... trước)");
         return new CommitAuthor(config.AuthorId, config.AuthorName);
@@ -301,13 +339,13 @@ public static class CliApp
         Out.WriteLine("  log [--limit n]                    lịch sử commit");
         Out.WriteLine("  diff                               thay đổi đang có (kèm blob)");
         Out.WriteLine("  branch [tên]                       liệt kê / tạo nhánh");
-        Out.WriteLine("  switch <tên>                       đổi nhánh");
+        Out.WriteLine("  switch <tên>                       đổi nhánh (chỉ có trên máy chủ thì tạo nhánh cục bộ từ origin/<tên>)");
         Out.WriteLine("  fetch                              tải object + cập nhật remote");
         Out.WriteLine("  pull                               fetch + gộp vào nhánh hiện tại");
         Out.WriteLine("  push                               đẩy nhánh hiện tại");
         Out.WriteLine("  merge <nhánh>                      gộp nhánh vào hiện tại");
         Out.WriteLine("  resolve [--keep-ours O|--take-theirs O|--keep-both O] -m <lời-nhắn>");
-        Out.WriteLine("  revert [--select <id>...]          đưa mục được chọn về trạng thái HEAD");
+        Out.WriteLine("  revert --select <id>... | --all    đưa mục được chọn, hoặc mọi thay đổi, về trạng thái HEAD");
         Out.WriteLine("  license                            in giấy phép sử dụng (EULA)");
         Out.WriteLine("  --version                          in phiên bản CLI");
     }
@@ -320,8 +358,9 @@ public static class CliApp
         string? token = Environment.GetEnvironmentVariable("CADGIT_TOKEN");
         for (int i = 0; i < rest.Count; i++)
         {
-            if (rest[i] == "--server" && i + 1 < rest.Count) server = rest[++i];
-            else if (rest[i] == "--token" && i + 1 < rest.Count) token = rest[++i];
+            if (rest[i] == "--server") server = ValueAfter("login", rest, ref i);
+            else if (rest[i] == "--token") token = ValueAfter("login", rest, ref i);
+            else throw UnknownArg("login", rest[i]);
         }
         if (string.IsNullOrEmpty(server) || string.IsNullOrEmpty(token))
         {
@@ -331,7 +370,7 @@ public static class CliApp
         using (var client = new CadGitClient(server, token))
         {
             var me = client.GetMeAsync().GetAwaiter().GetResult();
-            var config = CliConfig.Load();
+            var config = CliConfig.Load(err);
             config.Server = server.TrimEnd('/');
             config.Token = token;
             config.AuthorId = me.Id;
@@ -344,7 +383,7 @@ public static class CliApp
 
     private static int CmdWhoami(TextWriter Out, TextWriter err)
     {
-        using (var client = CreateClient())
+        using (var client = CreateClient(err))
         {
             var me = client.GetMeAsync().GetAwaiter().GetResult();
             Out.WriteLine(me.Login + " (id " + me.Id + ")");
@@ -364,8 +403,9 @@ public static class CliApp
         string? remote = null;
         for (int i = 0; i < rest.Count; i++)
         {
-            if (rest[i] == "--units" && i + 1 < rest.Count) units = rest[++i];
-            else if (rest[i] == "--remote" && i + 1 < rest.Count) remote = rest[++i];
+            if (rest[i] == "--units") units = ValueAfter("init", rest, ref i);
+            else if (rest[i] == "--remote") remote = ValueAfter("init", rest, ref i);
+            else throw UnknownArg("init", rest[i]);
         }
         var spec = wtSpec != null && !wtSpec.StartsWith("json:") && !wtSpec.StartsWith("dxf:")
             ? wtSpec
@@ -421,7 +461,7 @@ public static class CliApp
             else if (rest[i] == "--explode-blocks") explode = true;
             else if (rest[i] == "--remote" && i + 1 < rest.Count) remote = rest[++i];
             else if (!rest[i].StartsWith("--") && source == null) source = rest[i];
-            else { err.WriteLine("dùng: import <file.dxf> [--wt dxf:<bản-vẽ>] [--repo <thư-mục>] [--layers A,B] [--units m] [--explode-blocks] [--remote <owner>/<repo>]"); return 1; }
+            else { err.WriteLine("import không nhận tham số: " + rest[i]); err.WriteLine("dùng: import <file.dxf> [--wt dxf:<bản-vẽ>] [--repo <thư-mục>] [--layers A,B] [--units m] [--explode-blocks] [--remote <owner>/<repo>]"); return 1; }
         }
         if (string.IsNullOrEmpty(source))
         {
@@ -477,6 +517,7 @@ public static class CliApp
 
     private static int CmdRemote(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err)
     {
+        NoMoreArgs("remote", rest, 2);
         if (rest.Count != 2 || rest[0] != "set")
         {
             err.WriteLine("dùng: remote set <owner>/<repo>");
@@ -501,6 +542,7 @@ public static class CliApp
 
     private static int CmdClone(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
     {
+        NoMoreArgs("clone", rest, 1);
         if (rest.Count < 1 || !rest[0].Contains("/"))
         {
             err.WriteLine("dùng: clone <owner>/<repo>");
@@ -535,7 +577,6 @@ public static class CliApp
                 err.WriteLine("Thư mục đã tồn tại và không rỗng: " + targetDir);
                 return 1;
             }
-            Directory.CreateDirectory(targetDir);
             wtPath = Path.Combine(targetDir, repoName + ".dxf");
             spec = "dxf:" + wtPath;
             repoPath = wtPath + ".cadgit";
@@ -552,26 +593,65 @@ public static class CliApp
             repoPath = ResolveRepoDir(repoDir, wtPath);
         }
 
-        using (var client = CreateClient())
+        using (var client = CreateClient(err))
         {
             var info = client.GetRepoAsync(parts[0], parts[1]).GetAwaiter().GetResult();
-            var repo = LocalRepo.Init(repoPath, new RepoConfig
-            {
-                Remote = null,
-                TrackedLayers = new List<string>(),
-                Units = info.Units,
-                AutoSave = true,
-                Format = 1,
-            });
-            var wt = CreateWt(wtPath, info.Units, SpecIsDxf(spec));
-            var service = new SyncService(client, new ConsoleUi(err));
-            var head = service.CloneAsync(repo, wt, parts[0], parts[1]).GetAwaiter().GetResult();
+            var head = CloneInto(client, info, parts[0], parts[1], wtPath, SpecIsDxf(spec), repoPath, targetDir, err);
             if (json) Out.WriteLine(new JObject { ["head"] = head }.ToString(Formatting.None));
             else if (targetDir != null)
                 Out.WriteLine("Đã clone " + parts[0] + "/" + parts[1] + " vào " + targetDir
                     + ", HEAD " + head.Substring(0, 8) + ". Gõ: cd \"" + parts[1] + "\"");
             else Out.WriteLine("Đã clone xong, HEAD " + head.Substring(0, 8));
             return 0;
+        }
+    }
+
+    /// <summary>Clone hỏng ở bất kỳ bước nào thì xóa mọi thứ vừa tạo, để chạy lại được ngay.</summary>
+    private static string CloneInto(
+        CadGitClient client, RepoInfo info, string owner, string repoName,
+        string wtPath, bool isDxf, string repoPath, string? targetDir, TextWriter err)
+    {
+        if (Directory.Exists(repoPath))
+            throw new ArgumentException("Kho đã tồn tại: " + repoPath);
+        bool ownsTarget = targetDir != null && !Directory.Exists(targetDir);
+        if (ownsTarget) Directory.CreateDirectory(targetDir!);
+        bool done = false;
+        try
+        {
+            using (var staged = StagedRepo.Create(repoPath, new RepoConfig
+            {
+                Remote = null,
+                TrackedLayers = new List<string>(),
+                Units = info.Units,
+                AutoSave = true,
+                Format = 1,
+            }))
+            {
+                var service = new SyncService(client, new ConsoleUi(err));
+                var head = service.CloneFetchAsync(staged.Repo, owner, repoName, info).GetAwaiter().GetResult();
+                var repo = staged.Publish();
+                service.ApplyClone(repo, CreateWt(wtPath, info.Units, isDxf), head);
+                staged.Complete();
+                done = true;
+                return head;
+            }
+        }
+        finally
+        {
+            if (!done) RemovePartialClone(wtPath, ownsTarget ? targetDir : null);
+        }
+    }
+
+    private static void RemovePartialClone(string wtPath, string? targetDir)
+    {
+        try
+        {
+            File.Delete(wtPath);
+            if (targetDir != null) Directory.Delete(targetDir);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            // Không che lỗi gốc của clone.
         }
     }
 
@@ -588,6 +668,7 @@ public static class CliApp
 
     private static int CmdAdd(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err)
     {
+        NoMoreArgs("add", rest, 1);
         if (rest.Count < 1)
         {
             err.WriteLine("dùng: add <layer>");
@@ -599,13 +680,8 @@ public static class CliApp
         return 0;
     }
 
-    private static int CmdStatus(string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json, List<string> rest)
+    private static int CmdStatus(string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
     {
-        if (rest.Count > 0)
-        {
-            err.WriteLine("status không nhận tham số");
-            return 1;
-        }
         var ctx = OpenContext(wtSpec, repoDir, err, false);
         var result = StatusService.Compute(ctx.Repo, ctx.Wt);
         if (json)
@@ -643,12 +719,9 @@ public static class CliApp
         List<string>? selected = null;
         for (int i = 0; i < rest.Count; i++)
         {
-            if (rest[i] == "-m" && i + 1 < rest.Count) message = rest[++i];
-            else if (rest[i] == "--select")
-            {
-                selected = new List<string>();
-                while (i + 1 < rest.Count && !rest[i + 1].StartsWith("--")) selected.Add(rest[++i]);
-            }
+            if (rest[i] == "-m") message = ValueAfter("commit", rest, ref i);
+            else if (rest[i] == "--select") AddSelected("commit", rest, ref i, selected ??= new List<string>());
+            else throw UnknownArg("commit", rest[i]);
         }
         if (string.IsNullOrEmpty(message))
         {
@@ -656,11 +729,13 @@ public static class CliApp
             return 1;
         }
         var ctx = OpenContext(wtSpec, repoDir, err, false);
+        // Cảnh báo layer và commit dùng chung một lần quét bản vẽ.
+        ctx.Wt = WorkingTreeScan.Of(ctx.Wt);
         WarnForeignLayersBeforeCommit(ctx, selected);
         using (var client = new CadGitClient("http://localhost", "khong-dung"))
         {
             var service = new SyncService(client, new ConsoleUi(err));
-            var hash = service.CommitAsync(ctx.Repo, ctx.Wt, selected, message, AuthorOf()).GetAwaiter().GetResult();
+            var hash = service.CommitAsync(ctx.Repo, ctx.Wt, selected, message, AuthorOf(err)).GetAwaiter().GetResult();
             if (json) Out.WriteLine(new JObject { ["commit"] = hash }.ToString(Formatting.None));
             else Out.WriteLine("Đã commit " + hash.Substring(0, 8));
             return 0;
@@ -668,7 +743,7 @@ public static class CliApp
     }
 
     /// <summary>
-    /// P7-05 (D48): trước commit, nếu kho có remote và đã đăng nhập thì hỏi server layer nào bị sửa
+    /// trước commit, nếu kho có remote và đã đăng nhập thì hỏi server layer nào bị sửa
     /// thuộc đội khác; có thì cảnh báo và hỏi tiếp hay dừng. Commit vẫn cục bộ: không đăng nhập,
     /// không có remote hay mất mạng thì bỏ qua âm thầm. `selected` null = mọi mục commit được.
     /// </summary>
@@ -707,7 +782,9 @@ public static class CliApp
         int limit = 50;
         for (int i = 0; i < rest.Count; i++)
         {
-            if (rest[i] == "--limit" && i + 1 < rest.Count && int.TryParse(rest[i + 1], out var parsed)) { limit = parsed; i++; }
+            if (rest[i] != "--limit") throw UnknownArg("log", rest[i]);
+            var value = ValueAfter("log", rest, ref i);
+            if (!int.TryParse(value, out limit) || limit < 1) throw new ArgumentException("log: --limit phải là số nguyên dương: " + value);
         }
         var ctx = OpenContext(wtSpec, repoDir, err, false);
         var head = ctx.Repo.Refs.ReadHead().Hash;
@@ -779,6 +856,7 @@ public static class CliApp
 
     private static int CmdBranch(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
     {
+        NoMoreArgs("branch", rest, 1);
         var ctx = OpenContext(wtSpec, repoDir, err, false);
         if (rest.Count == 0)
         {
@@ -808,6 +886,7 @@ public static class CliApp
 
     private static int CmdSwitch(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err)
     {
+        NoMoreArgs("switch", rest, 1);
         if (rest.Count < 1)
         {
             err.WriteLine("dùng: switch <tên>");
@@ -851,13 +930,8 @@ public static class CliApp
         return remote.Owner;
     }
 
-    private static int CmdPull(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
+    private static int CmdPull(string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
     {
-        if (rest.Count > 0)
-        {
-            err.WriteLine("pull không nhận tham số");
-            return 1;
-        }
         var ctx = OpenContext(wtSpec, repoDir, err, true);
         var client = ctx.Client!;
         using (client)
@@ -869,7 +943,7 @@ public static class CliApp
                 service.FetchAsync(ctx.Repo, OwnerOf(ctx.Repo), ctx.Repo.Config.Remote!.Repo).GetAwaiter().GetResult();
                 PrintLayerSummary(ctx.Repo, Out);
             }
-            var result = service.PullAsync(ctx.Repo, ctx.Wt, AuthorOf()).GetAwaiter().GetResult();
+            var result = service.PullAsync(ctx.Repo, ctx.Wt, AuthorOf(err)).GetAwaiter().GetResult();
             if (json) Out.WriteLine(new JObject { ["outcome"] = result.Outcome.ToString(), ["head"] = result.Head }.ToString(Formatting.None));
             else Out.WriteLine("pull: " + result.Outcome + " (" + result.Head.Substring(0, 8) + ")");
             if (result.Outcome == PullOutcome.Conflicts)
@@ -883,7 +957,7 @@ public static class CliApp
 
     private static int CmdPush(string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
     {
-        var ctx = OpenContext(wtSpec, repoDir, err, true);
+        var ctx = OpenContext(wtSpec, repoDir, err, true, needDrawing: false);
         var client = ctx.Client!;
         using (client)
         {
@@ -907,6 +981,7 @@ public static class CliApp
 
     private static int CmdMerge(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
     {
+        NoMoreArgs("merge", rest, 1);
         if (rest.Count < 1)
         {
             err.WriteLine("dùng: merge <nhánh>");
@@ -916,7 +991,7 @@ public static class CliApp
         using (var client = new CadGitClient("http://localhost", "khong-dung"))
         {
             var service = new SyncService(client, new ConsoleUi(err));
-            var result = service.MergeAsync(ctx.Repo, ctx.Wt, rest[0], AuthorOf()).GetAwaiter().GetResult();
+            var result = service.MergeAsync(ctx.Repo, ctx.Wt, rest[0], AuthorOf(err)).GetAwaiter().GetResult();
             if (json) Out.WriteLine(new JObject { ["outcome"] = result.Outcome.ToString(), ["head"] = result.Head }.ToString(Formatting.None));
             else Out.WriteLine("merge: " + result.Outcome + " (" + result.Head.Substring(0, 8) + ")");
             if (result.Outcome == PullOutcome.Conflicts)
@@ -934,13 +1009,14 @@ public static class CliApp
         string? message = null;
         for (int i = 0; i < rest.Count; i++)
         {
-            if ((rest[i] == "--keep-ours" || rest[i] == "--take-theirs" || rest[i] == "--keep-both") && i + 1 < rest.Count)
+            if (rest[i] == "--keep-ours" || rest[i] == "--take-theirs" || rest[i] == "--keep-both")
             {
                 var kind = rest[i] == "--keep-ours" ? ConflictChoice.KeepOurs
                     : rest[i] == "--take-theirs" ? ConflictChoice.TakeTheirs : ConflictChoice.KeepBoth;
-                choices[rest[++i]] = kind;
+                choices[ValueAfter("resolve", rest, ref i)] = kind;
             }
-            else if (rest[i] == "-m" && i + 1 < rest.Count) message = rest[++i];
+            else if (rest[i] == "-m") message = ValueAfter("resolve", rest, ref i);
+            else throw UnknownArg("resolve", rest[i]);
         }
         if (string.IsNullOrEmpty(message))
         {
@@ -952,22 +1028,28 @@ public static class CliApp
         {
             var service = new SyncService(client, new ConsoleUi(err));
             service.ResolveAsync(ctx.Repo, ctx.Wt, choices).GetAwaiter().GetResult();
-            var hash = service.FinishMergeAsync(ctx.Repo, ctx.Wt, message, AuthorOf()).GetAwaiter().GetResult();
+            var hash = service.FinishMergeAsync(ctx.Repo, ctx.Wt, message, AuthorOf(err)).GetAwaiter().GetResult();
             Out.WriteLine("Đã gộp xong " + hash.Substring(0, 8));
             return 0;
         }
     }
 
+    private const string RevertUsage = "dùng: revert --select <id>... (chỉ các mục này) hoặc revert --all (bỏ mọi thay đổi chưa commit)";
+
     private static int CmdRevert(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err)
     {
         List<string>? selected = null;
+        bool all = false;
         for (int i = 0; i < rest.Count; i++)
         {
-            if (rest[i] == "--select")
-            {
-                selected = new List<string>();
-                while (i + 1 < rest.Count && !rest[i + 1].StartsWith("--")) selected.Add(rest[++i]);
-            }
+            if (rest[i] == "--select") AddSelected("revert", rest, ref i, selected ??= new List<string>());
+            else if (rest[i] == "--all") all = true;
+            else throw new ArgumentException("revert không nhận tham số: " + rest[i] + "; " + RevertUsage);
+        }
+        if (all == (selected != null))
+        {
+            err.WriteLine(RevertUsage);
+            return 1;
         }
         var ctx = OpenContext(wtSpec, repoDir, err, false);
         using (var client = new CadGitClient("http://localhost", "khong-dung"))

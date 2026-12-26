@@ -1,15 +1,27 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace CadGit.Core.Repo;
 
 /// <summary>
-/// Kho object bất biến theo nội dung (docs/plan/plan.md §6.4).
+/// Kho object bất biến theo nội dung.
 /// Mỗi object một tệp `objects/aa/bbbb….json` (aa = 2 ký tự hash đầu):
 /// dòng 1 là `kind`, phần còn lại là `body` (chuỗi JSON chuẩn hóa).
 /// </summary>
 public sealed class ObjectStore
 {
+    /// <summary>
+    /// Số tệp đọc cùng lúc. Trên Windows, lần đầu mở một tệp thì trình diệt virus quét
+    /// nó khoảng 3 ms trên một nhân trong khi ổ đĩa gần như rỗi, nên đọc song song nhanh gần
+    /// theo số luồng; chặn ở 8 để còn nhân cho việc khác. Ghi thì không: đã đo 1 và 8 luồng
+    /// nhanh như nhau, vì lúc ghi trình diệt virus đã dùng gần hết CPU.
+    /// </summary>
+    private static readonly int MaxParallelReads = Math.Max(2, Math.Min(8, Environment.ProcessorCount));
+
     private readonly string _objectsDir;
 
     public ObjectStore(string repoDir)
@@ -24,18 +36,68 @@ public sealed class ObjectStore
 
     /// <summary>
     /// Ghi một object: kiểm tra chuẩn hóa, tự tính hash. Ghi trùng không lỗi
-    /// (lũy đẳng — bỏ qua nếu tệp đã có).
+    /// (lũy đẳng — bỏ qua nếu tệp đã có và đúng nội dung).
     /// </summary>
     public string Put(ObjectKind kind, string body)
     {
         // Kiểm tra chuẩn hóa trước khi băm (mọi kind đều là JSON chuẩn hóa).
         CanonicalJson.ParseCanonical(body);
         var hash = ObjectHash.Hash(kind, body);
-        var path = PathOf(hash);
-        if (File.Exists(path)) return hash;
-        var kindName = kind.ToString().ToLowerInvariant();
-        AtomicFile.WriteAllText(path, kindName + "\n" + body);
+        PutBuilt(hash, kind, body);
         return hash;
+    }
+
+    /// <summary>
+    /// Ghi object mà chính Core vừa chuẩn hóa và băm (`EntityConverter.ToBlob`, `TreeBuilder`),
+    /// nên không kiểm và băm lại. Nội dung từ nơi khác phải đi qua `Put`.
+    /// </summary>
+    internal void PutBuilt(string hash, ObjectKind kind, string body)
+    {
+        var path = PathOf(hash);
+        var content = kind.ToString().ToLowerInvariant() + "\n" + body;
+        if (HasContent(path, content)) return;
+        // Đẩy từng blob xuống đĩa làm commit 50.000 object chậm thêm 44% (đo ở P5-27), nên chỉ làm với
+        // commit và tree. Blob hỏng vì mất điện được phát hiện khi đọc và ghi lại ở lần `Put` sau.
+        AtomicFile.WriteAllText(path, content, flush: kind != ObjectKind.Blob);
+    }
+
+    /// <summary>
+    /// Tệp đã có đúng nội dung. Mất điện giữa chừng có thể để lại tệp rỗng hay toàn byte 0 đúng độ
+    /// dài, nên so cả nội dung: có bản đúng trong tay thì ghi lại, thay vì giữ tệp hỏng mãi.
+    /// </summary>
+    private static bool HasContent(string path, string content)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            return File.ReadAllText(path) == content;
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            // Không đọc được thì chưa biết đúng hay hỏng: ghi lại (cùng nội dung nên vô hại).
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Đọc nhiều object, song song có giới hạn; thứ tự kết quả như `hashes`. Kiểm và báo lỗi
+    /// như `Get`. Cả kết quả nằm trong bộ nhớ, nên nơi gọi chia nhóm.
+    /// </summary>
+    internal StoredObject[] GetMany(IReadOnlyList<string> hashes, CancellationToken ct = default)
+    {
+        var result = new StoredObject[hashes.Count];
+        try
+        {
+            Parallel.For(0, hashes.Count,
+                new ParallelOptions { MaxDegreeOfParallelism = MaxParallelReads, CancellationToken = ct },
+                i => result[i] = Get(hashes[i]));
+        }
+        catch (AggregateException ex)
+        {
+            // Nơi gọi bắt `CoreException` như khi đọc từng tệp.
+            ExceptionDispatchInfo.Capture(ex.GetBaseException()).Throw();
+        }
+        return result;
     }
 
     /// <summary>Đọc một object; thiếu thì `missing_reference`, hỏng thì `hash_mismatch`.</summary>
@@ -52,7 +114,7 @@ public sealed class ObjectStore
         {
             content = File.ReadAllText(path);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
         {
             throw TreeErrors.BadObject("hash_mismatch", "không đọc được object: " + ex.Message,
                 new Dictionary<string, object?> { ["hash"] = hash });
@@ -73,11 +135,12 @@ public sealed class ObjectStore
         return new StoredObject(kind, body);
     }
 
-    /// <summary>Object đã có trong kho chưa.</summary>
+    /// <summary>Object đã có trong kho chưa (tệp rỗng do mất điện coi như chưa có).</summary>
     public bool Has(string hash)
     {
         if (!Names.HashPattern.IsMatch(hash)) return false;
-        return File.Exists(PathOf(hash));
+        var file = new FileInfo(PathOf(hash));
+        return file.Exists && file.Length > 0;
     }
 
     /// <summary>Liệt kê mọi object trong kho (hash theo thứ tự byte).</summary>

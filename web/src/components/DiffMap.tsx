@@ -12,8 +12,9 @@ import type {Geometry} from 'ol/geom';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 
-import {api, type DiffGeoJSON, type DisplayFeature} from '../api/client';
-import {useRepo} from '../api/queries';
+import type {DiffGeoJSON, DisplayFeature, LayerSummary} from '../api/client';
+import {fetchDiff, sourceKey, useRepo, type ChangeSource} from '../api/queries';
+import {useT} from '../i18n';
 import {FIT_MAX_ZOOM, MODEL_PROJECTION, fitTargetOf, mergeExtents, toOlExtent} from '../lib/modelProjection';
 import type {DrawingExtent} from '../lib/modelProjection';
 import {DIFF_STYLE, type DiffKind} from '../lib/diffStyle';
@@ -33,7 +34,7 @@ import {
   visibleOidsNow,
 } from './BasemapToggle';
 import {extentOfOids} from '../lib/viewKeep';
-import type {ChangeSelection} from './ChangeList';
+import {layerNameOf, type ChangeSelection} from './ChangeList';
 import {MapTooltip} from './MapTooltip';
 
 const SETS: DiffKind[] = ['added', 'removed', 'modifiedOld', 'modifiedNew', 'moved'];
@@ -50,19 +51,26 @@ function oidOf(feature: Feature<Geometry>): string | null {
 }
 
 /**
- * Bản đồ diff của commit (P6-03): 5 tập tô màu theo `DIFF_STYLE`, bấm
+ * Bản đồ diff của commit: 5 tập tô màu theo `DIFF_STYLE`, bấm
  * object ↔ chọn dòng thay đổi, chọn dòng thì tô sáng + zoom. Chú giải màu
  * nằm ở `DiffLegend` (màu + nét + biểu tượng + nhãn chữ).
  */
 export function DiffMap({
   diff,
+  source,
+  layers,
   selection,
   onSelectChange,
 }: {
   diff: DiffGeoJSON;
+  /** Phép so đã cho ra `diff`, để xin bản WGS 84 của đúng phép so đó. */
+  source: ChangeSource;
+  /** Để đổi KEY của layer thành tên. */
+  layers: LayerSummary[];
   selection: ChangeSelection;
   onSelectChange: (selection: ChangeSelection) => void;
 }) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const highlightCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapRef = useRef<OlMap | null>(null);
@@ -86,30 +94,14 @@ export function DiffMap({
   // Oid các object trong khung nhìn lúc đổi chế độ nền; fit lại sau khi nạp dữ liệu mới.
   const keepRef = useRef<{oids: string[]} | null>(null);
 
-  // Đường dẫn diff của đúng trang đang xem (commit hoặc compare) để xin bản WGS 84.
-  const diffPath = useMemo(() => {
-    if (params.hash !== undefined) {
-      const hash = decodeURIComponent(params.hash);
-      return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/commits/${encodeURIComponent(hash)}/diff`;
-    }
-    if (params.range !== undefined) {
-      const range = decodeURIComponent(params.range);
-      return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/compare/${encodeURIComponent(range)}`;
-    }
-    return null;
-  }, [owner, repoName, params.hash, params.range]);
-
+  const key = sourceKey(source);
   useEffect(() => {
-    if (georef === null || diffPath === null) {
+    if (georef === null) {
       setWgsDiff(null);
       return;
     }
     let cancelled = false;
-    const query =
-      params.hash !== undefined
-        ? {crs: 'EPSG:4326'}
-        : {format: 'geojson', crs: 'EPSG:4326'};
-    void api<DiffGeoJSON>(diffPath, {query})
+    void fetchDiff(owner, repoName, source, 'EPSG:4326')
       .then(value => {
         if (!cancelled) setWgsDiff(value);
       })
@@ -119,7 +111,9 @@ export function DiffMap({
     return () => {
       cancelled = true;
     };
-  }, [georef, diffPath, diff, params.hash]);
+    // `source` là object dựng lại mỗi lần vẽ; `key` cho biết nó có đổi thật không.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [georef, owner, repoName, key, diff]);
 
   const useBasemap = basemapOn && georef !== null && wgsDiff !== null;
   const shownDiff = useBasemap && wgsDiff !== null ? wgsDiff : diff;
@@ -128,7 +122,7 @@ export function DiffMap({
     oid: string;
     kind: DiffKind;
     entityType: string;
-    layerName: string;
+    layerKey: string;
     x: number;
     y: number;
     width: number;
@@ -224,7 +218,7 @@ export function DiffMap({
         oid,
         kind: hitKind,
         entityType: typeof props.type === 'string' ? props.type : '?',
-        layerName: typeof props.layer === 'string' ? props.layer : '',
+        layerKey: typeof props.layer === 'string' ? props.layer : '',
         x,
         y,
         width,
@@ -272,9 +266,7 @@ export function DiffMap({
   useEffect(() => {
     const map = mapRef.current;
     if (map === null) return;
-    for (const layer of map.getLayers().getArray()) {
-      map.removeLayer(layer);
-    }
+    map.getLayers().clear();
     hoveredRef.current = null;
     hoveredFeatureRef.current = null;
     featureIndexRef.current = null;
@@ -362,13 +354,16 @@ export function DiffMap({
   useEffect(() => {
     const map = mapRef.current;
     if (map === null) return;
-    for (const layer of map.getLayers().getArray()) {
-      (layer as VectorLayer<Feature>).changed();
-    }
+    // Bật bản đồ nền thì có thêm lớp ảnh, nguồn của nó không có feature.
+    const vectors = map
+      .getLayers()
+      .getArray()
+      .filter((layer): layer is VectorLayer<Feature> => layer instanceof VectorLayer);
+    for (const layer of vectors) layer.changed();
     if (selection?.kind !== 'change') return;
     let target: DrawingExtent | null = null;
-    for (const layer of map.getLayers().getArray()) {
-      const source = (layer as VectorLayer<Feature>).getSource();
+    for (const layer of vectors) {
+      const source = layer.getSource();
       if (source === null) continue;
       for (const feature of source.getFeatures()) {
         if (oidOf(feature) !== selection.oid) continue;
@@ -416,7 +411,7 @@ export function DiffMap({
             setTooltip(null);
           }}
           role="application"
-          aria-label="Bản đồ diff của commit"
+          aria-label={t('history.diff.mapLabel')}
           className={useBasemap && dark ? 'cadgit-map cadgit-map--dark' : 'cadgit-map'}
           sx={{
             width: '100%',
@@ -439,7 +434,7 @@ export function DiffMap({
             info={{
               oid: tooltip.oid,
               entityType: tooltip.entityType,
-              layerName: tooltip.layerName,
+              layerName: layerNameOf(layers, tooltip.layerKey),
               status: DIFF_STYLE[tooltip.kind].label,
             }}
             x={tooltip.x}
@@ -451,7 +446,7 @@ export function DiffMap({
       </Box>
       {useBasemap ? <BasemapAttribution /> : null}
       <Text sx={{color: 'fg.muted', fontSize: 1, mt: 1, display: 'block'}}>
-        Rê chuột để xem trạng thái object; bấm một object để chọn dòng thay đổi tương ứng.
+        {t('history.diff.mapHint')}
       </Text>
     </Box>
   );

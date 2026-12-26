@@ -7,6 +7,18 @@ using Newtonsoft.Json.Linq;
 namespace CadGit.AutoCAD.Wt
 {
     /// <summary>
+    /// Kết quả tra linetype và text style theo tên. Dùng cho một lần áp: thiếu tài nguyên
+    /// thì đọc lại `acad.lin`, `acadiso.lin` và cảnh báo một lần, không phải mỗi entity một lần.
+    /// </summary>
+    public sealed class ResourceCache
+    {
+        internal readonly System.Collections.Generic.Dictionary<string, ObjectId> Linetypes =
+            new System.Collections.Generic.Dictionary<string, ObjectId>(StringComparer.Ordinal);
+        internal readonly System.Collections.Generic.Dictionary<string, ObjectId> TextStyles =
+            new System.Collections.Generic.Dictionary<string, ObjectId>(StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// DTO → tạo/cập nhật entity. Mọi quyết định (màu, OCS, căn lề) ở lớp
     /// Mapping; lớp này chỉ chép dữ liệu + mở đúng đối tượng.
     ///
@@ -22,8 +34,9 @@ namespace CadGit.AutoCAD.Wt
     {
         // ---------------------------------------------------------------- tạo
 
-        public static Entity Create(string type, JObject geom, JObject props, Database db, Transaction tr, ObjectId layerId)
+        public static Entity Create(string type, JObject geom, JObject props, Database db, Transaction tr, ObjectId layerId, ResourceCache? cache = null)
         {
+            cache = cache ?? new ResourceCache();
             Entity entity = type switch
             {
                 "Line" => CreateLine(AcadConverter.WtToLine(geom)),
@@ -34,12 +47,12 @@ namespace CadGit.AutoCAD.Wt
                 "LWPolyline" => CreateLwPolyline(AcadConverter.WtToLwPolyline(geom)),
                 "Polyline2d" => CreatePolyline2d(AcadConverter.WtToPolyline2d(geom), db),
                 "Polyline3d" => CreatePolyline3d(AcadConverter.WtToPolyline3d(geom)),
-                "Text" => CreateText(AcadConverter.WtToText(geom), db, tr),
-                "MText" => CreateMText(AcadConverter.WtToMText(geom), db, tr),
+                "Text" => CreateText(AcadConverter.WtToText(geom), db, tr, cache),
+                "MText" => CreateMText(AcadConverter.WtToMText(geom), db, tr, cache),
                 _ => throw new MappingException("kiểu không hỗ trợ: " + type),
             };
             entity.LayerId = layerId;
-            ApplyProps(entity, props, db, tr);
+            ApplyProps(entity, props, db, tr, cache);
             return entity;
         }
 
@@ -70,10 +83,19 @@ namespace CadGit.AutoCAD.Wt
                 new Vector3d(d.Nx, d.Ny, d.Nz),
                 new Vector3d(d.MaxX, d.MaxY, d.MaxZ),
                 d.RadiusRatio,
-                d.IsClosed ? 0.0 : d.StartParam,
-                d.IsClosed ? Math.PI * 2.0 : d.EndParam);
+                EllipseStartAngle(d),
+                EllipseEndAngle(d));
             return e;
         }
+
+        // hàm dựng và `Ellipse.Set` nhận GÓC đầu/cuối, còn format lưu
+        // THAM SỐ (`StartParam`/`EndParam`); truyền thẳng tham số làm cung
+        // ellipse đổi hình sau clone/pull (khác nhau khi radiusRatio < 1).
+        private static double EllipseStartAngle(AcadEllipse d) =>
+            d.IsClosed ? 0.0 : AcadConverter.EllipseAngleFromParam(d.StartParam, d.RadiusRatio);
+
+        private static double EllipseEndAngle(AcadEllipse d) =>
+            d.IsClosed ? Math.PI * 2.0 : AcadConverter.EllipseAngleFromParam(d.EndParam, d.RadiusRatio);
 
         private static Polyline CreateLwPolyline(AcadLwPolyline d)
         {
@@ -89,64 +111,81 @@ namespace CadGit.AutoCAD.Wt
             return poly;
         }
 
+        // polyline chưa nằm trong database thì `AppendVertex` ném
+        // eNoDatabase (clone/pull Polyline2d, Polyline3d hỏng trong AutoCAD thật).
+        // Dùng hàm dựng nhận danh sách đỉnh: AutoCAD tạo đỉnh khi AppendEntity.
         private static Polyline2d CreatePolyline2d(AcadPolyline2d d, Database db)
         {
-            var poly = new Polyline2d();
-            poly.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
-            poly.Elevation = d.Elevation;
-            poly.Closed = d.Closed;
+            var points = new Point3dCollection();
+            var bulges = new DoubleCollection();
             foreach (var v in d.Vertices)
             {
-                var vertex = new Vertex2d(new Point3d(v.X, v.Y, 0.0), v.Bulge, 0.0, 0.0, 0.0);
-                poly.AppendVertex(vertex);
+                points.Add(new Point3d(v.X, v.Y, 0.0));
+                bulges.Add(v.Bulge);
             }
+            var poly = new Polyline2d(Poly2dType.SimplePoly, points, d.Elevation, d.Closed, 0.0, 0.0, bulges);
+            poly.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
+            poly.Elevation = d.Elevation;
             return poly;
         }
 
         private static Polyline3d CreatePolyline3d(AcadPolyline3d d)
         {
-            var poly = new Polyline3d();
-            poly.Closed = d.Closed;
+            var points = new Point3dCollection();
             foreach (var v in d.Vertices)
-                poly.AppendVertex(new PolylineVertex3d(new Point3d(v[0], v[1], v[2])));
-            return poly;
+                points.Add(new Point3d(v[0], v[1], v[2]));
+            return new Polyline3d(Poly3dType.SimplePoly, points, d.Closed);
         }
 
-        private static DBText CreateText(AcadText d, Database db, Transaction tr)
+        private static DBText CreateText(AcadText d, Database db, Transaction tr, ResourceCache cache)
         {
             var text = new DBText();
+            SetText(text, d, db, tr, cache);
+            return text;
+        }
+
+        private static MText CreateMText(AcadMText d, Database db, Transaction tr, ResourceCache cache)
+        {
+            var text = new MText();
+            SetMText(text, d, db, tr, cache);
+            return text;
+        }
+
+        // đặt Normal TRƯỚC các điểm, vì setter Normal xoay điểm đã đặt
+        // (Text nghiêng clone sang lệch vị trí). Điểm chèn/điểm căn là WCS như
+        // API báo (format §6), không đổi hệ. P5-16: với Text căn lề suy
+        // ra, `position` bằng điểm căn; AutoCAD tự tính lại Position từ điểm căn.
+        private static void SetText(DBText text, AcadText d, Database db, Transaction tr, ResourceCache cache)
+        {
+            text.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
             text.Position = new Point3d(d.X, d.Y, d.Z);
             text.Height = d.Height;
             text.Rotation = d.Rotation;
             text.TextString = d.Contents;
-            text.TextStyleId = ResolveTextStyle(db, tr, d.Style);
+            text.TextStyleId = ResolveTextStyle(db, tr, d.Style, cache);
             text.WidthFactor = d.WidthFactor;
             text.Oblique = d.Oblique;
             text.HorizontalMode = (TextHorizontalMode)d.HAlign;
             text.VerticalMode = (TextVerticalMode)d.VAlign;
             if (d.HasAlignPoint)
-            {
-                var (ox, oy, _) = OcsTransform.ToOcs(d.Ax, d.Ay, 0.0, d.Nx, d.Ny, d.Nz);
-                text.AlignmentPoint = new Point3d(ox, oy, d.Az);
-            }
+                text.AlignmentPoint = new Point3d(d.Ax, d.Ay, d.Az);
             text.IsMirroredInX = d.MirrorX;
             text.IsMirroredInY = d.MirrorY;
-            text.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
-            return text;
         }
 
-        private static MText CreateMText(AcadMText d, Database db, Transaction tr)
+        // `MText.Rotation` của API đo theo UCS hiện hành; góc lưu đo
+        // trong OCS nên ghi qua `Direction` (WCS), sau khi đã đặt Normal.
+        private static void SetMText(MText text, AcadMText d, Database db, Transaction tr, ResourceCache cache)
         {
-            var text = new MText();
+            text.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
             text.Location = new Point3d(d.X, d.Y, d.Z);
             text.Contents = d.Contents;
             text.TextHeight = d.Height;
-            text.Rotation = d.Rotation;
-            text.TextStyleId = ResolveTextStyle(db, tr, d.Style);
+            var (dx, dy, dz) = OcsTransform.DirectionFromOcsAngle(d.Rotation, d.Nx, d.Ny, d.Nz);
+            text.Direction = new Vector3d(dx, dy, dz);
+            text.TextStyleId = ResolveTextStyle(db, tr, d.Style, cache);
             text.Width = d.Width;
             text.Attachment = (AttachmentPoint)d.Attachment;
-            text.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
-            return text;
         }
 
         // ---------------------------------------------------------------- sửa tại chỗ
@@ -155,9 +194,9 @@ namespace CadGit.AutoCAD.Wt
         /// Sửa entity tại chỗ theo geom mới. Đổi kiểu → false (caller xóa +
         /// tạo lại rồi gắn lại `oid`).
         /// </summary>
-        public static bool UpdateInPlace(Entity entity, string type, JObject geom, JObject props, Database db, Transaction tr)
+        public static bool UpdateInPlace(Entity entity, string type, JObject geom, JObject props, Database db, Transaction tr, ResourceCache cache)
         {
-            // P5-11: so kiểu đã ánh xạ (LWPolyline, Point, Text) với kiểu của blob.
+            // so kiểu đã ánh xạ (LWPolyline, Point, Text) với kiểu của blob.
             if (EntityTypeNames.ToWtType(entity.GetType().Name) != type) return false;
             switch (type)
             {
@@ -194,8 +233,8 @@ namespace CadGit.AutoCAD.Wt
                         new Vector3d(e.Nx, e.Ny, e.Nz),
                         new Vector3d(e.MaxX, e.MaxY, e.MaxZ),
                         e.RadiusRatio,
-                        e.IsClosed ? 0.0 : e.StartParam,
-                        e.IsClosed ? Math.PI * 2.0 : e.EndParam);
+                        EllipseStartAngle(e),
+                        EllipseEndAngle(e));
                     break;
                 case "LWPolyline":
                     UpdateLwPolyline((Polyline)entity, AcadConverter.WtToLwPolyline(geom));
@@ -207,15 +246,15 @@ namespace CadGit.AutoCAD.Wt
                     UpdatePolyline3d((Polyline3d)entity, AcadConverter.WtToPolyline3d(geom), tr);
                     break;
                 case "Text":
-                    UpdateText((DBText)entity, AcadConverter.WtToText(geom), db, tr);
+                    UpdateText((DBText)entity, AcadConverter.WtToText(geom), db, tr, cache);
                     break;
                 case "MText":
-                    UpdateMText((MText)entity, AcadConverter.WtToMText(geom), db, tr);
+                    UpdateMText((MText)entity, AcadConverter.WtToMText(geom), db, tr, cache);
                     break;
                 default:
                     return false;
             }
-            ApplyProps(entity, props, db, tr);
+            ApplyProps(entity, props, db, tr, cache);
             return true;
         }
 
@@ -248,7 +287,8 @@ namespace CadGit.AutoCAD.Wt
             // Bề rộng đầu/cuối của đỉnh Polyline2d không được version (format §4.3)
             // nên phải giữ lại. Chép id ra collection trước rồi mới sửa cấu trúc.
             var ids = new ObjectIdCollection();
-            foreach (ObjectId id in poly) ids.Add(id);
+            // bỏ đỉnh đã xóa ở lần pull trước (còn trong danh sách tới khi lưu).
+            foreach (ObjectId id in poly) if (!id.IsErased) ids.Add(id);
             var simpleIds = new ObjectIdCollection();
             var widths = new System.Collections.Generic.List<double[]>();
             foreach (ObjectId id in ids)
@@ -270,7 +310,7 @@ namespace CadGit.AutoCAD.Wt
                 for (int i = 0; i < d.Vertices.Count; i++)
                 {
                     var v = d.Vertices[i];
-                    var vertex = (Vertex2d)tr.GetObject(simpleIds[i], OpenMode.ForWrite);
+                    var vertex = (Vertex2d)OidXData.OpenForWrite(tr, simpleIds[i]);
                     vertex.Position = new Point3d(v.X, v.Y, 0.0);
                     vertex.Bulge = v.Bulge;
                 }
@@ -281,7 +321,7 @@ namespace CadGit.AutoCAD.Wt
             // thứ i nhận bề rộng của đỉnh cũ thứ i; đỉnh thừa lấy của đỉnh cũ cuối.
             foreach (ObjectId id in ids)
             {
-                var vertex = (DBObject)tr.GetObject(id, OpenMode.ForWrite);
+                var vertex = (DBObject)OidXData.OpenForWrite(tr, id);
                 vertex.Erase();
             }
             for (int i = 0; i < d.Vertices.Count; i++)
@@ -294,56 +334,37 @@ namespace CadGit.AutoCAD.Wt
                     sw = widths[w][0];
                     ew = widths[w][1];
                 }
-                poly.AppendVertex(new Vertex2d(new Point3d(v.X, v.Y, 0.0), v.Bulge, sw, ew, 0.0));
+                // đỉnh mới phải vào transaction, nếu không đỉnh bị bỏ khi
+                // transaction kết thúc và lần đọc sau ném eWasErased.
+                var vertex = new Vertex2d(new Point3d(v.X, v.Y, 0.0), v.Bulge, sw, ew, 0.0);
+                poly.AppendVertex(vertex);
+                tr.AddNewlyCreatedDBObject(vertex, true);
             }
         }
 
         private static void UpdatePolyline3d(Polyline3d poly, AcadPolyline3d d, Transaction tr)
         {
             var ids = new ObjectIdCollection();
-            foreach (ObjectId id in poly) ids.Add(id);
+            foreach (ObjectId id in poly) if (!id.IsErased) ids.Add(id);
             foreach (ObjectId id in ids)
             {
-                var vertex = (DBObject)tr.GetObject(id, OpenMode.ForWrite);
+                var vertex = (DBObject)OidXData.OpenForWrite(tr, id);
                 vertex.Erase();
             }
             poly.Closed = d.Closed;
             foreach (var v in d.Vertices)
-                poly.AppendVertex(new PolylineVertex3d(new Point3d(v[0], v[1], v[2])));
-        }
-
-        private static void UpdateText(DBText text, AcadText d, Database db, Transaction tr)
-        {
-            text.Position = new Point3d(d.X, d.Y, d.Z);
-            text.Height = d.Height;
-            text.Rotation = d.Rotation;
-            text.TextString = d.Contents;
-            text.TextStyleId = ResolveTextStyle(db, tr, d.Style);
-            text.WidthFactor = d.WidthFactor;
-            text.Oblique = d.Oblique;
-            text.HorizontalMode = (TextHorizontalMode)d.HAlign;
-            text.VerticalMode = (TextVerticalMode)d.VAlign;
-            if (d.HasAlignPoint)
             {
-                var (ox, oy, _) = OcsTransform.ToOcs(d.Ax, d.Ay, 0.0, d.Nx, d.Ny, d.Nz);
-                text.AlignmentPoint = new Point3d(ox, oy, d.Az);
+                var vertex = new PolylineVertex3d(new Point3d(v[0], v[1], v[2]));
+                poly.AppendVertex(vertex);
+                tr.AddNewlyCreatedDBObject(vertex, true);
             }
-            text.IsMirroredInX = d.MirrorX;
-            text.IsMirroredInY = d.MirrorY;
-            text.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
         }
 
-        private static void UpdateMText(MText text, AcadMText d, Database db, Transaction tr)
-        {
-            text.Location = new Point3d(d.X, d.Y, d.Z);
-            text.Contents = d.Contents;
-            text.TextHeight = d.Height;
-            text.Rotation = d.Rotation;
-            text.TextStyleId = ResolveTextStyle(db, tr, d.Style);
-            text.Width = d.Width;
-            text.Attachment = (AttachmentPoint)d.Attachment;
-            text.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
-        }
+        private static void UpdateText(DBText text, AcadText d, Database db, Transaction tr, ResourceCache cache) =>
+            SetText(text, d, db, tr, cache);
+
+        private static void UpdateMText(MText text, AcadMText d, Database db, Transaction tr, ResourceCache cache) =>
+            SetMText(text, d, db, tr, cache);
 
         // ---------------------------------------------------------------- props
 
@@ -369,13 +390,13 @@ namespace CadGit.AutoCAD.Wt
             entity.Color = Autodesk.AutoCAD.Colors.Color.FromRgb((byte)r, (byte)g, (byte)b);
         }
 
-        private static void ApplyProps(Entity entity, JObject props, Database db, Transaction tr)
+        private static void ApplyProps(Entity entity, JObject props, Database db, Transaction tr, ResourceCache cache)
         {
             string color = Str(props, "color", "bylayer");
             string linetype = Str(props, "linetype", "bylayer");
             string lineweight = Str(props, "lineweight", "bylayer");
             ApplyEntityColor(entity, color);
-            entity.LinetypeId = ResolveLinetype(db, tr, linetype, out _);
+            entity.LinetypeId = ResolveLinetype(db, tr, linetype, cache);
             entity.LineWeight = (LineWeight)PropMapping.LineweightToHundredths(lineweight);
         }
 
@@ -432,8 +453,25 @@ namespace CadGit.AutoCAD.Wt
             return db.Textstyle;
         }
 
-        private static ObjectId ResolveTextStyle(Database db, Transaction tr, string spec) =>
-            ResolveTextStyle(db, tr, spec, out _);
+        internal static ObjectId ResolveLinetype(Database db, Transaction tr, string spec, ResourceCache cache)
+        {
+            if (!cache.Linetypes.TryGetValue(spec, out ObjectId id))
+            {
+                id = ResolveLinetype(db, tr, spec, out _);
+                cache.Linetypes[spec] = id;
+            }
+            return id;
+        }
+
+        private static ObjectId ResolveTextStyle(Database db, Transaction tr, string spec, ResourceCache cache)
+        {
+            if (!cache.TextStyles.TryGetValue(spec, out ObjectId id))
+            {
+                id = ResolveTextStyle(db, tr, spec, out _);
+                cache.TextStyles[spec] = id;
+            }
+            return id;
+        }
 
         private static string Str(JObject props, string name, string fallback)
         {

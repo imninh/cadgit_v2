@@ -1,9 +1,9 @@
 import {Box, Button, Flash, Heading, Text} from '@primer/react';
 import {useState} from 'react';
 
-import {ApiError} from '../../api/client';
 import {useAuthConfig, useIdentities, useUnlinkIdentity} from '../../api/queries';
 import {LoadingState, EmptyState, ErrorState} from '../../components/states';
+import {apiErrorText, useT} from '../../i18n';
 
 const PROVIDER_LABEL: Record<string, string> = {
   google: 'Google',
@@ -16,18 +16,19 @@ const PROVIDER_LABEL: Record<string, string> = {
  * cách đăng nhập duy nhất khi chưa có mật khẩu — hiện đúng thông báo).
  */
 export function AccountConnectionsPage() {
+  const t = useT();
   const configQuery = useAuthConfig();
   const identitiesQuery = useIdentities();
   const unlinkMutation = useUnlinkIdentity();
   const [rowError, setRowError] = useState<string | null>(null);
 
   if (configQuery.isLoading || identitiesQuery.isLoading) {
-    return <LoadingState label="Đang tải…" />;
+    return <LoadingState label={t('account.settings.loading')} />;
   }
   if (identitiesQuery.isError) {
     return (
       <ErrorState
-        message="Không tải được danh sách liên kết."
+        message={t('account.connections.loadFailed')}
         onRetry={() => {
           void identitiesQuery.refetch();
         }}
@@ -42,7 +43,7 @@ export function AccountConnectionsPage() {
   return (
     <Box sx={{maxWidth: '640px'}}>
       <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-        Liên kết ngoài
+        {t('account.connections.title')}
       </Heading>
       {rowError !== null ? (
         <Flash variant="danger" sx={{mb: 3}} role="alert">
@@ -50,7 +51,7 @@ export function AccountConnectionsPage() {
         </Flash>
       ) : null}
       {identities.length === 0 ? (
-        <EmptyState title="Chưa liên kết tài khoản ngoài nào" />
+        <EmptyState title={t('account.connections.empty')} />
       ) : (
         <Box
           as="ul"
@@ -78,13 +79,13 @@ export function AccountConnectionsPage() {
                   unlinkMutation.mutate(item.provider, {
                     onError: error => {
                       setRowError(
-                        error instanceof ApiError ? error.message : 'Gỡ liên kết thất bại.',
+                        apiErrorText(error, t('account.connections.unlinkFailed')),
                       );
                     },
                   });
                 }}
               >
-                Gỡ liên kết
+                {t('account.connections.unlink')}
               </Button>
             </Box>
           ))}
@@ -98,7 +99,7 @@ export function AccountConnectionsPage() {
               as="a"
               href={`/api/v1/auth/oauth/${provider}/start`}
             >
-              Liên kết {PROVIDER_LABEL[provider] ?? provider}
+              {t('account.connections.link', {provider: PROVIDER_LABEL[provider] ?? provider})}
             </Button>
           ))}
         </Box>

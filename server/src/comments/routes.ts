@@ -1,5 +1,5 @@
 /**
- * Bình luận pull request (P7-04).
+ * Bình luận pull request.
  *
  * Mọi route đi qua `repoAccess`: repo private mà người gọi không có Read trả
  * 404. Bình luận là văn bản thuần: server lưu và trả nguyên văn, web hiển thị
@@ -227,7 +227,7 @@ export function commentsRoutes(pool: Pool, options: RouteOptions): Router {
     },
   );
 
-  // Bình luận gắn một object, qua mọi PR của kho (cho trang lịch sử object, P6-04).
+  // Bình luận gắn một object, qua mọi PR của kho (cho trang lịch sử object).
   router.get(
     '/repos/:owner/:repo/objects/:oid/comments',
     authenticateOptional(pool),

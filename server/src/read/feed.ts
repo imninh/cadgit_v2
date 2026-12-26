@@ -1,5 +1,5 @@
 /**
- * Luồng hoạt động của người dùng — `GET /me/events` (P6-11).
+ * Luồng hoạt động của người dùng — `GET /me/events`.
  *
  * Sự kiện của mọi repo mà người gọi có quyền Read (kể cả repo public), mới
  * nhất trước. Site admin KHÔNG thấy hết chỉ vì là site admin: dùng đúng
@@ -21,15 +21,27 @@ export interface FeedEventOut {
   readonly repo: { owner: string; name: string; fullName: string };
 }
 
-/** Lấy luồng hoạt động của một tài khoản (phân trang bằng `before`). */
+/**
+ * Lấy luồng hoạt động của một tài khoản (phân trang bằng `before`). `repo` dạng
+ * `owner/name`: repo không đọc được và repo không tồn tại đều cho mảng rỗng.
+ */
 export async function userFeed(
   pool: Pool,
   accountId: number,
   before: number | undefined,
   limit: number,
+  repo?: string,
 ): Promise<FeedEventOut[]> {
   const permissions = await listEffectivePermissions(pool, accountId, false);
-  const repoIds = [...permissions.keys()];
+  let repoIds = [...permissions.keys()];
+  if (repo !== undefined && repoIds.length > 0) {
+    const found = await pool.query<{ id: number }>(
+      `SELECT r.id FROM repos r JOIN accounts o ON o.id = r.owner_id
+        WHERE r.id = ANY($1::bigint[]) AND lower(o.login::text || '/' || r.name::text) = lower($2)`,
+      [repoIds, repo],
+    );
+    repoIds = found.rows.map((row) => row.id);
+  }
   if (repoIds.length === 0) return [];
 
   const result = await pool.query<{

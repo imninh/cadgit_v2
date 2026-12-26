@@ -9,7 +9,7 @@ import { createRepo } from '../src/repos/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
-describe('to chuc (P3-03)', () => {
+describe('to chuc', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 
@@ -78,7 +78,7 @@ describe('to chuc (P3-03)', () => {
     expect(seen.body.error.code).toBe('not_found');
   });
 
-  it('an danh vao to chuc khong co repo public thi 404 (P3-13)', async () => {
+  it('an danh vao to chuc khong co repo public thi 404', async () => {
     const response = await request(app).get('/api/v1/orgs/cty');
     expect(response.status).toBe(404);
   });

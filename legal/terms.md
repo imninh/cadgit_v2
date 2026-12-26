@@ -35,7 +35,7 @@ Vi phạm thì tài khoản có thể bị khóa; phiên và token mất hiệu 
 ## 5. Đình chỉ và giới hạn trách nhiệm
 
 - Dịch vụ cung cấp "nguyên trạng", không bảo hành tính liên tục dữ
-  liệu: **bạn tự sao lưu** (xem `docs/manual/cai-dat.md` mục sao lưu DB).
+  liệu: **bạn tự sao lưu**.
 - Trách nhiệm của bên cung cấp giới hạn ở phạm vi pháp luật cho phép;
   không chịu thiệt hại gián tiếp do mất dữ liệu.
 - Không có force push: lịch sử commit không xóa được, kể cả khi bạn muốn.

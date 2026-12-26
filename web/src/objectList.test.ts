@@ -22,7 +22,7 @@ function layer(key: string, name = key): LayerSummary {
 
 const layers = [layer('NHA', 'Nhà'), layer('DUONG', 'Đường')];
 
-describe('danh sách object theo layer (P6-15)', () => {
+describe('danh sách object theo layer', () => {
   it('nhóm đúng layer, đếm đúng và giữ tên layer', () => {
     const rows = buildObjectRows(
       [

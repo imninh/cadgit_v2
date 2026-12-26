@@ -102,44 +102,98 @@ public static class SnapshotValidator
         foreach (var prop in layersObj.Properties())
         {
             var info = ReadLayerInfo(prop.Value, prop.Name);
-            var expected = Names.LayerKey(info.Name);
-            if (prop.Name != expected)
-            {
-                throw new CoreException(
-                    CoreErrorCode.InvalidSnapshot,
-                    "khoa layer phai bang layerKey(ten)",
-                    new Dictionary<string, object?> { ["key"] = prop.Name, ["expected"] = expected });
-            }
+            CheckLayerKey(prop.Name, info.Name);
             layers[prop.Name] = info;
         }
 
         var objects = new SortedDictionary<string, SnapshotObject>(Utf8StringComparer.Instance);
         foreach (var prop in objectsObj.Properties())
         {
-            if (!Names.OidPattern.IsMatch(prop.Name))
-            {
-                throw new CoreException(
-                    CoreErrorCode.InvalidSnapshot,
-                    "oid không hợp lệ",
-                    new Dictionary<string, object?> { ["oid"] = prop.Name });
-            }
+            CheckOid(prop.Name);
             if (!(prop.Value is JObject entry))
                 throw Invalid("object phai la object", prop.Name);
             var layer = RequireString(entry["layer"], "object.layer");
             var blob = RequireString(entry["blob"], "object.blob");
-            if (!Names.HashPattern.IsMatch(blob))
-                throw Invalid("mã băm blob không hợp lệ", prop.Name);
-            if (!layers.ContainsKey(layer))
-            {
-                throw new CoreException(
-                    CoreErrorCode.InvalidSnapshot,
-                    "object nằm ở layer không tồn tại",
-                    new Dictionary<string, object?> { ["oid"] = prop.Name, ["layer"] = layer });
-            }
+            CheckObjectState(prop.Name, layer, blob, layers);
             objects[prop.Name] = new SnapshotObject(layer, blob);
         }
 
         return new Snapshot(layers, objects);
+    }
+
+    /// <summary>
+    /// Kiểm như `Validate` (cùng luật, cùng lỗi, cùng thứ tự) nhưng đọc thẳng `Snapshot`,
+    /// không đổi qua JSON và không chép.
+    /// </summary>
+    public static void Check(Snapshot snapshot)
+    {
+        foreach (var entry in snapshot.Layers)
+            CheckLayer(entry.Key, entry.Value);
+        foreach (var entry in snapshot.Objects)
+            CheckObject(entry.Key, entry.Value, snapshot.Layers);
+    }
+
+    /// <summary>Phần kiểm một layer của `Check`.</summary>
+    internal static void CheckLayer(string key, LayerInfo info)
+    {
+        if (!Names.IsLayerName(info.Name))
+            throw Invalid("tên layer không hợp lệ", key);
+        CheckLayerProps(info.Props.Color, info.Props.Linetype, info.Props.Lineweight, key);
+        CheckDescription(info.Props.Description, key);
+        CheckLayerKey(key, info.Name);
+    }
+
+    /// <summary>Phần kiểm một object của `Check`.</summary>
+    internal static void CheckObject(string oid, SnapshotObject state, IReadOnlyDictionary<string, LayerInfo> layers)
+    {
+        CheckOid(oid);
+        CheckObjectState(oid, state.Layer, state.Blob, layers);
+    }
+
+    private static void CheckLayerKey(string key, string name)
+    {
+        var expected = Names.LayerKey(name);
+        if (key == expected) return;
+        throw new CoreException(
+            CoreErrorCode.InvalidSnapshot,
+            "khoa layer phai bang layerKey(ten)",
+            new Dictionary<string, object?> { ["key"] = key, ["expected"] = expected });
+    }
+
+    private static void CheckLayerProps(string color, string linetype, string lineweight, string key)
+    {
+        if (!Names.IsLayerColor(color))
+            throw Invalid("màu của layer không hợp lệ", key);
+        if (!Names.IsLayerLinetype(linetype))
+            throw Invalid("linetype của layer không hợp lệ", key);
+        if (!Names.IsLayerLineweight(lineweight))
+            throw Invalid("lineweight của layer không hợp lệ", key);
+    }
+
+    private static void CheckDescription(string? description, string key)
+    {
+        if (description != null && description.Length > 255)
+            throw Invalid("description qua 255 ky tu", key);
+    }
+
+    private static void CheckOid(string oid)
+    {
+        if (Names.OidPattern.IsMatch(oid)) return;
+        throw new CoreException(
+            CoreErrorCode.InvalidSnapshot,
+            "oid không hợp lệ",
+            new Dictionary<string, object?> { ["oid"] = oid });
+    }
+
+    private static void CheckObjectState(string oid, string layer, string blob, IReadOnlyDictionary<string, LayerInfo> layers)
+    {
+        if (!Names.HashPattern.IsMatch(blob))
+            throw Invalid("mã băm blob không hợp lệ", oid);
+        if (layers.ContainsKey(layer)) return;
+        throw new CoreException(
+            CoreErrorCode.InvalidSnapshot,
+            "object nằm ở layer không tồn tại",
+            new Dictionary<string, object?> { ["oid"] = oid, ["layer"] = layer });
     }
 
     private static LayerInfo ReadLayerInfo(JToken? token, string key)
@@ -154,19 +208,13 @@ public static class SnapshotValidator
         var color = RequireString(propsObj["color"], "layer.props.color");
         var linetype = RequireString(propsObj["linetype"], "layer.props.linetype");
         var lineweight = RequireString(propsObj["lineweight"], "layer.props.lineweight");
-        if (!Names.IsLayerColor(color))
-            throw Invalid("màu của layer không hợp lệ", key);
-        if (!Names.IsLayerLinetype(linetype))
-            throw Invalid("linetype của layer không hợp lệ", key);
-        if (!Names.IsLayerLineweight(lineweight))
-            throw Invalid("lineweight của layer không hợp lệ", key);
+        CheckLayerProps(color, linetype, lineweight, key);
         string? description = null;
         var descriptionToken = propsObj["description"];
         if (descriptionToken != null)
         {
             description = RequireString(descriptionToken, "layer.props.description");
-            if (description.Length > 255)
-                throw Invalid("description qua 255 ky tu", key);
+            CheckDescription(description, key);
         }
         return new LayerInfo(name, new LayerProps(color, linetype, lineweight, description));
     }

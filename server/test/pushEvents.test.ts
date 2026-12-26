@@ -1,5 +1,5 @@
 /**
- * Sự kiện `push` giàu dữ liệu (P6-12): `commitCount`, `headMessage` (và
+ * Sự kiện `push` giàu dữ liệu: `commitCount`, `headMessage` (và
  * `commitCountCapped` khi vượt 100) tính ngay lúc ghi, trong cùng transaction.
  */
 
@@ -14,7 +14,7 @@ import { findUserByLogin } from '../src/accounts/repository.js';
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { createCommit, eventsOf } from './git.js';
 
-describe('su kien push giau du lieu (P6-12)', () => {
+describe('su kien push giau du lieu', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let authorId: number;

@@ -6,7 +6,7 @@ namespace CadGit.Core.Wt;
 
 /// <summary>
 /// Tính danh sách thao tác để đưa working tree về một snapshot đích
-/// (docs/plan/plan.md §6.9): tạo/sửa tại chỗ (giữ handle), xóa, đổi layer.
+///: tạo/sửa tại chỗ (giữ handle), xóa, đổi layer.
 /// Đổi kiểu entity thì xóa rồi tạo lại (gắn lại đúng `oid`).
 ///
 /// Hàm thuần: không đụng bản vẽ. Kẻ gọi áp bằng `IWorkingTree.ApplyOperations`.
@@ -60,35 +60,35 @@ public static class ApplyPlanner
         foreach (var oid in oids)
         {
             var state = target.Objects[oid];
+            byOid.TryGetValue(oid, out var entity);
+            // So mã băm trước: chỉ object phải tạo hoặc sửa mới đọc thân blob.
+            if (entity != null && entity.BlobHash == state.Blob)
+            {
+                if (entity.LayerKey != state.Layer)
+                    moves.Add(WtOperation.ChangeLayer(entity.Handle, oid, state.Layer));
+                continue;
+            }
             var body = blobLoader(state.Blob);
             if (body == null)
                 throw TreeErrors.MissingObject(state.Blob);
-            var type = ReadBlobType(body);
             var payload = EntityConverter.FromBlob(body);
+            var type = (string)payload["type"]!;
+            var geom = payload["geom"]!;
+            var props = (JObject)payload["props"]!;
 
-            if (!byOid.TryGetValue(oid, out var entity))
+            if (entity == null)
             {
-                creates.Add(WtOperation.Create(oid, state.Layer,
-                    type, payload["geom"]!, (JObject)payload["props"]!));
-                continue;
+                creates.Add(WtOperation.Create(oid, state.Layer, type, geom, props));
             }
-            if (entity.Unsupported || entity.Type != type)
+            else if (entity.Unsupported || entity.Type != type)
             {
                 // Đổi kiểu (hoặc trước đây không đọc được): xóa rồi tạo lại.
                 deletes.Add(WtOperation.Delete(entity.Handle, oid));
-                creates.Add(WtOperation.Create(oid, state.Layer,
-                    type, payload["geom"]!, (JObject)payload["props"]!));
-                continue;
+                creates.Add(WtOperation.Create(oid, state.Layer, type, geom, props));
             }
-            var currentBlob = TryBlobOf(entity);
-            if (currentBlob == null || currentBlob != state.Blob)
+            else
             {
-                updates.Add(WtOperation.Update(entity.Handle, oid, state.Layer,
-                    type, payload["geom"]!, (JObject)payload["props"]!));
-            }
-            else if (entity.LayerKey != state.Layer)
-            {
-                moves.Add(WtOperation.ChangeLayer(entity.Handle, oid, state.Layer));
+                updates.Add(WtOperation.Update(entity.Handle, oid, state.Layer, type, geom, props));
             }
         }
 
@@ -104,29 +104,5 @@ public static class ApplyPlanner
         ops.AddRange(moves);
         ops.AddRange(updates);
         return ops;
-    }
-
-    private static string ReadBlobType(string body)
-    {
-        var parsed = JToken.Parse(body);
-        if (!(parsed is JObject blob))
-            throw TreeErrors.BadSchema("blob phai la object");
-        var type = blob["type"];
-        if (type == null || type.Type != JTokenType.String)
-            throw TreeErrors.BadSchema("blob thieu type");
-        return (string)type!;
-    }
-
-    private static string? TryBlobOf(WtEntity entity)
-    {
-        try
-        {
-            return EntityConverter.ToBlob(entity.ToWorkingTreeObject()).Hash;
-        }
-        catch (CoreException)
-        {
-            // Entity hiện tại hỏng (không lượng tử được): cứ ghi đè bằng đích.
-            return null;
-        }
     }
 }

@@ -1,5 +1,5 @@
 /**
- * P7-05: chu so huu layer (D48: chi canh bao, khong bao gio chan). DB that, khong mock.
+ * chu so huu layer (chi canh bao, khong bao gio chan). DB that, khong mock.
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';

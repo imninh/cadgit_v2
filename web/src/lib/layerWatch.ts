@@ -1,5 +1,5 @@
 /**
- * Mẫu theo dõi layer (P7-06): cùng quy ước với server (`normalizePattern`,
+ * Mẫu theo dõi layer: cùng quy ước với server (`normalizePattern`,
  * `patternMatches`): layerKey chữ hoa, hoặc tiền tố kết thúc bằng một dấu `*`.
  */
 

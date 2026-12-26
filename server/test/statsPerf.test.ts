@@ -1,5 +1,5 @@
 /**
- * Hiệu năng `GET …/stats` (P6-10).
+ * Hiệu năng `GET …/stats`.
  *
  * Repo 10.000 object + 2.000 commit: `GET /stats` dưới 500 ms khi máy rảnh.
  * Dữ liệu dựng thật bằng core-ts (blob chuẩn hóa, cây thật), chèn thẳng vào
@@ -21,7 +21,7 @@ import { blobOf, commitObject, lineEntity } from './factories.js';
 const OBJECT_COUNT = 10000;
 const COMMIT_COUNT = 2000;
 
-describe('hieu nang GET /stats (P6-10)', () => {
+describe('hieu nang GET /stats', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let cookie: string;

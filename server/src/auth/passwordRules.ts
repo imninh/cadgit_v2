@@ -1,5 +1,5 @@
 /**
- * Quy tắc mật khẩu khi đăng ký / đổi mật khẩu (D31, P3-11).
+ * Quy tắc mật khẩu khi đăng ký / đổi mật khẩu.
  *
  * - Dài 8–256 ký tự.
  * - Không trùng tên đăng nhập hay email (không phân biệt hoa thường).

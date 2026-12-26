@@ -8,7 +8,7 @@ export interface DrawingExtent {
 }
 
 /**
- * Phép chiếu riêng của không gian mẫu (P6-02): tọa độ bản vẽ thô, đơn vị
+ * Phép chiếu riêng của không gian mẫu: tọa độ bản vẽ thô, đơn vị
  * mét, KHÔNG chiếu sang hệ địa lý. Trục Y hướng lên như toán học (đúng như
  * DXF); tuyệt đối không dùng EPSG:3857/4326 ở đây.
  *
@@ -79,7 +79,7 @@ export interface FitTarget {
 /**
  * Khung để `fit` vào bản vẽ. Khung có kích thước 0 (một object điểm) được nới
  * tới `MIN_FIT_SPAN` quanh tâm, và luôn kèm `maxZoom`; nếu không, OpenLayers tính
- * độ phóng bằng 0 và bản đồ phóng vô hạn, không thấy gì (P7-02a).
+ * độ phóng bằng 0 và bản đồ phóng vô hạn, không thấy gì.
  */
 export function fitTargetOf(extent: DrawingExtent): FitTarget {
   const centerX = (extent.minX + extent.maxX) / 2;

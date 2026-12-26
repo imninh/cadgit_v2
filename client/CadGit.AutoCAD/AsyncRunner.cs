@@ -8,7 +8,7 @@ using CadGit.Core.Net;
 namespace CadGit.AutoCAD
 {
     /// <summary>
-    /// Quy ước chạy lệnh mạng DUY NHẤT của plugin (ghi ở đây, P5-01 bước 3):
+    /// Quy ước chạy lệnh mạng DUY NHẤT của plugin (ghi ở đây):
     ///
     /// 1. Lệnh (`[CommandMethod]`, đồng bộ, `void`) đọc cấu hình/token rồi mở
     ///    `ProgressWindow` bằng `Application.ShowModelessDialog`.
@@ -20,8 +20,12 @@ namespace CadGit.AutoCAD
     ///    (BeginInvoke) rồi mới đóng hộp tiến trình và gọi API AutoCAD.
     ///    `ExecuteInApplicationContext` chỉ được gọi bên trong callback đã ở
     ///    luồng chính (`UiThread.RunInApplicationContext`), không bao giờ từ
-    ///    thread pool (P5-07a). Mọi sửa DB nằm trong `doc.LockDocument()`.
+    ///    thread pool. Mọi sửa DB nằm trong `doc.LockDocument()`.
     ///    Không `async void` trên lệnh: bọc try/catch ở mức lệnh.
+    /// 4. Kết quả luôn vào ĐÚNG bản vẽ đã gọi lệnh, không phải bản vẽ
+    ///    đang hiện: người dùng có thể đã chuyển cửa sổ. Bản vẽ đã đóng thì báo và
+    ///    không áp. Bấm Hủy trước lúc áp thì không áp (C1); việc không có phần áp
+    ///    (push, fetch) đã xong thật thì vẫn báo là xong.
     /// </summary>
     public static class AsyncRunner
     {
@@ -41,7 +45,7 @@ namespace CadGit.AutoCAD
                 ed.WriteMessage("\nChưa cấu hình máy chủ. Chạy CG_CONFIG trước.\n");
                 return;
             }
-            var token = CredentialStore.LoadToken();
+            var token = CredentialStore.LoadToken(settings.ServerUrl);
             if (token == null || token.Length == 0)
             {
                 ed.WriteMessage("\nChưa đăng nhập. Chạy CG_LOGIN trước.\n");
@@ -61,8 +65,10 @@ namespace CadGit.AutoCAD
             Func<CancellationToken, Task<T>> work,
             Func<T, string> describe,
             Action<Document, T>? apply = null,
-            bool lockApply = true)
+            bool lockApply = true,
+            bool touchesDrawing = true)
         {
+            string docName = NameOf(doc);
             var window = new ProgressWindow(title);
             try
             {
@@ -77,18 +83,22 @@ namespace CadGit.AutoCAD
 
             var cts = CancellationTokenSource.CreateLinkedTokenSource(window.Token);
             var task = Task.Run(() => work(cts.Token));
-            _ = HandleAsync(window, doc, title, task, describe, apply, cts,
-                clearTokenOn401: false, lockApply: lockApply);
+            _ = HandleAsync(window, doc, docName, title, task, describe, apply, cts,
+                clearTokenOn401: false, lockApply: lockApply, touchesDrawing: touchesDrawing);
         }
 
         /// <summary>
         /// Hỏi người dùng trên luồng chính từ một tác vụ nền (ví dụ chọn repo
         /// trong lúc đang tải). Đi qua `UiThread.InvokeAsync` — KHÔNG gọi
-        /// `ExecuteInApplicationContext` từ thread pool (P5-07a).
+        /// `ExecuteInApplicationContext` từ thread pool.
         /// </summary>
         public static Task<T> AskOnUiThread<T>(Document doc, Func<T> ask)
         {
-            return UiThread.InvokeAsync(ask);
+            return UiThread.InvokeAsync(() =>
+            {
+                if (!IsOpen(doc)) throw new InvalidOperationException("Bản vẽ gọi lệnh đã đóng.");
+                return ask();
+            });
         }
 
         internal static void RunWithToken<T>(
@@ -101,8 +111,29 @@ namespace CadGit.AutoCAD
             Action<Document, T>? apply,
             bool clearTokenOn401,
             Func<System.Exception, string>? describeError = null,
-            bool lockApply = true)
+            bool lockApply = true,
+            bool touchesDrawing = true,
+            Action<T>? discard = null)
         {
+            // các lệnh mạng truyền thẳng token đã lưu (rỗng sau CG_LOGOUT);
+            // báo rõ như `Run` thay vì gửi yêu cầu không token rồi in lỗi máy chủ.
+            if (string.IsNullOrEmpty(serverUrl))
+            {
+                doc.Editor.WriteMessage("\nChưa cấu hình máy chủ. Chạy CG_CONFIG trước.\n");
+                return;
+            }
+            bool otherServer = RepoServer.DiffersFromConfigured(serverUrl, out string configured);
+            if (otherServer)
+                doc.Editor.WriteMessage("\nKho này dùng máy chủ " + serverUrl + ", khác máy chủ đang cấu hình ("
+                    + (configured.Length == 0 ? "chưa có" : configured) + ").\n");
+            if (string.IsNullOrEmpty(token))
+            {
+                doc.Editor.WriteMessage(otherServer
+                    ? "\nChưa đăng nhập ở " + serverUrl + ". Chạy CG_CONFIG chọn máy chủ đó rồi CG_LOGIN.\n"
+                    : "\nChưa đăng nhập. Chạy CG_LOGIN trước.\n");
+                return;
+            }
+            string docName = NameOf(doc);
             var window = new ProgressWindow(title);
             try
             {
@@ -115,7 +146,7 @@ namespace CadGit.AutoCAD
                 return;
             }
 
-            var progress = new Progress<SyncProgress>(p => window.Report(p.Phase + ": " + p.Done + "/" + p.Total));
+            var progress = new WindowProgress(window);
             var cts = CancellationTokenSource.CreateLinkedTokenSource(window.Token);
 
             var task = Task.Run(async () =>
@@ -125,12 +156,27 @@ namespace CadGit.AutoCAD
                     return await work(client, cts.Token, progress).ConfigureAwait(false);
                 }
             });
-            _ = HandleAsync(window, doc, title, task, describe, apply, cts, clearTokenOn401, describeError, lockApply);
+            _ = HandleAsync(window, doc, docName, title, task, describe, apply, cts, clearTokenOn401, describeError,
+                lockApply, touchesDrawing, discard, () => CredentialStore.Forget(serverUrl, token));
+        }
+
+        /// <summary>Báo thẳng từ luồng nền, giữ đúng thứ tự (`Progress&lt;T&gt;` có thể đảo thứ tự khi không có ngữ cảnh).</summary>
+        private sealed class WindowProgress : IProgress<SyncProgress>
+        {
+            private readonly ProgressWindow _window;
+
+            public WindowProgress(ProgressWindow window)
+            {
+                _window = window;
+            }
+
+            public void Report(SyncProgress value) => _window.Report(value.Describe());
         }
 
         private static async Task HandleAsync<T>(
             ProgressWindow window,
             Document doc,
+            string docName,
             string title,
             Task<T> task,
             Func<T, string> describe,
@@ -138,7 +184,10 @@ namespace CadGit.AutoCAD
             CancellationTokenSource cts,
             bool clearTokenOn401,
             Func<System.Exception, string>? describeError = null,
-            bool lockApply = true)
+            bool lockApply = true,
+            bool touchesDrawing = true,
+            Action<T>? discard = null,
+            Func<bool>? forgetToken = null)
         {
             T value = default!;
             bool ok = false;
@@ -157,10 +206,14 @@ namespace CadGit.AutoCAD
                 cancelled = true;
                 taskFailure = ex;
             }
+            catch (CadGitApiException ex) when (IsCancelled(ex))
+            {
+                cancelled = true;
+                taskFailure = ex;
+            }
             catch (CadGitApiException ex)
             {
-                failure = ex.Status == 0 ? "Không nối được tới máy chủ (" + ex.Code + ")."
-                    : ex.Status == 401 ? "Phiên hết hạn." : "Máy chủ trả lời " + ex.Status + " (" + ex.Code + ").";
+                failure = ApiFailureText(ex);
                 unauthorized = ex.Status == 401;
                 taskFailure = ex;
             }
@@ -171,11 +224,13 @@ namespace CadGit.AutoCAD
             }
             // Đang ở thread pool: quay về luồng chính rồi mới đóng cửa sổ và
             // gọi API AutoCAD. TUYỆT ĐỐI không gọi ExecuteInApplicationContext
-            // từ đây (P5-07a: làm AutoCAD phát Idle trên luồng nền).
+            // từ đây (làm AutoCAD phát Idle trên luồng nền).
             try
             {
                 UiThread.Post(() =>
                 {
+                    // Nút Hủy còn bấm được tới đúng lúc này: đọc trước khi đóng cửa sổ.
+                    if (window.CancelRequested && apply != null) cancelled = true;
                     // Lỗi đóng cửa sổ KHÔNG được chặn Finish (review P5-07a #5):
                     // Close nằm trong try riêng, vẫn chạy Finish dù Close ném.
                     try
@@ -190,8 +245,18 @@ namespace CadGit.AutoCAD
                     try
                     {
                         UiThread.RunInApplicationContext(() =>
-                            Finish(doc, title, ok, cancelled, unauthorized, failure, value,
-                                describe, apply, clearTokenOn401, describeError, taskFailure, lockApply));
+                        {
+                            bool applied = false;
+                            try
+                            {
+                                applied = Finish(doc, docName, title, ok, cancelled, unauthorized, failure, value,
+                                    describe, apply, clearTokenOn401, describeError, taskFailure, lockApply, touchesDrawing, forgetToken);
+                            }
+                            finally
+                            {
+                                if (ok && !applied) discard?.Invoke(value);
+                            }
+                        });
                     }
                     finally
                     {
@@ -207,8 +272,10 @@ namespace CadGit.AutoCAD
             }
         }
 
-        private static void Finish<T>(
+        /// <summary>Báo kết quả và áp. Trả true khi `apply` đã được gọi (kể cả khi nó ném lỗi).</summary>
+        private static bool Finish<T>(
             Document doc,
+            string docName,
             string title,
             bool ok,
             bool cancelled,
@@ -220,69 +287,127 @@ namespace CadGit.AutoCAD
             bool clearTokenOn401,
             Func<System.Exception, string>? describeError,
             System.Exception? taskFailure,
-            bool lockApply = true)
+            bool lockApply,
+            bool touchesDrawing,
+            Func<bool>? forgetToken)
         {
             UiThread.AssertOnUiThread("AsyncRunner.Finish");
+            bool open = IsOpen(doc);
             var active = Application.DocumentManager.MdiActiveDocument;
-            if (active == null) return;
-            var editor = active.Editor;
+            // Dòng lệnh của bản vẽ không hiện thì không ghi được (eNotApplicable): báo ở
+            // bản vẽ đang hiện, kèm tên bản vẽ đã gọi lệnh.
+            var editor = active?.Editor;
+            string prefix = active == doc ? string.Empty : "[" + docName + "] ";
+            bool applied = false;
             try
             {
                 if (cancelled)
                 {
-                    editor.WriteMessage("\nĐã hủy bỏ.\n");
+                    editor?.WriteMessage("\n" + prefix + "Đã hủy bỏ.\n");
                     CadGitLog.Info(title + ": user cancelled");
                 }
                 else if (!ok)
                 {
                     if (unauthorized && clearTokenOn401)
                     {
-                        CredentialStore.Clear();
-                        editor.WriteMessage("\nToken sai hoặc hết hạn. Đã xóa token, hãy chạy CG_LOGIN lại.\n");
-                        CadGitLog.Warn(title + ": 401, token removed");
+                        bool removed = forgetToken != null && forgetToken();
+                        editor?.WriteMessage("\n" + prefix + (removed
+                            ? "Token sai hoặc hết hạn. Đã xóa token, hãy chạy CG_LOGIN lại.\n"
+                            : "Token sai hoặc hết hạn, không được lưu. Hãy chạy CG_LOGIN lại.\n"));
+                        CadGitLog.Warn(title + ": 401, " + (removed ? "token removed" : "token not saved"));
                     }
                     else
                     {
-                        string message = failure ?? "Lỗi không rõ.";
-                        if (describeError != null && taskFailure != null)
-                        {
-                            try
-                            {
-                                message = describeError(taskFailure);
-                            }
-                            catch (System.Exception)
-                            {
-                            }
-                        }
-                        editor.WriteMessage("\nLỗi: " + message + "\n");
+                        string message = FailureMessage(failure ?? "Lỗi không rõ.", taskFailure, describeError);
+                        editor?.WriteMessage("\n" + prefix + "Lỗi: " + message + "\n");
                         CadGitLog.Warn(title + ": error: " + message);
                     }
                 }
+                else if (!open && touchesDrawing)
+                {
+                    // `describe` của lệnh có thể ghi vào `doc.Editor`: không gọi khi đã đóng.
+                    editor?.WriteMessage("\n" + title + ": bản vẽ " + docName + " đã đóng trong lúc lệnh chạy"
+                        + (apply == null ? "; phần việc với máy chủ đã xong.\n" : ", kết quả không được áp vào bản vẽ nào.\n"));
+                    CadGitLog.Warn(title + ": drawing closed, not applied: " + docName);
+                }
                 else
                 {
-                    editor.WriteMessage("\n" + describe(value) + "\n");
+                    if (apply != null && touchesDrawing && active != doc)
+                    {
+                        // Đưa bản vẽ đã gọi lệnh ra trước: hộp hỏi, palette, dòng lệnh và
+                        // QSAVE của phần áp đều cần nó là bản vẽ hiện hành.
+                        Application.DocumentManager.MdiActiveDocument = doc;
+                        editor = doc.Editor;
+                        prefix = string.Empty;
+                        CadGitLog.Info(title + ": activated " + docName);
+                    }
+                    editor?.WriteMessage("\n" + prefix + describe(value) + "\n");
                     CadGitLog.Info(title + ": done");
                     if (apply != null)
                     {
-                        if (lockApply)
+                        applied = true;
+                        if (lockApply && open)
                         {
-                            using (active.LockDocument())
+                            using (doc.LockDocument())
                             {
-                                apply(active, value);
+                                apply(doc, value);
                             }
                         }
                         else
                         {
-                            apply(active, value);
+                            apply(doc, value);
                         }
                     }
                 }
             }
             catch (Exception ex)
             {
-                editor.WriteMessage("\nLỗi không lường trước: " + ex.Message + "\n");
+                editor?.WriteMessage("\n" + prefix + "Lỗi không lường trước: " + ex.Message + "\n");
                 CadGitLog.Error(title + ": " + ex.GetType().Name + ": " + ex.Message);
             }
+            return applied;
+        }
+
+        /// <summary>Bản vẽ còn mở không. Gọi trên luồng chính.</summary>
+        internal static bool IsOpen(Document doc)
+        {
+            if (doc.IsDisposed) return false;
+            foreach (Document candidate in Application.DocumentManager)
+            {
+                if (candidate == doc) return true;
+            }
+            return false;
+        }
+
+        private static string NameOf(Document doc) => System.IO.Path.GetFileName(doc.Name);
+
+        /// <summary>`CadGitClient` báo người dùng hủy bằng mã này, không bằng `OperationCanceledException`.</summary>
+        internal static bool IsCancelled(CadGitApiException ex) => ex.Code == "cancelled";
+
+        /// <summary>Chữ lỗi mặc định cho lỗi API (khi lệnh không có `describeError`).</summary>
+        internal static string ApiFailureText(CadGitApiException ex) =>
+            ex.Status == 0 ? "Không nối được tới máy chủ (" + ex.Code + ")."
+                : ex.Status == 401 ? "Phiên hết hạn." : "Máy chủ trả lời " + ex.Status + " (" + ex.Code + ").";
+
+        /// <summary>
+        /// Dòng "Lỗi: ..." người dùng thấy khi việc nền lỗi (không phải 401 có
+        /// xóa token). Tách ra để `CG_SELFTEST` kiểm đúng chữ lệnh thật in.
+        /// </summary>
+        internal static string FailureMessage(string failure, System.Exception? taskFailure,
+            Func<System.Exception, string>? describeError)
+        {
+            string message = failure;
+            if (describeError != null && taskFailure != null)
+            {
+                try
+                {
+                    message = describeError(taskFailure);
+                }
+                catch (System.Exception)
+                {
+                }
+            }
+            return message;
         }
 
         /// <summary>

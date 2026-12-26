@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { ConfigError, loadConfig, parseDatabaseUrl } from '../src/config.js';
@@ -16,6 +19,25 @@ describe('loadConfig', () => {
     expect(config.db.user).toBe('cadgit');
     expect(config.db.name).toBe('cadgit');
     expect(config.corsOrigin).toBe('http://localhost:5180');
+  });
+
+  it('cache o anh: mac dinh trong thu muc tam, dat duoc thu muc va tran dung luong', () => {
+    const fallback = loadConfig({ ...VALID, RASTER_CACHE_DIR: '' }).rasterCache;
+    expect(fallback.dir.startsWith(tmpdir())).toBe(true);
+    expect(fallback.maxBytes).toBe(1024 * 1024 * 1024);
+    const dir = resolve('kho-anh');
+    const custom = loadConfig({ ...VALID, RASTER_CACHE_DIR: dir, RASTER_CACHE_MAX_MB: '5' }).rasterCache;
+    expect(custom).toEqual({ dir, maxBytes: 5 * 1024 * 1024 });
+    expect(() => loadConfig({ ...VALID, RASTER_CACHE_MAX_MB: '0' })).toThrow(ConfigError);
+  });
+
+  it('cookie Secure: theo production khi khong dat COOKIE_SECURE, tat duoc bang bien rieng', () => {
+    const production = { ...VALID, NODE_ENV: 'production', SMTP_HOST: 'mail.example.com' };
+    expect(loadConfig({ ...VALID }).secureCookie).toBe(false);
+    expect(loadConfig(production).secureCookie).toBe(true);
+    expect(loadConfig({ ...production, COOKIE_SECURE: 'false' }).secureCookie).toBe(false);
+    expect(loadConfig({ ...VALID, COOKIE_SECURE: 'true' }).secureCookie).toBe(true);
+    expect(() => loadConfig({ ...production, COOKIE_SECURE: '' })).toThrow(ConfigError);
   });
 
   it('bao loi khi thieu DB_PASSWORD va noi ten bien', () => {

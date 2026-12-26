@@ -1,5 +1,5 @@
 /**
- * Dữ liệu dựng sẵn (FIXTURE) cho test ảnh hưởng theo không gian (P7-07).
+ * Dữ liệu dựng sẵn (FIXTURE) cho test ảnh hưởng theo không gian.
  *
  * Mọi bản vẽ ở đây do test tự dựng, không phải dữ liệu thật. Một `Drawing` giữ
  * trạng thái bản vẽ (oid → layer + entity); `push` nạp một commit qua API thật

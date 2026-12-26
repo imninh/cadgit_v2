@@ -4,7 +4,7 @@ import {describe, expect, it} from 'vitest';
 import {AheadBehindBars} from './pages/BranchesPage';
 import {renderWithProviders} from './testing';
 
-describe('thanh Sau/Truoc hai phia (P6-13)', () => {
+describe('thanh Sau/Truoc hai phia', () => {
   it('hien so ca hai phia ke ca khi mot phia bang 0', () => {
     renderWithProviders(<AheadBehindBars ahead={4} behind={0} />);
     const bar = screen.getByRole('img', {name: 'Đi sau 0 commit, đi trước 4 commit'});

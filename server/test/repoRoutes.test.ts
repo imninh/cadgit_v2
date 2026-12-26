@@ -57,7 +57,7 @@ function collectRoutes(target: unknown, prefix = ''): RouteInfo[] {
   return result;
 }
 
-describe('route repo va kich ban (P3-04)', () => {
+describe('route repo va kich ban', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 

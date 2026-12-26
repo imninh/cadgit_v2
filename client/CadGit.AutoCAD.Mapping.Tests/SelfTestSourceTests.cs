@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace CadGit.AutoCAD.Mapping.Tests
@@ -28,8 +29,8 @@ namespace CadGit.AutoCAD.Mapping.Tests
         [Fact]
         public void CgSelfTestKhongDungSaveAs()
         {
-            // P5-08a: SAVEAS từ dòng lệnh kẹt ở câu hỏi phiên bản file. Bài thử
-            // mở sẵn DWG do smoke-autocad.ps1 tạo, không gọi SAVEAS.
+            // SAVEAS từ dòng lệnh kẹt ở câu hỏi phiên bản file. Bài thử
+            // mở sẵn DWG do script tự kiểm tạo, không gọi SAVEAS.
             string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
             string command = File.ReadAllText(
                 Path.Combine(pluginDir, "Commands", "SelfTestCommand.cs"));
@@ -77,6 +78,140 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Contains("window.Close()", text);
             Assert.Contains("closing progress window failed", text);
             Assert.Contains("finally", text);
+        }
+
+        [Fact]
+        public void SuiteSingleCoDu13KichBanKhopScript()
+        {
+            // đủ 13 kịch bản của task, đúng id mà script tự kiểm dùng
+            // để tạo bản vẽ và kho (test chạy trong container chỉ có client/ và
+            // spec/, nên danh sách của script đối chiếu bằng tay khi review).
+            string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
+            string scenarios = File.ReadAllText(Path.Combine(pluginDir, "SelfTest", "SingleDocScenarios.cs"));
+            string command = File.ReadAllText(Path.Combine(pluginDir, "Commands", "SelfTestCommand.cs"));
+            string[] ids =
+            {
+                "commands", "entities-roundtrip", "clone-equal", "copy-dup-oid", "units-mismatch",
+                "status-kinds", "commit-partial", "revert", "pline2d-bulge", "pline2d-fit",
+                "mtext-ucs", "text-tilted", "status-10000",
+                "text-aligned-clone",
+                "update-and-move-layer", "attach-sync", "unreadable-entity", "merge-keeps-dirty",
+                "locked-layer", "layer-props-back", "missing-resource-once",
+                "attach-behind", "layer-missing-linetype", "copy-missing-resource",
+                "large-drawing",
+            };
+            foreach (string id in ids)
+            {
+                Assert.Contains("new Definition(\"" + id + "\"", scenarios);
+            }
+            Assert.Equal(ids.Length, CountOf(scenarios, "new Definition(\""));
+            Assert.Contains("SingleDocScenarios.RunAsync", command);
+            Assert.Contains("SmokeSuite.RunAsync", command);
+        }
+
+        [Fact]
+        public void SuiteMultiCoDu17KichBanVaKhongHoiNguoiDung()
+        {
+            // đủ 17 kịch bản của task; câu hỏi "Áp lại HEAD" được thay bằng
+            // câu trả lời truyền sẵn và luôn được gỡ khi suite kết thúc.
+            string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
+            string scenarios = File.ReadAllText(Path.Combine(pluginDir, "SelfTest", "MultiDocScenarios.cs"));
+            string command = File.ReadAllText(Path.Combine(pluginDir, "Commands", "SelfTestCommand.cs"));
+            string[] ids =
+            {
+                "reopen-clean", "undo-revert", "pull-in-place", "pline2d-width-pull", "pline-vertex-count-pull",
+                "pull-missing-style", "fetch-only", "two-accounts-flow", "sync-mismatch-reopen", "sync-mismatch-undo",
+                "push-denied", "branch-switch", "branch-merge", "blame-untrack-cleanup", "layer-summary",
+                "foreign-layer", "impact-count",
+                "large-merge",
+                "other-window", "closed-window",
+            };
+            foreach (string id in ids)
+            {
+                Assert.Contains("new Definition(\"" + id + "\"", scenarios);
+            }
+            Assert.Equal(ids.Length, CountOf(scenarios, "new Definition(\""));
+            Assert.Contains("MultiDocScenarios.RunAsync", command);
+            Assert.Contains("SyncGuard.AnswerOverride = null;", scenarios);
+        }
+
+        [Fact]
+        public void CadgitTuKhoaKhongBiTuKhoaTruocChe()
+        {
+            // AutoCAD chọn từ khóa đầu tiên mà chữ gõ là tiền tố. Từ khóa đứng
+            // sau một từ khóa dài hơn cùng tiền tố thì gõ đủ tên vẫn ra lệnh khác
+            // (lỗi cũ: `CADGIT Log` chạy CG_LOGIN).
+            string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
+            string source = File.ReadAllText(Path.Combine(pluginDir, "Commands", "CadGitCommand.cs"));
+            var keywords = System.Text.RegularExpressions.Regex.Matches(source, "\\(\"([A-Za-z]+)\", \"CG_[A-Z]+\"\\)")
+                .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToList();
+            Assert.Equal(22, keywords.Count);
+            for (int later = 0; later < keywords.Count; later++)
+            {
+                for (int earlier = 0; earlier < later; earlier++)
+                {
+                    Assert.False(keywords[earlier].StartsWith(keywords[later], StringComparison.OrdinalIgnoreCase),
+                        "từ khóa " + keywords[later] + " bị " + keywords[earlier] + " đứng trước che mất");
+                }
+            }
+        }
+
+        [Fact]
+        public void SuiteCommandsGoiDungTenLenhQuaDongLenh()
+        {
+            // 8 kịch bản gọi lệnh CG_* bằng tên qua dòng lệnh.
+            string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
+            string scenarios = File.ReadAllText(Path.Combine(pluginDir, "SelfTest", "CommandScenarios.cs"));
+            string command = File.ReadAllText(Path.Combine(pluginDir, "Commands", "SelfTestCommand.cs"));
+            string[] ids =
+            {
+                "config", "login-logout", "init-to-pull", "log-diff",
+                "branch-merge-resolve", "blame-revert", "untrack-cleanup", "panel",
+                "resolve-overlay",
+                "resolve-partial", "merge-abort",
+                "reapply-head", "clone-unfinished",
+                "log-actions", "palette-close", "server-token",
+                "progress", "autosave-layer", "clone-readonly",
+                "origin-branch",
+            };
+            foreach (string id in ids)
+            {
+                Assert.Contains("new Definition(\"" + id + "\"", scenarios);
+            }
+            Assert.Equal(ids.Length, CountOf(scenarios, "new Definition(\""));
+            Assert.Contains("CommandScenarios.RunAsync", command);
+            foreach (string name in new[] { "CG_CONFIG", "CG_LOGIN", "CG_LOGOUT", "CG_LOG", "CG_DIFF", "CG_PANEL" })
+                Assert.Contains("\"_." + name + " \"", scenarios);
+        }
+
+        [Fact]
+        public void CgtRunChiDanhChoSelfTest_KhongLoRaNguoiDung()
+        {
+            // lệnh nội bộ để self-test chạy phần "làm" như lệnh thật (nhóm
+            // UNDO riêng). Chỉ chạy khi có CADGIT_SELFTEST; không nằm trong
+            // CADGIT, palette hay PackageContents.
+            string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
+            string command = File.ReadAllText(Path.Combine(pluginDir, "Commands", "SelfTestCommand.cs"));
+            int at = command.IndexOf("[CommandMethod(\"CGT_RUN\")]", StringComparison.Ordinal);
+            Assert.True(at >= 0, "SelfTestCommand phai dang ky CGT_RUN.");
+            Assert.True(command.IndexOf("CADGIT_SELFTEST", at, StringComparison.Ordinal) > at,
+                "CGT_RUN phai kiem CADGIT_SELFTEST.");
+            foreach (string file in new[] { Path.Combine("Commands", "CadGitCommand.cs"), Path.Combine("Ui", "CommandPanel.cs"), "PackageContents.xml" })
+                Assert.DoesNotContain("CGT_", File.ReadAllText(Path.Combine(pluginDir, file)));
+            string scenarios = File.ReadAllText(Path.Combine(pluginDir, "SelfTest", "MultiDocScenarios.cs"));
+            Assert.Contains("RunAsCommandAsync(a, () => { RevertCommand.RevertIds(", scenarios);
+        }
+
+        private static int CountOf(string text, string needle)
+        {
+            int count = 0;
+            int at = 0;
+            while ((at = text.IndexOf(needle, at, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                at += needle.Length;
+            }
+            return count;
         }
 
         private static string FindRepoRoot()

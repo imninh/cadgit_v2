@@ -21,6 +21,9 @@ namespace CadGit.AutoCAD.Commands
         private static readonly (string Keyword, string Command)[] Commands =
         {
             ("Config", "CG_CONFIG"),
+            // AutoCAD lấy từ khóa ĐẦU TIÊN khớp tiền tố, nên "Log" phải đứng
+            // trước "Login"/"Logout" (trước đây gõ `CADGIT Log` chạy CG_LOGIN).
+            ("Log", "CG_LOG"),
             ("Login", "CG_LOGIN"),
             ("Logout", "CG_LOGOUT"),
             ("Init", "CG_INIT"),
@@ -29,7 +32,6 @@ namespace CadGit.AutoCAD.Commands
             ("Untrack", "CG_UNTRACK"),
             ("Status", "CG_STATUS"),
             ("Commit", "CG_COMMIT"),
-            ("Log", "CG_LOG"),
             ("Diff", "CG_DIFF"),
             ("Revert", "CG_REVERT"),
             ("Blame", "CG_BLAME"),

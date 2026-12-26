@@ -1,5 +1,5 @@
 /**
- * Georeference của repo (P3-14, D45).
+ * Georeference của repo.
  *
  * `thế giới = gốc + tỉ lệ × xoay(góc) × tọa độ bản vẽ`, rồi gán EPSG phẳng và
  * `ST_Transform` sang WGS 84. Georef chỉ là siêu dữ liệu của repo, không vào
@@ -161,9 +161,11 @@ export function geometryGeoJsonSql(
  * `model`: `bbox` đã là tọa độ bản vẽ. `EPSG:4326`: envelope kinh/vĩ độ được
  * `ST_Transform` về EPSG nguồn rồi affine ngược (dịch gốc, xoay ngược, chia
  * tỉ lệ), để vẫn dùng chỉ mục GIST trên `blob_geom.bbox` (không quét bảng).
+ * Bốn góc là bốn tham số SQL liên tiếp, bắt đầu từ `$firstParam`.
  */
-export function bboxEnvelopeSql(georef: Georef | null, crs: Crs): string {
-  const local = 'ST_MakeEnvelope($4::float8, $5::float8, $6::float8, $7::float8, 0)';
+export function bboxEnvelopeSql(georef: Georef | null, crs: Crs, firstParam = 4): string {
+  const corners = [0, 1, 2, 3].map((i) => `$${firstParam + i}::float8`).join(', ');
+  const local = `ST_MakeEnvelope(${corners}, 0)`;
   if (crs === 'model' || georef === null) return local;
   const radians = (georef.rotationDeg * Math.PI) / 180;
   const cos = Math.cos(radians);
@@ -177,7 +179,7 @@ export function bboxEnvelopeSql(georef: Georef | null, crs: Crs): string {
   const yoff = (sin * georef.originX - cos * georef.originY) / scale;
   return (
     `ST_SetSRID(ST_Envelope(ST_Affine(` +
-    `ST_Transform(ST_MakeEnvelope($4::float8, $5::float8, $6::float8, $7::float8, 4326), ${georef.epsg}), ` +
+    `ST_Transform(ST_MakeEnvelope(${corners}, 4326), ${georef.epsg}), ` +
     `${sqlNumber(a)}, ${sqlNumber(b)}, ${sqlNumber(d)}, ${sqlNumber(e)}, ` +
     `${sqlNumber(xoff)}, ${sqlNumber(yoff)})), 0)`
   );
