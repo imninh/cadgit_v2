@@ -4,7 +4,7 @@
  * Nguồn: bảng palette không gian mẫu của AutoCAD 2020 trong `ezdxf`
  * (`DXF_DEFAULT_COLORS`, theo bảng màu DXF của Purdue và tài liệu AutoCAD).
  * SINH TỰ ĐỘNG từ ezdxf (không gõ tay); kiểm tay 1–9 và 250–255 (xem test).
- * Tệp này là NGOẠI LỆ duy nhất được chứa mã màu thô (quy tắc ở P6-02:
+ * Tệp này là NGOẠI LỆ duy nhất được chứa mã màu thô (quy tắc:
  * "không mã màu thô ngoài theme/palette").
  */
 

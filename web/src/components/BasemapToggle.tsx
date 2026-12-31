@@ -23,7 +23,7 @@ export interface Georef {
 
 /**
  * Đọc georef từ payload repo. Schema web do `openapi-typescript` sinh ra có thể
- * chưa kịp cập nhật sau P3-14, nên đọc phòng thủ thay vì ép kiểu mù.
+ * chưa kịp cập nhật, nên đọc phòng thủ thay vì ép kiểu mù.
  */
 export function repoGeoref(repo: unknown): Georef | null {
   if (typeof repo !== 'object' || repo === null) return null;
@@ -112,8 +112,7 @@ export function scaleWarning(units: string, scale: number): string | null {
 }
 
 /**
- * Mã EPSG gợi ý. Tên và kinh tuyến trục lấy đúng từ `spatial_ref_sys`
- * (truy vấn SQL trong báo cáo P6-14); 9205–9218 không có trong DB nên bỏ.
+ * Mã EPSG gợi ý. Tên và kinh tuyến trục lấy đúng từ `spatial_ref_sys`; 9205–9218 không có trong DB nên bỏ.
  */
 export interface EpsgSuggestion {
   epsg: number;

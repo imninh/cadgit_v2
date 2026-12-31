@@ -129,7 +129,7 @@ public static class StatusService
         Compare(repo, wt, repo.Refs.ReadHead().Hash);
 
     /// <summary>
-    /// Như `Compute` nhưng so bản vẽ với cây của commit `baseHash` thay cho HEAD (B9:
+    /// Như `Compute` nhưng so bản vẽ với cây của commit `baseHash` thay cho HEAD (dùng cho
     /// CG_LOG so với commit đang chọn). Điểm đồng bộ vẫn phải khớp HEAD: bản vẽ lệch HEAD thì
     /// `oid` trong bản vẽ không đáng tin với commit nào.
     /// </summary>
@@ -158,7 +158,7 @@ public static class StatusService
         var items = new List<StatusItem>();
         var warnings = new List<string>();
 
-        // ---- entity: nhóm theo oid để xử lý COPY (plan §6.1).
+        // ---- entity: nhóm theo oid để xử lý COPY.
         var entities = wt.ListEntities(tracked);
         var byOid = new Dictionary<string, List<WtEntity>>();
         var noOid = new List<WtEntity>();
@@ -223,7 +223,7 @@ public static class StatusService
         }
 
         // ---- deleted: oid trong HEAD mà không còn thấy trên layer được theo dõi.
-        // Object của HEAD nằm trên layer vừa CG_UNTRACK cũng là deleted (plan §4):
+        // Object của HEAD nằm trên layer vừa CG_UNTRACK cũng là deleted:
         // entity vẫn ở lại bản vẽ nhưng commit sau bỏ nó khỏi kho bản vẽ. Chỉ
         // object có trong HEAD mới tính, nên layer chưa từng vào kho không sinh
         // deleted.
@@ -263,11 +263,7 @@ public static class StatusService
             }
         }
 
-        foreach (var item in items)
-        {
-            if (item.Kind == StatusKind.Unsupported && item.Reason != null)
-                warnings.Add("unsupported handle " + item.Handle + ": " + item.Reason);
-        }
+        AddUnsupportedWarnings(items, warnings);
 
         // ---- conflicted: oid trong conflicts.json lấn át mục thường.
         var conflicts = repo.ReadConflicts();
@@ -310,6 +306,32 @@ public static class StatusService
         }
 
         return new StatusResult(items, warnings);
+    }
+
+    /// <summary>
+    /// Một cảnh báo cho mỗi lý do: một định nghĩa khối không ghi được có thể có hàng nghìn lần chèn.
+    /// </summary>
+    private static void AddUnsupportedWarnings(List<StatusItem> items, List<string> warnings)
+    {
+        var reasons = new List<string>();
+        var groups = new Dictionary<string, (string? First, int Count)>();
+        foreach (var item in items)
+        {
+            if (item.Kind != StatusKind.Unsupported || item.Reason == null) continue;
+            if (groups.TryGetValue(item.Reason, out var group))
+            {
+                groups[item.Reason] = (group.First, group.Count + 1);
+                continue;
+            }
+            groups[item.Reason] = (item.Handle, 1);
+            reasons.Add(item.Reason);
+        }
+        foreach (var reason in reasons)
+        {
+            var (first, count) = groups[reason];
+            var others = count == 1 ? "" : " (và " + (count - 1) + " mục khác)";
+            warnings.Add("unsupported handle " + first + others + ": " + reason);
+        }
     }
 
     private static StatusItem? WinnerItem(WtEntity winner, string oid, Snapshot head)
@@ -387,7 +409,7 @@ public static class StatusService
     }
 
     /// <summary>
-    /// Chọn entity giữ `oid` khi COPY (plan §6.1): entity có handle khớp `index`
+    /// Chọn entity giữ `oid` khi COPY: entity có handle khớp `index`
     /// giữ; các entity còn lại là mới. Không xác định được thì giữ handle nhỏ
     /// nhất (so theo số) và ghi cảnh báo.
     /// </summary>
@@ -405,7 +427,7 @@ public static class StatusService
         {
             if (CompareHandles(entity.Handle, winner.Handle) < 0) winner = entity;
         }
-        warnings.Add("COPY trung oid " + oid + ": giu handle " + winner.Handle);
+        warnings.Add("COPY trùng oid " + oid + ": giữ handle " + winner.Handle);
         return winner;
     }
 

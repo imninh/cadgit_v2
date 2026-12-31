@@ -1,5 +1,5 @@
 /**
- * P6-18 — vector tile (MVT) của hình học hiển thị.
+ * Vector tile (MVT) của hình học hiển thị.
  *
  * Fixture tự dựng (không phải dữ liệu thật): một đường thẳng, một polyline
  * lượn sóng 2.001 đỉnh, một điểm, một đoạn rất ngắn, trên ba layer. Tile được
@@ -11,6 +11,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Pool } from 'pg';
 
+import { createHash } from 'node:crypto';
+
 import { canonicalize, hashObject } from '@cadgit/core';
 
 import { resetRateLimit } from '../src/auth/rateLimit.js';
@@ -19,7 +21,7 @@ import { createRepo } from '../src/repos/repository.js';
 import { findUserByLogin } from '../src/accounts/repository.js';
 
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
-import { blobOf, circleEntity, lineEntity, pointEntity, textEntity } from './factories.js';
+import { blobOf, blockEntity, circleEntity, lineEntity, pointEntity, textEntity } from './factories.js';
 import { buildTree, type WireObject } from './readFixtures.js';
 
 // ------------------------------------------------------------ bộ giải mã MVT
@@ -497,6 +499,34 @@ describe('vector tile', () => {
     expect(after.headers.etag).not.toBe(etag);
   });
 
+  it('small=point: hình dưới một điểm ảnh thành một điểm ở tâm hộp bao; mặc định giữ nguyên', async () => {
+    const plain = await tile('4/0/0');
+    expect(plain.headers.etag).toBe(tileEtag(headCommit, parseTileRequest({ z: '4', x: '0', y: '0' }, {}), null, ['mvt', TILE_VERSION]));
+    expect(featuresOf(plain.body as Buffer).map((item) => item.properties.oid)).not.toContain(OID.tiny);
+    const drop = await tile('4/0/0', { small: 'drop' });
+    expect(drop.headers.etag).toBe(plain.headers.etag);
+    expect((drop.body as Buffer).equals(plain.body as Buffer)).toBe(true);
+
+    const point = await tile('4/0/0', { small: 'point' });
+    expect(point.status).toBe(200);
+    expect(point.headers.etag).not.toBe(plain.headers.etag);
+    const features = featuresOf(point.body as Buffer);
+    const tiny = features.find((item) => item.properties.oid === OID.tiny);
+    expect(tiny?.type).toBe(1);
+    expect(tiny?.properties).toEqual({ oid: OID.tiny, layer: 'NHO', kind: 'Line' });
+    const [x, y] = toModel(4, 0, 0, 4096, tiny?.parts[0]?.[0] as [number, number]);
+    // Đoạn (500, 200)–(503, 200); một đơn vị lưới của ô là 16.
+    expect(Math.abs(x - 501.5)).toBeLessThanOrEqual(16);
+    expect(Math.abs(y - 200)).toBeLessThanOrEqual(16);
+    // Các hình khác không đổi.
+    const others = features.filter((item) => item.properties.oid !== OID.tiny);
+    expect(others).toEqual(featuresOf(plain.body as Buffer));
+    // Đủ lớn thì vẫn là đường.
+    const near = featuresOf((await tile('10/0/0', { small: 'point' })).body as Buffer);
+    expect(near.find((item) => item.properties.oid === OID.tiny)?.type).toBe(2);
+    expect((await tile('4/0/0', { small: 'x' })).status).toBe(422);
+  });
+
   it('zoom thấp ít đỉnh hơn zoom cao trên cùng vùng; object nhỏ hơn một điểm ảnh bị bỏ', async () => {
     // z=4: một ô (cạnh 65.536) phủ cả fixture. z=12: cạnh 256, 4×4 ô phủ [0; 1024).
     const low = await tile('4/0/0');
@@ -514,7 +544,7 @@ describe('vector tile', () => {
         if (features.some((item) => item.properties.oid === OID.tiny)) tinySeenHigh = true;
       }
     }
-    console.log(`[P6-18] polyline 2.001 dinh: z=4 con ${lowWave} dinh, z=12 (16 o) ${highWave} dinh`);
+    console.log(`polyline 2.001 dinh: z=4 con ${lowWave} dinh, z=12 (16 o) ${highWave} dinh`);
     expect(lowWave).toBeGreaterThan(1);
     expect(lowWave).toBeLessThan(highWave);
     expect(highWave).toBeGreaterThan(500);
@@ -625,7 +655,104 @@ describe('vector tile', () => {
     });
   });
 
-  it('ETag của ô vector có phiên bản nội dung: khác ETag trước P6-29 của cùng commit', async () => {
+  describe('khối chèn', () => {
+    const block = '77777777-7b1e-4d2a-9c55-0a1b2c3d4e5f';
+    const other = '88888888-7b1e-4d2a-9c55-0a1b2c3d4e5f';
+
+    async function featuresWith(path: string, small: 'drop' | 'point', ...objects: Array<[string, unknown]>) {
+      await pushCommit([{ name: 'KHOI', objects }], [headCommit], 'khoi');
+      const response = await tile(path, { small });
+      if (response.status === 204) return [];
+      expect(response.status).toBe(200);
+      return featuresOf(response.body as Buffer);
+    }
+
+    /** Ô 10/0/0: một điểm ảnh rộng 2 đơn vị. */
+    const parts = [
+      circleEntity(0, 0, 50),
+      lineEntity(100, 0, 300, 0),
+      pointEntity(200, 100),
+      textEntity(200, 200, 'chữ'),
+      circleEntity(150, 50, 0.5),
+      // Ngoài ô.
+      lineEntity(5000, 0, 6000, 0),
+    ];
+
+    it.each(['drop', 'point'] as const)('mỗi phần một feature cùng oid, bỏ phần dưới một điểm ảnh (small=%s)', async (small) => {
+      const features = await featuresWith('10/0/0', small, [block, blockEntity(200, 200, parts, { color: 'aci:1', linetype: 'bylayer', lineweight: 'bylayer' })]);
+      expect(features.map((feature) => feature.type).sort()).toEqual([1, 1, 2, 3]);
+      for (const feature of features) {
+        expect(feature.properties).toEqual({ oid: block, layer: 'KHOI', kind: 'BlockReference', color: 'aci:1' });
+      }
+      const line = features.find((feature) => feature.type === 2);
+      expect(line?.parts[0]?.map((point) => toModel(10, 0, 0, 4096, point))).toEqual([[300, 200], [500, 200]]);
+    });
+
+    it('khối chỉ có một điểm vẫn có mặt', async () => {
+      const features = await featuresWith('10/0/0', 'drop', [block, blockEntity(200, 200, [pointEntity(1, 1)])]);
+      expect(features).toHaveLength(1);
+      expect(features[0]?.type).toBe(1);
+    });
+
+    it('khối dưới một điểm ảnh: mặc định thì bỏ, small=point thì thành đúng một điểm ở tâm hộp bao', async () => {
+      const tiny = blockEntity(400, 400, [lineEntity(0, 0, 1, 0), pointEntity(0, 0.5), pointEntity(1, 1)]);
+      const dots = blockEntity(600, 600, [pointEntity(0, 0), pointEntity(1, 0)]);
+      const dropped = await featuresWith('10/0/0', 'drop', [block, tiny], [other, dots]);
+      expect(dropped.map((feature) => feature.properties.oid)).toEqual([other, other]);
+      const response = await tile('10/0/0', { small: 'point' });
+      const features = featuresOf(response.body as Buffer);
+      const at = features.map((feature) => [feature.properties.oid, feature.type, toModel(10, 0, 0, 4096, feature.parts[0]?.[0] as [number, number])]);
+      expect(at).toEqual([[block, 1, [400.5, 400.5]], [other, 1, [600.5, 600]]]);
+    });
+
+    it('các phần đứng liền nhau, xếp với object khác theo diện tích của cả khối', async () => {
+      const features = await featuresWith(
+        '10/0/0',
+        'drop',
+        [block, blockEntity(300, 300, [circleEntity(0, 0, 40), circleEntity(300, 0, 100)])],
+        [other, circleEntity(500, 700, 60)],
+      );
+      expect(features.map((feature) => feature.properties.oid)).toEqual([block, block, other]);
+    });
+
+    it('crs=EPSG:3857: mọi phần nằm đúng chỗ của /features', async () => {
+      const patch = await request(app).patch('/api/v1/repos/chu/repo').set('Cookie', cookie).send({ georef: GEOREF });
+      expect(patch.status).toBe(200);
+      await pushCommit([{ name: 'KHOI', objects: [[block, blockEntity(300, 300, [pointEntity(0, 0), pointEntity(20, 10)])]] }], [headCommit], 'khoi');
+      const wgs = await request(app).get('/api/v1/repos/chu/repo/features').query({ crs: 'EPSG:4326' }).set('Cookie', cookie);
+      const { geometry } = wgs.body.features[0] as { geometry: { geometries: Array<{ coordinates: [number, number] }> } };
+      const expected = geometry.geometries.map((part) => toMercator(...part.coordinates));
+      const half = 20037508.342789244;
+      const size = (2 * half) / 2 ** 14;
+      const [mx, my] = expected[0] as [number, number];
+      const [x, y] = [Math.floor((mx + half) / size), Math.floor((half - my) / size)];
+      const response = await tile(`14/${x}/${y}`, { crs: 'EPSG:3857' });
+      const found = featuresOf(response.body as Buffer).map(({ parts: [part] }) => {
+        const [px, py] = part?.[0] as [number, number];
+        return [-half + (x + px / 4096) * size, half - (y + py / 4096) * size];
+      });
+      expect(found).toHaveLength(2);
+      for (const [index, [ex, ey]] of expected.entries()) {
+        expect(Math.abs((found[index]?.[0] as number) - ex)).toBeLessThanOrEqual(size / 4096 + 0.05);
+        expect(Math.abs((found[index]?.[1] as number) - ey)).toBeLessThanOrEqual(size / 4096 + 0.05);
+      }
+    });
+
+    it('ô không có khối giữ nguyên từng byte so với bản cũ', async () => {
+      // Mã băm lấy từ mã của commit 99922fe với PostGIS 3.4.3.
+      const patch = await request(app).patch('/api/v1/repos/chu/repo').set('Cookie', cookie).send({ georef: GEOREF });
+      expect(patch.status).toBe(200);
+      const digest = async (path: string, query: Record<string, string>) =>
+        createHash('sha256').update((await tile(path, query)).body as Buffer).digest('hex').slice(0, 16);
+      expect({
+        near: await digest('10/0/0', {}),
+        far: await digest('4/0/0', { small: 'point' }),
+        mercator: await digest('3/6/3', { crs: 'EPSG:3857', small: 'point' }),
+      }).toEqual({ near: '6b79fb13086cc9f3', far: '3fbd65db17cd7473', mercator: '577260ecad0c8355' });
+    });
+  });
+
+  it('ETag của ô vector có phiên bản nội dung: khác ETag bản cũ của cùng commit', async () => {
     const response = await tile('10/0/0', { ref: headCommit });
     const parsed = parseTileRequest({ z: '10', x: '0', y: '0' }, { ref: headCommit });
     expect(response.headers.etag).toBe(tileEtag(headCommit, parsed, null, ['mvt', TILE_VERSION]));

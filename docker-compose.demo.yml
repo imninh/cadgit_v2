@@ -1,6 +1,6 @@
 # Goi demo cadgit: chi can Docker. Huong dan: README.md
 #
-#   docker compose -f docker-compose.demo.yml up -d
+#   docker compose -f docker-compose.demo.yml up -d --build
 #   docker compose -f docker-compose.demo.yml logs seed     # dia chi web, tai khoan thu
 #   docker compose -f docker-compose.demo.yml down -v       # xoa sach, ve ban dau
 #

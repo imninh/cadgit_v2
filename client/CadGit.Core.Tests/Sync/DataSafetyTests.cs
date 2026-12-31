@@ -13,7 +13,7 @@ using Xunit;
 namespace CadGit.Core.Tests.Sync;
 
 /// <summary>
-/// không làm mất việc đang làm.
+/// Không làm mất việc đang làm.
 /// Dữ liệu là fixture tự dựng (Line, LWPolyline trên layer A, B).
 /// </summary>
 public class DataSafetyTests : IDisposable
@@ -172,10 +172,9 @@ public class DataSafetyTests : IDisposable
         Assert.Equal(drawing, b.Text);
     }
 
-    // ---------------------------------------------------------------- A1
 
     [Fact]
-    public async Task A1_PullGop_SuaDoTrungObjectCuaHo_TuChoi_KhongGhiGi()
+    public async Task PullGop_SuaDoTrungObjectCuaHo_TuChoi_KhongGhiGi()
     {
         var b = await Diverged();
         Draw(b, Line("101", Oid1, 99), Line("102", Oid2, 60), Line("103", Oid3, 7), Line("104", Oid4, 8));
@@ -183,7 +182,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A1_PullGop_XoaDoTrungObjectCuaHo_TuChoi()
+    public async Task PullGop_XoaDoTrungObjectCuaHo_TuChoi()
     {
         var b = await Diverged();
         Draw(b, Line("102", Oid2, 60), Line("103", Oid3, 7), Line("104", Oid4, 8));
@@ -191,7 +190,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A1_PullGop_SuaDoObjectKhac_GiuNguyen_KhongVaoCommitGop()
+    public async Task PullGop_SuaDoObjectKhac_GiuNguyen_KhongVaoCommitGop()
     {
         var b = await Diverged();
         // Sửa Oid3, xóa Oid4, vẽ thêm một Line, đổi màu layer B: đều chưa commit.
@@ -217,7 +216,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A1_PullGop_BanCopyDungTruoc_BanGocVanNhanSuaCuaHo()
+    public async Task PullGop_BanCopyDungTruoc_BanGocVanNhanSuaCuaHo()
     {
         var b = await Diverged();
         // Bản copy (cùng oid, handle khác) đứng trước bản gốc trong danh sách.
@@ -235,7 +234,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A1_PullGopCoXungDot_SuaDoTrungXungDot_TuChoi()
+    public async Task PullGopCoXungDot_SuaDoTrungXungDot_TuChoi()
     {
         var b = await Diverged();
         Draw(b, Line("101", Oid1, 51), Line("102", Oid2, 60), Line("103", Oid3, 7), Line("104", Oid4, 8));
@@ -246,11 +245,10 @@ public class DataSafetyTests : IDisposable
 
     /// <summary>
     /// Merge có xung đột: việc dở ở object khác được giữ qua cả bước giải và commit
-    /// merge (plan §6.8). P5-22 phải từ chối từ đầu vì CG_RESOLVE khi đó ghi đè cả
-    /// bản vẽ; P5-23 bỏ việc ghi đè nên không cần từ chối nữa.
+    /// merge, vì CG_RESOLVE không ghi đè cả bản vẽ.
     /// </summary>
     [Fact]
-    public async Task A1_PullGopCoXungDot_SuaDoObjectKhac_GiuNguyen_KhongMat()
+    public async Task PullGopCoXungDot_SuaDoObjectKhac_GiuNguyen_KhongMat()
     {
         var b = await Diverged();
         Draw(b, Line("101", Oid1, 51), Line("102", Oid2, 60), Line("103", Oid3, 7), Line("104", Oid4, 8));
@@ -273,7 +271,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A1_MergeNhanh_TrungThiTuChoi_KhacThiGiu()
+    public async Task MergeNhanh_TrungThiTuChoi_KhacThiGiu()
     {
         var a = NewSide("a");
         Draw(a, Line("101", Oid1, 5), Line("102", Oid2, 6), Line("103", Oid3, 7));
@@ -301,7 +299,6 @@ public class DataSafetyTests : IDisposable
         Assert.Equal(Oid3, item.Oid);
     }
 
-    // ---------------------------------------------------------------- A6
 
     /// <summary>main và nhánh "phu"; "phu" có thêm một commit chưa gộp, đang đứng ở main.</summary>
     private async Task<(Side Side, string Phu)> UnmergedBranch()
@@ -318,7 +315,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A6_TaoNhanhTrungTen_TuChoi_NhanhCuGiuNguyen()
+    public async Task TaoNhanhTrungTen_TuChoi_NhanhCuGiuNguyen()
     {
         var (a, phu) = await UnmergedBranch();
         var error = await Assert.ThrowsAsync<CoreException>(() => _service.BranchAsync(a.Repo, "phu"));
@@ -328,7 +325,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A6_XoaNhanhChuaGop_TuChoi_TruKhiXacNhan()
+    public async Task XoaNhanhChuaGop_TuChoi_TruKhiXacNhan()
     {
         var (a, phu) = await UnmergedBranch();
         Assert.Throws<CoreException>(() => CadGit.Core.Sync.SyncService.DeleteBranch(a.Repo, "phu"));
@@ -338,7 +335,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task A6_XoaNhanhDaGop_HoacDaPush_KhongCanXacNhan()
+    public async Task XoaNhanhDaGop_HoacDaPush_KhongCanXacNhan()
     {
         var (a, phu) = await UnmergedBranch();
         a.Repo.Refs.WriteRemote("phu", phu);
@@ -350,12 +347,11 @@ public class DataSafetyTests : IDisposable
         Assert.Null(a.Repo.Refs.ReadBranch("gop"));
     }
 
-    // ---------------------------------------------------------------- B1
 
     [Theory]
     [InlineData("2AB", "1000")] // bản copy nhiều chữ số hơn, đứng trước theo chuỗi
     [InlineData("64", "100")]   // 0x64 = 100: chuỗi thập phân của bản gốc trùng handle bản copy
-    public async Task B1_Copy_BanGocGiuLichSu(string original, string copy)
+    public async Task Copy_BanGocGiuLichSu(string original, string copy)
     {
         var a = NewSide("a");
         Draw(a, Line(original, Oid1, 5));
@@ -371,7 +367,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task B1_Copy_KhongCoIndex_HandleNhoNhatTheoSo()
+    public async Task Copy_KhongCoIndex_HandleNhoNhatTheoSo()
     {
         var a = NewSide("a");
         Draw(a, Line("2AB", Oid1, 5));
@@ -385,10 +381,9 @@ public class DataSafetyTests : IDisposable
         Assert.Single(status.Warnings);
     }
 
-    // ---------------------------------------------------------------- B11
 
     [Fact]
-    public async Task B11_PolylineQuaNhieuDinh_LaUnsupportedCoLyDo_LenhVanChay()
+    public async Task PolylineQuaNhieuDinh_LaUnsupportedCoLyDo_LenhVanChay()
     {
         var a = NewSide("a");
         Draw(a, Line("101", Oid1, 5));
@@ -439,7 +434,7 @@ public class DataSafetyTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task B11_EntityDocLoi_KhongPhaiDeleted_CommitGiuTrongKho(bool knowsOid)
+    public async Task EntityDocLoi_KhongPhaiDeleted_CommitGiuTrongKho(bool knowsOid)
     {
         var a = NewSide("a");
         Draw(a, Line("101", Oid1, 5), Line("102", Oid2, 6));
@@ -477,7 +472,7 @@ public class DataSafetyTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task B11_PullNhanh_EntityDocLoiKhongLienQuan_GiuNguyenEntity(bool knowsOid)
+    public async Task PullNhanh_EntityDocLoiKhongLienQuan_GiuNguyenEntity(bool knowsOid)
     {
         var b = await Behind(Oid2);
         var handle = b.ByOid(Oid1)!.Handle;
@@ -492,7 +487,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task B11_PullNhanh_PolylineQuaDinhTrungSuaCuaHo_TuChoi()
+    public async Task PullNhanh_PolylineQuaDinhTrungSuaCuaHo_TuChoi()
     {
         var b = await Behind(Oid1);
         Draw(b, BigPolyline("101", Oid1, Entities.MaxVertices + 1), Line("102", Oid2, 6));
@@ -500,7 +495,7 @@ public class DataSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task B11_SwitchNhanh_PolylineQuaDinhKhongLienQuan_GiuNguyen()
+    public async Task SwitchNhanh_PolylineQuaDinhKhongLienQuan_GiuNguyen()
     {
         var a = NewSide("a");
         Draw(a, Line("101", Oid1, 5), Line("102", Oid2, 6));

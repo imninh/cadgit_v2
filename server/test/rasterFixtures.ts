@@ -1,5 +1,5 @@
 /**
- * Tiện ích cho test P6-23: tài khoản, kho, đẩy commit qua API thật, và đọc PNG.
+ * Tiện ích cho test ô ảnh: tài khoản, kho, đẩy commit qua API thật, và đọc PNG.
  */
 
 import type { Express } from 'express';

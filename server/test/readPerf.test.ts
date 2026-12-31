@@ -90,7 +90,7 @@ describe('hieu nang API doc', () => {
 
     expect(response.status).toBe(200);
     expect((response.body.items as unknown[]).length).toBe(30);
-    console.log(`[P3-08] commits 2.000 commit: ${elapsed} ms`);
+    console.log(`commits 2.000 commit: ${elapsed} ms`);
     expect(elapsed).toBeLessThan(500);
   }, 120000);
 
@@ -111,7 +111,7 @@ describe('hieu nang API doc', () => {
 
     expect(response.status).toBe(200);
     expect((response.body as unknown[]).length).toBe(20);
-    console.log(`[P3-08] branches voi 20 nhanh: ${elapsed} ms`);
+    console.log(`branches voi 20 nhanh: ${elapsed} ms`);
     expect(elapsed).toBeLessThan(1000);
   }, 120000);
 });

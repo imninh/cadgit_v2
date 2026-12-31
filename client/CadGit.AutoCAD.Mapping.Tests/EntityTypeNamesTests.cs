@@ -3,7 +3,7 @@ using Xunit;
 
 namespace CadGit.AutoCAD.Mapping.Tests
 {
-    /// <summary>tên lớp AutoCAD (CLR) → tên kiểu trong spec/format.md §6.</summary>
+    /// <summary>Tên lớp AutoCAD (CLR) → tên kiểu trong spec/format.md §6.</summary>
     public sealed class EntityTypeNamesTests
     {
         [Theory]

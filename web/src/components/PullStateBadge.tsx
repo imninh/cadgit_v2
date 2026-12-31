@@ -5,7 +5,7 @@ import type {Pull} from '../api/client';
 import {useT} from '../i18n';
 
 /**
- * Trạng thái PR: có biểu tượng và chữ (không chỉ dựa vào màu, quy tắc giao diện §7.2).
+ * Trạng thái PR: có biểu tượng và chữ (không chỉ dựa vào màu).
  * Chữ theo github.com: "Open", "Closed", "Merged" được Việt hóa.
  */
 export function PullStateBadge({state}: {state: Pull['state']}) {

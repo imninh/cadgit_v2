@@ -52,7 +52,7 @@ function routes(me: unknown, org: unknown, membersStatus: number) {
   ];
 }
 
-describe('P3-03b: tab People/Teams theo quyền thành viên', () => {
+describe('Tab People/Teams theo quyền thành viên', () => {
   it('thành viên tổ chức thấy tab People và Teams', async () => {
     mockFetch(routes(MEMBER_ME, ORG_MEMBER, 200));
     renderRoute('/orgs/:org', <OrgShell tab="repos"><div>nội dung</div></OrgShell>, '/orgs/mo-than-a');
@@ -82,7 +82,7 @@ describe('P3-03b: tab People/Teams theo quyền thành viên', () => {
   });
 });
 
-describe('P3-03b: hồ sơ tổ chức (cột thành viên)', () => {
+describe('Hồ sơ tổ chức (cột thành viên)', () => {
   it('thành viên thấy cột thành viên', async () => {
     mockFetch(routes(MEMBER_ME, ORG_MEMBER, 200));
     renderRoute('/:owner', <ProfilePage />, '/mo-than-a');

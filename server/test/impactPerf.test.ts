@@ -1,5 +1,5 @@
 /**
- * thời gian tính cờ khi kho có 10.000 object (FIXTURE tự dựng).
+ * Thời gian tính cờ khi kho có 10.000 object (FIXTURE tự dựng).
  *
  * 5.000 đoạn HIEN_TRANG_TUONG (nguồn) và 5.000 đoạn THIET_KE_CUA (đích) trên
  * lưới 100 x 50, mỗi cửa cách một tường 1 đơn vị. Quy tắc d = 2. Đo thời gian
@@ -111,7 +111,7 @@ describe('thoi gian tinh co voi 10.000 object', () => {
     rows.push(`1 object nguon: nen ${base1.toFixed(0)} ms, co quy tac ${rule1.toFixed(0)} ms`);
     rows.push(`50 object nguon: nen ${base50.toFixed(0)} ms, co quy tac ${rule50.toFixed(0)} ms`);
     rows.push(`1000 object nguon: nen ${base1000.toFixed(0)} ms, co quy tac ${rule1000.toFixed(0)} ms`);
-    console.log(`[P7-07 PERF] kho ${drawing.size} object\n${rows.join('\n')}`);
+    console.log(`kho ${drawing.size} object\n${rows.join('\n')}`);
 
     // Ngưỡng rộng: 1.000 object nguồn trên kho 10.000 object phải xong dưới 10 giây.
     expect(rule1).toBeLessThan(3000);

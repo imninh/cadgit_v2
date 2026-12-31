@@ -29,6 +29,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_REVERT")) return;
                 if (!CommandHelpers.IsSaved(doc))
                 {
                     ed.WriteMessage("\nHãy Save As bản vẽ trước.\n");
@@ -134,6 +135,7 @@ namespace CadGit.AutoCAD.Commands
         /// <summary>Revert các mục theo Id (dùng cho CG_REVERT + CG_LOG).</summary>
         public static void RevertIds(Document doc, LocalRepo repo, IReadOnlyList<string> ids)
         {
+            if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_REVERT")) return;
             var ed = doc.Editor;
             if (ids.Count == 0)
             {

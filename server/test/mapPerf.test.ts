@@ -1,8 +1,7 @@
 /**
  * Hiệu năng dữ liệu bản đồ.
  *
- * Repo **10.000 object**: `GET …/features` phải < 3 giây (tiêu chí web ở
- * plan §6.15). Với `bbox` nhỏ phải nhanh hơn rõ rệt.
+ * Repo **10.000 object**: `GET …/features` phải < 3 giây. Với `bbox` nhỏ phải nhanh hơn rõ rệt.
  *
  * Dữ liệu được chèn thẳng vào DB để phép đo chỉ đo phần **đọc**.
  */
@@ -171,9 +170,9 @@ describe('hieu nang du lieu ban do', () => {
     expect(small.status).toBe(200);
     const sizeSmall = JSON.stringify(small.body).length;
 
-    console.log(`[P3-09] features 10.000 object: ${elapsedAll} ms, phan hoi ${sizeAll} byte`);
+    console.log(`features 10.000 object: ${elapsedAll} ms, phan hoi ${sizeAll} byte`);
     console.log(
-      `[P3-09] features voi bbox nho: ${elapsedBbox} ms, phan hoi ${sizeSmall} byte, ${
+      `features voi bbox nho: ${elapsedBbox} ms, phan hoi ${sizeSmall} byte, ${
         (small.body.features as unknown[]).length
       } feature`,
     );

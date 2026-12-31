@@ -9,7 +9,7 @@ using Xunit;
 namespace CadGit.Dxf.Tests;
 
 /// <summary>
-/// P5-27 mục 2 và 3: tạo mới, và sửa tại chỗ giữa mọi cặp hình của cùng một kiểu, rồi mở lại tệp:
+/// Tạo mới, và sửa tại chỗ giữa mọi cặp hình của cùng một kiểu, rồi mở lại tệp:
 /// phải đọc ra đúng blob của hình đích (kể cả khi thuộc tính tùy chọn mất đi).
 /// </summary>
 public class DxfUpdateInPlaceTests : DxfTestBase
@@ -194,7 +194,7 @@ public class DxfUpdateInPlaceTests : DxfTestBase
     private static double Turn(double radians) => radians < 0 ? radians + 2 * Math.PI : radians;
 
     /// <summary>
-    /// nhóm 41, 42 là tham số ellipse theo radian (tài liệu DXF, và là thứ AutoCAD đọc),
+    /// Nhóm 41, 42 là tham số ellipse theo radian (tài liệu DXF, và là thứ AutoCAD đọc),
     /// không phải góc cực. Đủ bốn góc phần tư, tỉ lệ trục khác 1, cả tạo mới lẫn sửa tại chỗ.
     /// </summary>
     [Theory]

@@ -4,15 +4,22 @@ using Xunit;
 
 namespace CadGit.Core.Tests;
 
-/// <summary>Test giải xung đột: vector resolve/canonical.json.</summary>
+/// <summary>Test giải xung đột: vector resolve/canonical.json và resolve/edit-edit-layer.json.</summary>
 public class ResolveTests
 {
     private static readonly JArray Cases = (JArray)TestUtil.ParseFile("resolve/canonical.json");
+    private static readonly JArray LayerCases = (JArray)TestUtil.ParseFile("resolve/edit-edit-layer.json");
 
     public static IEnumerable<object[]> CaseNames()
     {
         for (int i = 0; i < Cases.Count; i++)
             yield return new object[] { i };
+    }
+
+    public static IEnumerable<object[]> LayerCaseNames()
+    {
+        for (int i = 0; i < LayerCases.Count; i++)
+            yield return new object[] { i, (string)LayerCases[i]["name"]! };
     }
 
     [Fact]
@@ -23,9 +30,18 @@ public class ResolveTests
 
     [Theory]
     [MemberData(nameof(CaseNames))]
-    public void ResolveConflictChoRaDungSnapshot(int index)
+    public void ResolveConflictChoRaDungSnapshot(int index) => AssertCase(Cases[index]!);
+
+    [Theory]
+    [MemberData(nameof(LayerCaseNames))]
+    public void EditEdit_GiuViecChuyenLayer(int index, string name)
     {
-        var testCase = Cases[index]!;
+        Assert.False(string.IsNullOrEmpty(name));
+        AssertCase(LayerCases[index]!);
+    }
+
+    private static void AssertCase(JToken testCase)
+    {
         var merged = SnapshotValidator.Validate(testCase["merged"]);
         var conflict = ParseConflict((JObject)testCase["conflict"]!);
         var choice = ParseChoice((string)testCase["choice"]!);

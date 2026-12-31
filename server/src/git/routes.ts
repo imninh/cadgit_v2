@@ -24,7 +24,7 @@ import {
   writeChanges,
   type Loader,
 } from './commitIngest.js';
-import { geometryForBlob } from './geometry.js';
+import { writeGeometries } from './geometry.js';
 import { checkReferences, existingHashes, missingHashes, objectKinds, referencesOf, storeBlobs, storeObject } from './objectStore.js';
 import { fetchRoutes } from './fetchRoutes.js';
 import { listRefs, updateRef, type RefUpdateResult } from './refs.js';
@@ -112,7 +112,7 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
       const client = await pool.connect();
       let accepted = 0;
       let existing = 0;
-      // do tung buoc khi bat CADGIT_SERVER_TIMING=1 (khong doi response).
+      // Do tung buoc khi bat CADGIT_SERVER_TIMING=1 (khong doi response).
       let lastMark = Date.now();
       const mark = (label: string): void => {
         if (process.env.CADGIT_SERVER_TIMING !== '1') return;
@@ -153,7 +153,7 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
           mark('geometry');
         }
 
-        // nap truoc loai cua moi tham chieu trong MOT truy van. Ban cu
+        // Nap truoc loai cua moi tham chieu trong MOT truy van. Ban cu
         // hoi DB tung blob khi bucket tham chieu hang nghin blob.
         const referenceHashes = new Set<string>();
         for (const object of batch) {
@@ -267,53 +267,6 @@ export function gitRoutes(pool: Pool, options: RouteOptions): Router {
   router.use(fetchRoutes(pool, options));
 
   return router;
-}
-
-/**
- * Ghi hình hiển thị của nhiều blob trong ít lệnh SQL. Chỉ blob hiển
- * thị được mới có dòng; lô 500 dòng để số tham số còn xa giới hạn của PostgreSQL.
- */
-async function writeGeometries(
-  client: { query: (text: string, values?: unknown[]) => Promise<unknown> },
-  repoId: number,
-  objects: readonly WireObject[],
-): Promise<void> {
-  const hashes: string[] = [];
-  const geojsons: string[] = [];
-  const x1: number[] = [];
-  const y1: number[] = [];
-  const x2: number[] = [];
-  const y2: number[] = [];
-  for (const object of objects) {
-    const geometry = geometryForBlob(object.hash, '', object.body);
-    if (geometry === undefined) continue;
-    hashes.push(object.hash);
-    geojsons.push(geometry.geojson);
-    x1.push(geometry.bbox[0]);
-    y1.push(geometry.bbox[1]);
-    x2.push(geometry.bbox[2]);
-    y2.push(geometry.bbox[3]);
-  }
-  const chunk = 500;
-  for (let start = 0; start < hashes.length; start += chunk) {
-    await client.query(
-      `INSERT INTO blob_geom (repo_id, hash, geom, bbox)
-       SELECT $1, t.hash, ST_GeomFromGeoJSON(t.geojson),
-              ST_MakeEnvelope(t.x1, t.y1, t.x2, t.y2, 0)
-         FROM unnest($2::text[], $3::text[], $4::float8[], $5::float8[], $6::float8[], $7::float8[])
-              AS t(hash, geojson, x1, y1, x2, y2)
-       ON CONFLICT (repo_id, hash) DO NOTHING`,
-      [
-        repoId,
-        hashes.slice(start, start + chunk),
-        geojsons.slice(start, start + chunk),
-        x1.slice(start, start + chunk),
-        y1.slice(start, start + chunk),
-        x2.slice(start, start + chunk),
-        y2.slice(start, start + chunk),
-      ],
-    );
-  }
 }
 
 /** Nạp một commit: tác giả, generation, bất biến tăng dần, ghi commits và thay đổi. */

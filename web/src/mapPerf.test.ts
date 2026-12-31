@@ -9,7 +9,7 @@ import {clearStyleCache, makeFeatureStyle, resolveColor} from './lib/featureStyl
  * Đo hiệu năng nạp 10.000 object: hình học TỰ SINH tất định (không
  * phải dữ liệu demo), đo pipeline JS (đọc GeoJSON → source → phân giải
  * style cho mọi feature). Vẽ canvas không đo được trong jsdom; số đo vẽ
- * thật ghi ở báo cáo qua trình duyệt.
+ * thật đo riêng qua trình duyệt.
  */
 function makePolygons(count: number): Array<{
   type: 'Feature';

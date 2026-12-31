@@ -1,17 +1,19 @@
 import {useMemo, useState} from 'react';
 import {Box, Button, Heading} from '@primer/react';
-import {useParams} from 'react-router-dom';
+import {useNavigate, useParams} from 'react-router-dom';
 
-import {ApiError} from '../api/client';
+import {ApiError, type CommitSummary} from '../api/client';
 import {useBranches, useCommits, useLayers, useRepo} from '../api/queries';
 import {CommitGraphSlice, ROW_HEIGHT} from '../components/CommitGraph';
 import {CommitRow} from '../components/CommitRow';
+import {CompareSelectionBar} from '../components/CompareSelectionBar';
 import {RepoHeader} from '../components/RepoHeader';
 import {RepoTabsBar} from '../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
 import {useT} from '../i18n';
 import {LayerFilter} from '../components/ChangeList';
 import {groupByDay} from '../lib/groupByDay';
+import {pickedRange, type PickedCommit} from '../lib/compareRange';
 import {layoutGraph} from '../lib/layoutGraph';
 import {shortBranchName} from '../lib/modelProjection';
 
@@ -35,6 +37,25 @@ export function CommitsPage() {
   const branches = useMemo(() => branchesQuery.data ?? [], [branchesQuery.data]);
   const defaultBranch = repoQuery.data?.defaultBranch ?? 'main';
   const resolvedBranch = branchParam ?? defaultBranch;
+
+  // Lựa chọn giữ qua "Tải thêm" và đổi bộ lọc; sang kho hay nhánh khác thì bỏ.
+  const navigate = useNavigate();
+  const scope = `${owner}/${repo}/${resolvedBranch}`;
+  const [selection, setSelection] = useState<{scope: string; items: PickedCommit[]}>({scope, items: []});
+  const picked = selection.scope === scope ? selection.items : [];
+  function togglePick(commit: CommitSummary) {
+    const has = picked.some(p => p.hash === commit.hash);
+    if (!has && picked.length >= 2) return;
+    setSelection({
+      scope,
+      items: has ? picked.filter(p => p.hash !== commit.hash) : [...picked, commit],
+    });
+  }
+  function comparePicked() {
+    const [a, b] = picked;
+    if (a === undefined || b === undefined) return;
+    navigate(`/${data?.owner.login ?? owner}/${data?.name ?? repo}/compare/${pickedRange(a, b)}`);
+  }
 
   const commitsQuery = useCommits(
     owner,
@@ -128,9 +149,24 @@ export function CommitsPage() {
                   <Box sx={{display: 'flex', gap: 1, alignItems: 'stretch'}}>
                     <CommitGraphSlice rows={rows} lanes={graph.lanes} edges={graph.edges} maxLane={graph.maxLane} />
                     <Box sx={{flexGrow: 1, minWidth: 0}}>
-                      {group.commits.map(commit => (
-                        <CommitRow key={commit.hash} owner={data.owner.login} repo={data.name} commit={commit} />
-                      ))}
+                      {group.commits.map(commit => {
+                        const checked = picked.some(p => p.hash === commit.hash);
+                        return (
+                          <CommitRow
+                            key={commit.hash}
+                            owner={data.owner.login}
+                            repo={data.name}
+                            commit={commit}
+                            selection={{
+                              checked,
+                              disabled: !checked && picked.length >= 2,
+                              onToggle: () => {
+                                togglePick(commit);
+                              },
+                            }}
+                          />
+                        );
+                      })}
                     </Box>
                   </Box>
                 </Box>
@@ -152,6 +188,13 @@ export function CommitsPage() {
             )}
           </Box>
         )}
+        <CompareSelectionBar
+          picked={picked}
+          onCompare={comparePicked}
+          onClear={() => {
+            setSelection({scope, items: []});
+          }}
+        />
       </Box>
     </Box>
   );

@@ -17,7 +17,7 @@ import {ColorModeProvider} from './theme/ColorMode';
 import {testQueryClient} from './testing';
 
 /**
- * duyệt các trang chính ở bản English, kiểm không còn ký tự có
+ * Duyệt các trang chính ở bản English, kiểm không còn ký tự có
  * dấu tiếng Việt trong chữ giao diện (cả aria-label, title, placeholder).
  * Fixture ở đây chỉ dùng chữ ASCII nên mọi chữ có dấu tìm thấy đều là chữ
  * giao diện. Phần nội dung văn bản pháp lý (`lang="vi"`, chỉ có bản Việt)

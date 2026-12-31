@@ -11,6 +11,7 @@ import { parseOrThrow } from '../http/validate.js';
 import { bodyTailSql, parseBodyTail } from './blobTail.js';
 import { bboxEnvelopeSql, parseCrs, requireGeoref, validateWgs84BBox, type Crs, type Georef } from './georef.js';
 import type { ResolvedRef } from './resolveRef.js';
+import { queryWithoutParallel } from './serialQuery.js';
 import { snapshotOf } from './snapshotCache.js';
 import { ownersOf, parseLayerKeys, placedGeometrySql } from './tiles.js';
 
@@ -90,7 +91,8 @@ export async function identify(
   const geographic = request.crs === 'EPSG:4326' && georef !== null;
   // Hình nạp từ GeoJSON mang nhãn SRID 4326 dù là tọa độ bản vẽ; `ST_Distance` đòi hai SRID giống nhau.
   const geometry = geographic ? placedGeometrySql('g.geom', georef, 4326) : 'ST_SetSRID(g.geom, 0)';
-  const result = await pool.query<{ oid: string; layer: string; tail: string; distance: number }>(
+  const result = await queryWithoutParallel<{ oid: string; layer: string; tail: string; distance: number }>(
+    pool,
     `WITH src AS MATERIALIZED (
        SELECT t.oid, t.layer, t.hash, ${geometry} AS geom,
               ST_SetSRID(ST_MakePoint($5::float8, $6::float8), ${geographic ? 4326 : 0}) AS point
@@ -99,7 +101,9 @@ export async function identify(
      ),
      near AS (
        SELECT oid, layer, hash, geom, ST_Distance(geom, point) AS distance,
-              ST_Distance(CASE WHEN ST_Dimension(geom) = 2 THEN ST_Boundary(geom) ELSE geom END, point) AS stroke
+              -- Khối chèn là nhiều phần: nét gần nhất là của phần gần nhất.
+              (SELECT min(ST_Distance(CASE WHEN ST_Dimension(d.geom) = 2 THEN ST_Boundary(d.geom) ELSE d.geom END, point))
+                 FROM ST_Dump(src.geom) d) AS stroke
          FROM src
      )
      SELECT near.oid, near.layer, near.distance, ${bodyTailSql('o.body')} AS tail
@@ -119,6 +123,7 @@ export async function identify(
       request.y,
       request.tolerance,
     ],
+    { jit: false },
   );
   return {
     tooMany: false,

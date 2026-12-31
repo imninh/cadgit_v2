@@ -74,6 +74,16 @@ namespace CadGit.AutoCAD.SelfTest
         /// <summary>Id kịch bản → tên kho bản vẽ dùng một lần do script tạo.</summary>
         public Dictionary<string, string> RemoteRepos { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
+        /// <summary>Các kịch bản được chọn bằng `-Only` khi sửa mã; rỗng là chạy cả suite.</summary>
+        private readonly HashSet<string> _only = new HashSet<string>(StringComparer.Ordinal);
+
+        public bool Runs(string id) => _only.Count == 0 || _only.Contains(id);
+
+        /// <summary>Id kịch bản → chủ kho khi khác `RemoteOwner` (hạn mức mỗi tài khoản là 20 kho).</summary>
+        private readonly Dictionary<string, string> _owners = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        public string OwnerOf(string id) => _owners.TryGetValue(id, out string? owner) && owner != null ? owner : RemoteOwner;
+
         public static SelfTestConfig Load(string path)
         {
             var json = JObject.Parse(File.ReadAllText(path));
@@ -114,6 +124,14 @@ namespace CadGit.AutoCAD.SelfTest
                             cfg.RemoteRepos[pair.Key] = (string)pair.Value!;
                     }
                 }
+            }
+            if (json["remoteOwners"] is JObject owners)
+            {
+                foreach (var pair in owners) cfg._owners[pair.Key] = (string)pair.Value!;
+            }
+            if (json["only"] is JArray only)
+            {
+                foreach (JToken id in only) cfg._only.Add((string)id!);
             }
             var timeout = json["stepTimeoutSeconds"];
             if (timeout != null && timeout.Type == JTokenType.Integer)

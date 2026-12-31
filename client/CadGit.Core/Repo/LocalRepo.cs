@@ -21,7 +21,7 @@ public sealed class CommitAuthor
     }
 }
 
-/// <summary>Một dòng `index.json`: trạng thái lần quét gần nhất của một oid (plan §6.4).</summary>
+/// <summary>Một dòng `index.json`: trạng thái lần quét gần nhất của một oid.</summary>
 public sealed class IndexEntry
 {
     [JsonProperty("handle")]
@@ -34,7 +34,7 @@ public sealed class IndexEntry
     public string Blob { get; set; } = string.Empty;
 }
 
-/// <summary>`sync.json`: commit mà bản vẽ đang phản ánh (plan §6.4, §6.9).</summary>
+/// <summary>`sync.json`: commit mà bản vẽ đang phản ánh.</summary>
 public sealed class SyncState
 {
     [JsonProperty("commit")]
@@ -206,14 +206,14 @@ public sealed class LocalRepo
         string rootHash, List<string> parents, CommitAuthor author, string message, string time)
     {
         if (author.Id <= 0)
-            throw TreeErrors.BadSchema("author.id phai la so nguyen duong");
+            throw TreeErrors.BadSchema("author.id phải là số nguyên dương");
         if (author.Name.Length < 1 || author.Name.Length > 200)
-            throw TreeErrors.BadSchema("author.name phai dai 1-200 ky tu");
+            throw TreeErrors.BadSchema("author.name phải dài 1-200 ký tự");
         var normalized = message.Normalize(NormalizationForm.FormC);
         if (normalized.Length < 1 || normalized.Length > 5000 || normalized.Trim().Length == 0)
             throw TreeErrors.BadSchema("message không hợp lệ");
         if (parents.Count > 2)
-            throw TreeErrors.BadSchema("commit co toi da 2 cha");
+            throw TreeErrors.BadSchema("commit có tối đa 2 cha");
         for (int i = 1; i < parents.Count; i++)
         {
             if (parents[i - 1] == parents[i])

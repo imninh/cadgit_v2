@@ -6,7 +6,7 @@ import {useT} from '../i18n';
 
 /**
  * Hộp thoại xác nhận hành động nguy hiểm (gõ lại tên để xác nhận,
- * quy tắc giao diện §8.5): tiêu đề truy cập được, focus vào ô nhập khi mở,
+ * quy tắc giao diện): tiêu đề truy cập được, focus vào ô nhập khi mở,
  * trả focus về nút gọi sau khi đóng.
  */
 export function ConfirmDialog({

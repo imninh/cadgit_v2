@@ -160,6 +160,26 @@ export function isLayerName(value: string): boolean {
   return true;
 }
 
+/** Độ dài tối đa của tên khối: chừa chỗ cho đuôi `$cg` cộng 8 hex trong 255 ký tự của AutoCAD. */
+export const MAX_BLOCK_NAME_LENGTH = 244;
+
+const BLOCK_SUFFIX = /\$cg[0-9a-f]{8}$/;
+
+/** Bỏ đuôi dành riêng `$cg` cộng 8 hex thường ở cuối tên khối (`spec/format.md` §6.1). */
+export function stripBlockSuffix(name: string): string {
+  return name.replace(BLOCK_SUFFIX, '');
+}
+
+/** Tên khối trong blob: đã gấp chữ, NFC, không ký tự cấm, không mang đuôi dành riêng. */
+export function isBlockName(value: string): boolean {
+  return (
+    value.length <= MAX_BLOCK_NAME_LENGTH &&
+    isFoldedName(value) &&
+    isLayerName(value) &&
+    !BLOCK_SUFFIX.test(value)
+  );
+}
+
 /** Kiểm tra `oid` và ném lỗi nếu sai, dùng khi đọc dữ liệu bên ngoài. */
 export function requireOid(value: string): string {
   if (!isOid(value)) {

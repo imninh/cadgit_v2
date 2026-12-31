@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using CadGit.Core.Repo;
 using CadGit.Core.Wt;
 using Newtonsoft.Json.Linq;
@@ -143,6 +144,51 @@ public class ApplyPlannerTests : WtTestBase
         Assert.Single(ops);
         Assert.Equal(CadGit.Core.Wt.WtOperationKind.UpdateLayerProps, ops[0].Kind);
         Assert.Equal("aci:1", ops[0].Info!.Props.Color);
+    }
+
+    [Fact]
+    public void KhoiChen_DungLaiHinhMoiLanDoc_KhongGiuCay()
+    {
+        var entity = new JObject
+        {
+            ["type"] = "BlockReference",
+            ["geom"] = new JObject
+            {
+                ["name"] = "cay",
+                ["position"] = new JArray(1.0, 2.0, 0.0),
+                ["rotation"] = 0.0,
+                ["parts"] = new JArray { new JArray("Line", "0", LineGeom(5.0), new JObject()) },
+            },
+            ["props"] = new JObject { ["color"] = "aci:1" },
+        };
+        var (body, hash) = EntityConverter.ToBlob(entity);
+        var target = Target(
+            new KeyValuePair<string, SnapshotObject>(Oid1, new SnapshotObject("A", hash)),
+            new KeyValuePair<string, SnapshotObject>(Oid2, new SnapshotObject("A", hash)));
+        var current = new List<WtEntity>
+        {
+            new WtEntity("101", "A", Oid1, "BlockReference", new JObject(), new JObject(), false),
+        };
+
+        var ops = CadGit.Core.Wt.ApplyPlanner.Plan(current, CurrentLayers(), target, _ => body);
+
+        Assert.Equal(new[] { CadGit.Core.Wt.WtOperationKind.Create, CadGit.Core.Wt.WtOperationKind.Update }, ops.Select(op => op.Kind));
+        foreach (var op in ops)
+        {
+            var first = op.Geom!;
+            Assert.NotSame(first, op.Geom);
+            Assert.True(JToken.DeepEquals(first, op.Geom));
+            Assert.Null(op.Props!.Parent); // còn cha thì `props` giữ sống cả cây hình
+            Assert.Equal(hash, EntityConverter.ToBlob(new JObject { ["type"] = op.Type, ["geom"] = first, ["props"] = op.Props }).Hash);
+        }
+    }
+
+    [Fact]
+    public void KieuDon_GiuHinhDaDoc()
+    {
+        var target = Target(new KeyValuePair<string, SnapshotObject>(Oid1, new SnapshotObject("A", LineBlob(5.0))));
+        var op = Assert.Single(CadGit.Core.Wt.ApplyPlanner.Plan(new List<WtEntity>(), CurrentLayers(), target, _ => LineBody(5.0)));
+        Assert.Same(op.Geom, op.Geom);
     }
 
     private static string LineBlob(double x2)

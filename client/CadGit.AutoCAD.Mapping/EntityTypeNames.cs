@@ -21,6 +21,8 @@ namespace CadGit.AutoCAD.Mapping
             ["Polyline3d"] = "Polyline3d",
             ["DBText"] = "Text",
             ["MText"] = "MText",
+            // Lớp con `MInsertBlock` và `Table` có tên lớp riêng nên vẫn không hỗ trợ.
+            ["BlockReference"] = "BlockReference",
         };
 
         public static string ToWtType(string clrName)

@@ -72,7 +72,7 @@ beforeAll(async () => {
   pool = testPool();
   app = createTestApp(pool);
   if (!(await mailpitAvailable())) {
-    throw new Error('Mailpit chua chay (docker compose up -d mailpit): khong kiem chung duoc P3-11.');
+    throw new Error('Mailpit chua chay (docker compose up -d mailpit): khong kiem chung duoc viec gui email.');
   }
 });
 

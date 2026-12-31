@@ -52,7 +52,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
         [Fact]
         public void TaiHienLoi5_P513_BlobHaiBanVeGiongNhau()
         {
-            // Số đo thật của P5-13 (`text-tilted`, lần chạy 4): Text MC (h 1, v 2),
+            // Số đo thật của kịch bản `text-tilted`: Text MC (h 1, v 2),
             // pháp tuyến (0, -sin45, cos45). A là bản gốc; B là bản clone, AutoCAD
             // tính lại Position từ điểm căn đã làm tròn q6.
             var normal = new[] { 0.0, -S45, S45 };
@@ -212,6 +212,34 @@ namespace CadGit.AutoCAD.Mapping.Tests
                 var blobA = EntityConverter.ToBlob(WtBuilder.Entity("Text", AcadConverter.TextToWt(a), WtBuilder.Props()));
                 var blobB = EntityConverter.ToBlob(WtBuilder.Entity("Text", AcadConverter.TextToWt(b), WtBuilder.Props()));
                 Assert.Equal(blobA.Body, blobB.Body);
+            }
+        }
+
+        [Fact]
+        public void AlignedFit_BiLat_SoDoThatP530_BlobBanGocVaBanCloneGiongNhau()
+        {
+            // Số đo thật của `text-mirrored` (27/12): A bản gốc, B bản clone. Lật ngang (mirrorX) thì AutoCAD
+            // báo góc hai điểm cộng π; blob vẫn lưu góc hai điểm, cờ lật nằm riêng.
+            foreach (int h in new[] { 3, 5 })
+            {
+                double x0 = h == 3 ? 20.83056357028 : 81.20093393758, x1 = h == 3 ? 35.700807058289996 : 96.071177425590008;
+                double heightA = h == 3 ? 2.7753650947352528 : 2.5, heightB = h == 3 ? 2.7753649720157347 : 2.5;
+                double widthA = h == 3 ? 1.0 : 2.7399210648200643, widthB = h == 3 ? 1.0 : 2.7399209436677894;
+                foreach (bool mirrorX in new[] { true, false })
+                {
+                    double turn = mirrorX ? Math.PI : 0.0;
+                    var a = TwoPoint(h, new[] { x0, 1.41421356237, 0.0 }, new[] { x1, 7.18771625426, 0.0 }, heightA, 0.37034384481597638 + turn, widthA);
+                    var b = TwoPoint(h, new[] { Math.Round(x0, 6), 1.414214, 0.0 }, new[] { Math.Round(x1, 6), 7.187716, 0.0 }, heightB, 0.37034381545529022 + turn, widthB);
+                    a.MirrorX = b.MirrorX = mirrorX;
+                    a.MirrorY = b.MirrorY = !mirrorX;
+                    var geomA = BlobGeom(AcadConverter.TextToWt(a));
+                    Assert.Equal(geomA.ToString(), BlobGeom(AcadConverter.TextToWt(b)).ToString());
+                    Assert.Equal(370343815L, Convert.ToInt64(((JValue)geomA["rotation"]!).Value));
+                    Assert.True((bool)geomA[mirrorX ? "mirrorX" : "mirrorY"]!);
+                    Assert.Null(geomA[mirrorX ? "mirrorY" : "mirrorX"]);
+                    var back = AcadConverter.WtToText(AcadConverter.TextToWt(a));
+                    Assert.Equal((mirrorX, !mirrorX), (back.MirrorX, back.MirrorY));
+                }
             }
         }
 

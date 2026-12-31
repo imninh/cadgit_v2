@@ -18,11 +18,20 @@ public static class Entities
     public const int MaxContentsLength = 100000;
     public const int MaxVertices = 100000;
 
-    public static readonly string[] Types = new[]
+    /// <summary>Số phần tối đa của một `BlockReference`.</summary>
+    public const int MaxBlockParts = 2000;
+
+    public const string BlockReference = "BlockReference";
+
+    /// <summary>Mười kiểu đơn: đứng riêng, hoặc làm một phần của `BlockReference`.</summary>
+    public static readonly string[] SimpleTypes = new[]
     {
         "Line", "Point", "Circle", "Arc", "Ellipse",
         "LWPolyline", "Polyline2d", "Polyline3d", "Text", "MText",
     };
+
+    /// <summary>Các kiểu entity được hỗ trợ (spec/format.md §6).</summary>
+    public static readonly string[] Types = new List<string>(SimpleTypes) { BlockReference }.ToArray();
 
     internal static CoreException BadSchema(string message)
         => new CoreException(CoreErrorCode.BadObject, message, new Dictionary<string, object?> { ["reason"] = "bad_schema" });
@@ -34,34 +43,34 @@ public static class Entities
     {
         long bytes = System.Text.Encoding.UTF8.GetByteCount(body);
         if (bytes > MaxBodyBytes)
-            throw TooLarge("than blob qua 1 MiB", MaxBodyBytes, bytes);
+            throw TooLarge("thân blob quá 1 MiB", MaxBodyBytes, bytes);
     }
 
     // ---------------------------------------------------------------- truy cap
     public static JObject RequireObject(JToken? token, string path)
     {
         if (token is JObject o) return o;
-        throw BadSchema(path + " phai la object");
+        throw BadSchema(path + " phải là object");
     }
 
     public static JArray RequireArray(JToken? token, string path)
     {
         if (token is JArray a) return a;
-        throw BadSchema(path + " phai la mang");
+        throw BadSchema(path + " phải là mảng");
     }
 
     public static string RequireString(JToken? token, string path)
     {
         if (token is JValue v && v.Type == JTokenType.String)
             return v.Value<string>()!;
-        throw BadSchema(path + " phai la chuoi");
+        throw BadSchema(path + " phải là chuỗi");
     }
 
     public static bool RequireBool(JToken? token, string path)
     {
         if (token is JValue v && v.Type == JTokenType.Boolean)
             return v.Value<bool>();
-        throw BadSchema(path + " phai la boolean");
+        throw BadSchema(path + " phải là boolean");
     }
 
     /// <summary>Số thực của bản vẽ (kể cả NaN/Infinity: lớp lượng tử sẽ quyết định mã lỗi).</summary>
@@ -74,7 +83,7 @@ public static class Entities
             if (v.Value is System.Numerics.BigInteger bi) return (double)bi;
             return v.Value<double>();
         }
-        throw BadSchema(path + " phai la so");
+        throw BadSchema(path + " phải là số");
     }
 
     /// <summary>Số nguyên (long, hoặc double nguyên) — dùng cho hAlign/vAlign/attachment của working tree.</summary>
@@ -91,7 +100,7 @@ public static class Entities
                     return new JValue((long)d);
             }
         }
-        throw BadSchema(path + " phai la so nguyen");
+        throw BadSchema(path + " phải là số nguyên");
     }
 
     /// <summary>Số nguyên trong blob (đã lượng tử): long trong miền, hoặc double nguyên trong miền.</summary>
@@ -108,13 +117,13 @@ public static class Entities
                     return (long)d;
             }
         }
-        throw BadSchema(path + " phai la so nguyen trong mien");
+        throw BadSchema(path + " phải là số nguyên trong miền");
     }
 
     public static JArray RequirePoint(JToken? token, string path)
     {
         var a = RequireArray(token, path);
-        if (a.Count != 3) throw BadSchema(path + " phai co dung 3 phan tu");
+        if (a.Count != 3) throw BadSchema(path + " phải có đúng 3 phần tử");
         return a;
     }
 
@@ -123,7 +132,7 @@ public static class Entities
         foreach (var prop in obj.Properties())
         {
             if (!allowed.Contains(prop.Name))
-                throw BadSchema(what + " co khoa la: " + prop.Name);
+                throw BadSchema(what + " có khóa lạ: " + prop.Name);
         }
     }
 
@@ -171,7 +180,7 @@ public static class Entities
     private static JArray BlobPoint(JToken? token, string path)
     {
         var a = RequireArray(token, path);
-        if (a.Count != 3) throw BadSchema(path + " phai co dung 3 phan tu");
+        if (a.Count != 3) throw BadSchema(path + " phải có đúng 3 phần tử");
         foreach (var item in a) RequireBlobLong(item, path);
         return a;
     }
@@ -207,11 +216,78 @@ public static class Entities
     {
         string type = RequireString(blob["type"], "type");
         if (Array.IndexOf(Types, type) < 0) throw BadSchema("kiểu entity không hỗ trợ");
-        if (RequireBlobLong(blob["v"], "v") != 1) throw BadSchema("v phai la 1");
+        if (RequireBlobLong(blob["v"], "v") != 1) throw BadSchema("v phải là 1");
         CheckNoExtraKeys(blob, new HashSet<string> { "geom", "props", "type", "v" }, "blob");
         JObject geom = RequireObject(blob["geom"], "geom");
         ValidateBlobProps(RequireObject(blob["props"], "props"));
 
+        if (type == BlockReference) ValidateBlockGeom(geom);
+        else ValidateSimpleGeom(type, geom);
+    }
+
+    private static readonly ISet<string> BlockGeomKeys = new HashSet<string> { "name", "position", "rotation", "scale", "base", "normal", "parts" };
+
+    /// <summary>`geom` của khối chèn (spec/format.md §6.1).</summary>
+    private static void ValidateBlockGeom(JObject geom)
+    {
+        CheckNoExtraKeys(geom, BlockGeomKeys, "geom");
+        if (!Names.IsBlockName(RequireString(geom["name"], "geom.name"))) throw BadSchema("tên khối không hợp lệ");
+        BlobPoint(geom["position"], "geom.position");
+        RequireBlobLong(geom["rotation"], "geom.rotation");
+        if (geom["scale"] != null)
+        {
+            var scale = BlobPoint(geom["scale"], "geom.scale");
+            foreach (var item in scale)
+            {
+                if (RequireBlobLong(item, "geom.scale") == 0) throw BadSchema("tỉ lệ của khối phải khác 0");
+            }
+            if (AllEqual(scale, Numbers.Q9Scale)) throw BadSchema("scale mặc định phải được bỏ khỏi blob");
+        }
+        if (geom["base"] != null && AllEqual(BlobPoint(geom["base"], "geom.base"), 0))
+            throw BadSchema("base mặc định [0,0,0] phải được bỏ khỏi blob");
+        BlobNormal(geom["normal"]);
+
+        var parts = RequireArray(geom["parts"], "geom.parts");
+        if (parts.Count < 1) throw BadSchema("khối phải có ít nhất 1 phần");
+        if (parts.Count > MaxBlockParts) throw BadSchema("số phần của khối quá giới hạn " + MaxBlockParts);
+        string? previous = null;
+        foreach (var token in parts)
+        {
+            var part = RequirePart(token);
+            string layer = RequireString(part[1], "geom.parts[][1]");
+            if (!Names.IsLayerName(layer) || Names.LayerKey(layer) != layer)
+                throw BadSchema("layer của phần phải là KEY hợp lệ");
+            ValidateSimpleGeom((string)part[0]!, RequireObject(part[2], "geom.parts[][2]"));
+            ValidateBlobProps(RequireObject(part[3], "geom.parts[][3]"));
+
+            string current = CanonicalJson.Canonicalize(part);
+            if (previous != null && Names.CompareCodePoints(previous, current) > 0)
+                throw BadSchema("các phần của khối phải theo thứ tự JSON chuẩn hóa");
+            previous = current;
+        }
+    }
+
+    /// <summary>Một phần của khối: đúng bốn phần tử `[type, layer, geom, props]`, `type` là kiểu đơn.</summary>
+    internal static JArray RequirePart(JToken token)
+    {
+        var part = RequireArray(token, "geom.parts[]");
+        if (part.Count != 4) throw BadSchema("geom.parts[] phải có đúng 4 phần tử");
+        string type = RequireString(part[0], "geom.parts[][0]");
+        if (Array.IndexOf(SimpleTypes, type) < 0) throw BadSchema("kiểu của phần không hỗ trợ: " + type);
+        return part;
+    }
+
+    private static bool AllEqual(JArray values, long expected)
+    {
+        foreach (var item in values)
+        {
+            if (RequireBlobLong(item, "geom") != expected) return false;
+        }
+        return true;
+    }
+
+    private static void ValidateSimpleGeom(string type, JObject geom)
+    {
         switch (type)
         {
             case "Line":
@@ -227,14 +303,14 @@ public static class Entities
                 CheckNoExtraKeys(geom, new HashSet<string> { "center", "radius", "normal" }, "geom");
                 BlobPoint(geom["center"], "geom.center");
                 if (RequireBlobLong(geom["radius"], "geom.radius") <= 0)
-                    throw BadSchema("radius phai > 0");
+                    throw BadSchema("radius phải > 0");
                 BlobNormal(geom["normal"]);
                 break;
             case "Arc":
                 CheckNoExtraKeys(geom, new HashSet<string> { "center", "radius", "startAngle", "endAngle", "normal" }, "geom");
                 BlobPoint(geom["center"], "geom.center");
                 if (RequireBlobLong(geom["radius"], "geom.radius") <= 0)
-                    throw BadSchema("radius phai > 0");
+                    throw BadSchema("radius phải > 0");
                 RequireBlobLong(geom["startAngle"], "geom.startAngle");
                 RequireBlobLong(geom["endAngle"], "geom.endAngle");
                 BlobNormal(geom["normal"]);
@@ -246,7 +322,7 @@ public static class Entities
                 {
                     long ratio = RequireBlobLong(geom["radiusRatio"], "geom.radiusRatio");
                     if (ratio <= 0 || ratio > 1000000000)
-                        throw BadSchema("radiusRatio phai 0 < r <= 1e9");
+                        throw BadSchema("radiusRatio phải thỏa 0 < r <= 1e9");
                 }
                 {
                     bool closed = BlobClosed(geom["closed"]);
@@ -285,7 +361,7 @@ public static class Entities
                 CheckNoExtraKeys(geom, new HashSet<string> { "vertices", "closed" }, "geom");
                 {
                     var vertices = RequireArray(geom["vertices"], "geom.vertices");
-                    if (vertices.Count < 1) throw BadSchema("vertices phai co it nhat 1 dinh");
+                    if (vertices.Count < 1) throw BadSchema("vertices phải có ít nhất 1 đỉnh");
                     foreach (var v in vertices) BlobPoint(v, "geom.vertices[]");
                 }
                 BlobClosed(geom["closed"]);
@@ -298,7 +374,7 @@ public static class Entities
                 RequireString(geom["contents"], "geom.contents");
                 {
                     string style = RequireString(geom["style"], "geom.style");
-                    if (!Names.IsFoldedName(style)) throw BadSchema("style phai da gap chu ASCII");
+                    if (!Names.IsFoldedName(style)) throw BadSchema("style phải đã gấp chữ ASCII");
                 }
                 ValidateDefaultAbsent(geom["widthFactor"], 1000000000L, "geom.widthFactor");
                 ValidateDefaultAbsent(geom["oblique"], 0L, "geom.oblique");
@@ -324,7 +400,7 @@ public static class Entities
                 RequireString(geom["contents"], "geom.contents");
                 {
                     string style = RequireString(geom["style"], "geom.style");
-                    if (!Names.IsFoldedName(style)) throw BadSchema("style phai da gap chu ASCII");
+                    if (!Names.IsFoldedName(style)) throw BadSchema("style phải đã gấp chữ ASCII");
                 }
                 if (geom["attachment"] != null)
                 {
@@ -339,12 +415,12 @@ public static class Entities
 
     private static void ValidateBlobVertices(JArray vertices, int size, string path)
     {
-        if (vertices.Count < 1) throw BadSchema(path + " phai co it nhat 1 dinh");
-        if (vertices.Count > MaxVertices) throw TooLarge("so dinh qua gioi han", MaxVertices, vertices.Count);
+        if (vertices.Count < 1) throw BadSchema(path + " phải có ít nhất 1 đỉnh");
+        if (vertices.Count > MaxVertices) throw TooLarge("số đỉnh quá giới hạn", MaxVertices, vertices.Count);
         foreach (var v in vertices)
         {
             var tuple = RequireArray(v, path + "[]");
-            if (tuple.Count != size) throw BadSchema(path + "[] phai co dung " + size + " phan tu");
+            if (tuple.Count != size) throw BadSchema(path + "[] phải có đúng " + size + " phần tử");
             foreach (var item in tuple) RequireBlobLong(item, path + "[]");
         }
     }
@@ -366,15 +442,28 @@ public static class Entities
     /// <summary>Kiểm tra giới hạn kích thước của working tree (spec/format.md §6).</summary>
     public static void AssertWorkingTreeLimits(JObject entity)
     {
-        var geom = entity["geom"] as JObject;
-        if (geom == null) return;
+        if (entity["geom"] is JObject geom) AssertGeomLimits(geom);
+    }
+
+    /// <summary>Như trên, cho `geom` đứng riêng; mỗi phần của khối theo giới hạn của kiểu đó.</summary>
+    internal static void AssertGeomLimits(JObject geom)
+    {
+        if (geom["parts"] is JArray parts)
+        {
+            if (parts.Count > MaxBlockParts)
+                throw TooLarge("số phần của khối quá giới hạn", MaxBlockParts, parts.Count);
+            foreach (var part in parts)
+            {
+                if (part is JArray tuple && tuple.Count == 4 && tuple[2] is JObject partGeom) AssertGeomLimits(partGeom);
+            }
+        }
         if (geom["contents"] is JValue cv && cv.Type == JTokenType.String)
         {
             string contents = cv.Value<string>()!;
             if (contents.Length > MaxContentsLength)
-                throw TooLarge("contents qua gioi han", MaxContentsLength, contents.Length);
+                throw TooLarge("contents quá giới hạn", MaxContentsLength, contents.Length);
         }
         if (geom["vertices"] is JArray vertices && vertices.Count > MaxVertices)
-            throw TooLarge("so dinh qua gioi han", MaxVertices, vertices.Count);
+            throw TooLarge("số đỉnh quá giới hạn", MaxVertices, vertices.Count);
     }
 }

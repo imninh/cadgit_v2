@@ -12,6 +12,7 @@ import {
   diffTrees,
   entityToBlob,
   mergeBase,
+  mergeContents,
   mergeSnapshots,
   q6,
   q9,
@@ -59,10 +60,25 @@ interface RejectCase {
   error: string;
 }
 
+interface BlockRejectCase {
+  name: string;
+  in?: unknown;
+  body?: string;
+  error: string;
+}
+
 const FUNCTIONS = { roundHalfEven, q6, q9, angle };
 
 describe('file vector (spec/format.md §11)', () => {
-  const files = ['numbers.json', 'strings.json', 'entities.json', 'rejects.json'];
+  const files = [
+    'numbers.json',
+    'strings.json',
+    'entities.json',
+    'rejects.json',
+    'block-entities.json',
+    'block-rejects.json',
+    '../merge-content/block.json',
+  ];
 
   for (const file of files) {
     it(`${file} la JSON hop le, UTF-8, LF`, () => {
@@ -207,6 +223,44 @@ describe('canonical/rejects.json', () => {
   });
 });
 
+describe('canonical/block-entities.json', () => {
+  const cases = JSON.parse(readVector('block-entities.json')) as EntityCase[];
+  const hashOf = (name: string): string | undefined => cases.find((testCase) => testCase.name === name)?.hash;
+
+  it('co it nhat 14 ca', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(14);
+  });
+
+  it.each(cases.map((testCase) => [testCase.name, testCase] as const))('%s: dung than, ma bam va vong kin', (_name, testCase) => {
+    expect(entityToBlob(testCase.in as never)).toEqual({ body: testCase.body, hash: testCase.hash });
+    expect(entityToBlob(blobToEntity(testCase.body))).toEqual({ body: testCase.body, hash: testCase.hash });
+  });
+
+  it('thu tu phan o dau vao khong doi ma bam', () => {
+    expect(hashOf('block-parts-order-1')).toBeDefined();
+    expect(hashOf('block-parts-order-1')).toBe(hashOf('block-parts-order-2'));
+  });
+
+  it(',"props": chi xuat hien mot lan trong moi than blob', () => {
+    for (const testCase of cases) expect(testCase.body.split(',"props":'), testCase.name).toHaveLength(2);
+  });
+});
+
+describe('canonical/block-rejects.json', () => {
+  const cases = JSON.parse(readVector('block-rejects.json')) as BlockRejectCase[];
+
+  it('co it nhat 12 ca', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it.each(cases.map((testCase) => [testCase.name, testCase] as const))('%s', (_name, testCase) => {
+    const run = (): unknown =>
+      testCase.body === undefined ? entityToBlob(testCase.in as never) : blobToEntity(testCase.body);
+    expect(run).toThrow(CoreError);
+    expect(run).toThrow(expect.objectContaining({ code: testCase.error }));
+  });
+});
+
 interface TreeVectorCase {
   name: string;
   snapshot: unknown;
@@ -261,6 +315,15 @@ interface MergeVectorCase {
   ours: unknown;
   theirs: unknown;
   expected: { merged: unknown; conflicts: unknown[] };
+}
+
+interface MergeContentVectorCase {
+  name: string;
+  bodies: Record<string, string>;
+  base: unknown;
+  ours: unknown;
+  theirs: unknown;
+  expected: { merged: unknown; conflicts: unknown[]; blobs: unknown[] };
 }
 
 interface MergeBaseVectorCase {
@@ -352,6 +415,67 @@ describe('resolve/canonical.json (spec/format.md §11)', () => {
       );
       expect(resolved, testCase.name).toEqual(testCase.expected);
     }
+  });
+});
+
+describe('resolve/edit-edit-layer.json (spec/protocol.md §6.9)', () => {
+  const cases = JSON.parse(readVector('../resolve/edit-edit-layer.json')) as ResolveVectorCase[];
+
+  it('du 12 ca: 4 kieu chuyen layer nhan 3 lua chon', () => {
+    expect(cases).toHaveLength(12);
+  });
+
+  it.each(cases.map((testCase) => [testCase.name, testCase] as const))('%s', (_name, testCase) => {
+    const resolved = resolveConflict(
+      testCase.merged as never,
+      testCase.conflict,
+      testCase.choice,
+      testCase.newOid ?? undefined,
+    );
+    expect(resolved).toEqual(testCase.expected);
+  });
+});
+
+describe('merge-content/canonical.json (spec/protocol.md §6.10)', () => {
+  const cases = JSON.parse(readVector('../merge-content/canonical.json')) as MergeContentVectorCase[];
+
+  it('du 29 ca', () => {
+    expect(cases).toHaveLength(29);
+  });
+
+  it.each(cases.map((testCase) => [testCase.name, testCase] as const))('%s', (_name, testCase) => {
+    const result = mergeContents(
+      mergeSnapshots(testCase.base as never, testCase.ours as never, testCase.theirs as never),
+      (hash) => testCase.bodies[hash],
+    );
+    expect(result).toEqual(testCase.expected);
+  });
+});
+
+describe('merge-content/block.json', () => {
+  const cases = JSON.parse(readVector('../merge-content/block.json')) as MergeContentVectorCase[];
+
+  it('co it nhat 4 ca', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(cases.map((testCase) => [testCase.name, testCase] as const))('%s', (_name, testCase) => {
+    const result = mergeContents(
+      mergeSnapshots(testCase.base as never, testCase.ours as never, testCase.theirs as never),
+      (hash) => testCase.bodies[hash],
+    );
+    expect(result).toEqual(testCase.expected);
+  });
+
+  it('chi gop khi mot ben sua geom va ben kia chi sua props, hoac hai ben sua giong nhau', () => {
+    const conflicted = cases.filter((testCase) => testCase.expected.conflicts.length > 0).map((testCase) => testCase.name);
+    expect(conflicted).toEqual([
+      'content-vs-placement',
+      'placement-vs-placement',
+      'content-vs-content',
+      'rename-vs-content',
+      'same-prop-on-both-sides',
+    ]);
   });
 });
 

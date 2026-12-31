@@ -13,7 +13,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Sync;
 
-/// <summary>hủy trong lúc ghi object, kho nhớ máy chủ (C2), CG_ADD nhiều layer.</summary>
+/// <summary>Hủy trong lúc ghi object, kho nhớ máy chủ, CG_ADD nhiều layer.</summary>
 public class SmallFixTests : WtTestBase
 {
     private readonly FakeCadGitClient _fake = new FakeCadGitClient();
@@ -45,7 +45,7 @@ public class SmallFixTests : WtTestBase
     }
 
     [Fact]
-    public async Task C1_HuyKhiDangGhiObject_Fetch_KhongBaoXong()
+    public async Task HuyKhiDangGhiObject_Fetch_KhongBaoXong()
     {
         var head = await PushOne();
         var repo = LocalRepo.Init(RepoPath("b.cadgit"), Config(true, "A"));
@@ -61,7 +61,7 @@ public class SmallFixTests : WtTestBase
     }
 
     [Fact]
-    public async Task C1_HuyKhiDangGhiObject_Clone_KhongDatHead()
+    public async Task HuyKhiDangGhiObject_Clone_KhongDatHead()
     {
         await PushOne();
         var repo = LocalRepo.Init(RepoPath("b.cadgit"), Config(false));
@@ -74,7 +74,7 @@ public class SmallFixTests : WtTestBase
     }
 
     [Fact]
-    public async Task C2_Clone_GhiMayChuVaoKho()
+    public async Task Clone_GhiMayChuVaoKho()
     {
         await PushOne();
         var dir = RepoPath("b.cadgit");
@@ -84,9 +84,9 @@ public class SmallFixTests : WtTestBase
         Assert.Equal("http://fake", LocalRepo.Open(dir).Config.Remote!.Url);
     }
 
-    /// <summary>B9: danh sách của một commit chỉ biết `oid`; mục status của object đã sửa có khóa `handle:`.</summary>
+    /// <summary>Danh sách của một commit chỉ biết `oid`; mục status của object đã sửa có khóa `handle:`.</summary>
     [Fact]
-    public async Task B9_GhepTheoOid_RevertDuocObjectDaSua_SoVoiCommitCu()
+    public async Task GhepTheoOid_RevertDuocObjectDaSua_SoVoiCommitCu()
     {
         var (repo, tree, x, y) = MemoryRepo();
         var service = new CadGit.Core.Sync.SyncService(_fake, NullSyncUi.Instance);

@@ -23,6 +23,7 @@ import {
   DEMO_TABLES,
   EXCLUDED_COLUMNS,
   EXCLUDED_TABLES,
+  renameDemoRepoRow,
   type DemoHeader,
   type DemoTable,
 } from '../src/demo/demoTables.js';
@@ -108,7 +109,10 @@ async function main(): Promise<void> {
           `ORDER BY ${table.orderBy}) q`,
         ids,
       );
-      lines.push(JSON.stringify({ table: table.name }), ...rows.rows.map((row) => row.line));
+      lines.push(
+        JSON.stringify({ table: table.name }),
+        ...rows.rows.map((row) => (table.name === 'repos' ? renameDemoRepoRow(row.line) : row.line)),
+      );
       console.log(`${table.name}: ${rows.rows.length}`);
     }
     await client.query('COMMIT');

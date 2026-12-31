@@ -1,7 +1,7 @@
 /**
- * P3-14 — georeference tùy chọn của repo, GeoJSON WGS 84.
+ * Georeference tùy chọn của repo, GeoJSON WGS 84.
  *
- * Kiểm sáu nhóm của task: điểm biết trước, xoay/tỉ lệ, PATCH sai quyền/giá
+ * Kiểm sáu nhóm: điểm biết trước, xoay/tỉ lệ, PATCH sai quyền/giá
  * trị, thiếu georef, đổi georef không trả cache cũ, mã băm không đổi.
  */
 
@@ -178,7 +178,7 @@ describe('georeference repo', () => {
     expect(Math.abs(lon - expectedLon)).toBeLessThan(1e-7);
     expect(Math.abs(lat - expectedLat)).toBeLessThan(1e-7);
     // Ghi giá trị để báo cáo.
-    console.log(`[P3-14] (1000;500) -> ${lon}, ${lat} (mong doi ${expectedLon}, ${expectedLat})`);
+    console.log(`(1000;500) -> ${lon}, ${lat} (mong doi ${expectedLon}, ${expectedLat})`);
   });
 
   it('xoay 90° và tỉ lệ 0,001: (1000;0) -> gốc + (0;1)', async () => {
@@ -190,7 +190,7 @@ describe('georeference repo', () => {
     const [expectedLon, expectedLat] = await projectToWgs84(580000, 2320001, 32648);
     expect(Math.abs(lon - expectedLon)).toBeLessThan(1e-7);
     expect(Math.abs(lat - expectedLat)).toBeLessThan(1e-7);
-    console.log(`[P3-14] xoay 90/0.001 -> ${lon}, ${lat}`);
+    console.log(`xoay 90/0.001 -> ${lon}, ${lat}`);
   });
 
   it('PATCH với EPSG 4326, mã không tồn tại, scale 0 đều 422; Write bị 403', async () => {
@@ -313,7 +313,7 @@ describe('georeference repo', () => {
     expect(missing.status).toBe(409);
   });
 
-  it('P3-14a (a): vong ngoai Polygon ve chieu kim dong ho tro thanh CCW khi crs=EPSG:4326', async () => {
+  it('(a) vong ngoai Polygon ve chieu kim dong ho tro thanh CCW khi crs=EPSG:4326', async () => {
     const commit = await commitClosedPolyline([
       [0, 0],
       [0, 10],
@@ -323,11 +323,11 @@ describe('georeference repo', () => {
     expect((await patchGeoref(GEOREF)).status).toBe(200);
     const ring = await featureRing(commit, 'EPSG:4326');
     const area = signedArea(ring);
-    console.log(`[P3-14a] shoelace EPSG:4326 = ${area}`);
+    console.log(`shoelace EPSG:4326 = ${area}`);
     expect(area).toBeGreaterThan(0);
   });
 
-  it('P3-14a (b): crs=model giu nguyen toa do vong Polygon (khong doi mot byte)', async () => {
+  it('(b) crs=model giu nguyen toa do vong Polygon (khong doi mot byte)', async () => {
     const commit = await commitClosedPolyline([
       [0, 0],
       [0, 10],

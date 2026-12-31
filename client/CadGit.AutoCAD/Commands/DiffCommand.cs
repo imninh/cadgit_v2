@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -19,10 +20,10 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace CadGit.AutoCAD.Commands
 {
     /// <summary>
-    /// `CG_DIFF`: so working copy với HEAD hoặc hai commit bất kỳ; tô màu
-    /// tạm (thêm xanh lá / sửa cam / xóa đỏ / đổi layer xanh dương) + danh
-    /// sách nhóm theo layer; bản cũ của entity sửa hiện bóng ma xám.
-    /// Hoàn toàn cục bộ (không mạng).
+    /// `CG_DIFF`: so working copy với HEAD hoặc hai commit bất kỳ; tô màu tạm +
+    /// danh sách nhóm theo layer. Bản làm việc: object đang có được làm sáng, bản cũ
+    /// là bóng xám, object đã xóa là bóng đỏ. Hai commit: mọi hình vẽ từ blob, màu
+    /// theo `CommitDiffModel.CommitLegend`. Hoàn toàn cục bộ (không mạng).
     /// </summary>
     public class DiffCommand
     {
@@ -72,8 +73,8 @@ namespace CadGit.AutoCAD.Commands
                 doc.Editor.WriteMessage("\nĐã so bản vẽ với commit " + commitHash.Substring(0, 8) + " (không phải HEAD).\n");
         }
 
-        /// <summary>Diff hai commit (chọn commit thứ hai trong hộp thoại).</summary>
-        internal static void DiffTwoCommits(Document doc, LocalRepo repo)
+        /// <summary>Diff hai commit chọn trong hộp thoại; `selected` là commit đang chọn trong CG_LOG.</summary>
+        internal static void DiffTwoCommits(Document doc, LocalRepo repo, string? selected)
         {
             var head = repo.Refs.ReadHead().Hash;
             if (head == null)
@@ -81,15 +82,11 @@ namespace CadGit.AutoCAD.Commands
                 doc.Editor.WriteMessage("\nChưa có commit nào.\n");
                 return;
             }
-            var hashes = repo.Log(head, 200);
-            using (var dialog = new CommitPickerDialog(hashes, repo))
+            using (var dialog = new CommitPickerDialog(repo.Log(head, 200), repo, selected))
             {
                 if (AcApp.ShowModalDialog(dialog) != DialogResult.OK) return;
                 if (dialog.First == null || dialog.Second == null) return;
-                Snapshot from = repo.LoadSnapshot(dialog.First);
-                Snapshot to = repo.LoadSnapshot(dialog.Second);
-                var diff = Diff.DiffSnapshots(from, to);
-                ShowChangeDiff(doc, repo, diff, "cadgit - Diff " + dialog.First.Substring(0, 8) + "..." + dialog.Second.Substring(0, 8));
+                ShowCommitDiff(doc, repo, dialog.First, dialog.Second);
             }
         }
 
@@ -106,27 +103,34 @@ namespace CadGit.AutoCAD.Commands
                 if (item.Handle != null) byHandle[item.Handle] = item;
             }
             var groups = StatusPresentation.GroupByLayer(rows, layerNames);
-            EnsurePalette(doc);
-            DocUiRegistry.Get(doc).Diff!.Show(groups);
+            var deleted = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var item in result.Items)
+            {
+                if (item.Handle == null && item.Oid != null && item.OldBlob != null) deleted[item.Oid] = item.OldBlob;
+            }
+            EnsurePalette(doc, row =>
+            {
+                if (row.Handle != null) ZoomHelper.ZoomToHandle(doc, row.Handle);
+                else if (row.Oid != null && deleted.TryGetValue(row.Oid, out string? blob) && blob != null) ZoomToBlobs(doc, repo, new[] { blob });
+            }).Show("Bản làm việc", groups, CommitDiffModel.WorkingLegend);
             if (!DrawMap(doc, repo, result)) WriteTruncated(doc);
             doc.Editor.WriteMessage("\nDiff: " + result.Items.Count + " mục.\n");
         }
 
-        private static void ShowChangeDiff(Document doc, LocalRepo repo, DiffResult diff, string title)
+        /// <summary>Danh sách và hình tạm của diff từ commit `first` tới commit `second`; không đụng bản vẽ.</summary>
+        internal static void ShowCommitDiff(Document doc, LocalRepo repo, string first, string second)
         {
-            var rows = new List<(string Kind, string? Type, string? Layer, string? OldLayer, string? Oid, string? Handle)>();
-            foreach (var change in diff.Changes)
+            var model = CommitDiffModel.Build(repo.LoadSnapshot(first), repo.LoadSnapshot(second),
+                blob => TypeOfBlob(repo, blob), MaxOverlayShapes, blob => PartsOfBlob(repo, blob));
+            EnsurePalette(doc, row =>
             {
-                string kind = change.Kind == ChangeKind.Add ? StatusKind.New
-                    : change.Kind == ChangeKind.Delete ? StatusKind.Deleted
-                    : change.Kind == ChangeKind.Move ? StatusKind.Moved : StatusKind.Modified;
-                rows.Add((kind, TypeOfBlob(repo, change.NewBlob ?? change.OldBlob), change.NewLayer, change.OldLayer, change.Oid, null));
-            }
-            var groups = StatusPresentation.GroupByLayer(rows, new Dictionary<string, string>());
-            EnsurePalette(doc);
-            DocUiRegistry.Get(doc).Diff!.Show(groups);
-            if (!DrawChangeMap(doc, repo, diff)) WriteTruncated(doc);
-            doc.Editor.WriteMessage("\nDiff: " + diff.Changes.Count + " mục.\n");
+                if (row.Oid != null) ZoomToBlobs(doc, repo, model.ShapesOf(row.Oid).Select(s => s.Blob));
+            }).Show("Từ " + first.Substring(0, 8) + " tới " + second.Substring(0, 8),
+                StatusPresentation.Group(model.Rows), CommitDiffModel.CommitLegend);
+            int failed = DrawShapes(doc, repo, model.Shapes);
+            if (model.Truncated) WriteTruncated(doc);
+            if (failed > 0) doc.Editor.WriteMessage("\n" + failed + " hình không vẽ được (chi tiết trong tệp log của cadgit).\n");
+            doc.Editor.WriteMessage("\nDiff: " + model.Rows.Count + " mục.\n");
         }
 
         private static void WriteTruncated(Document doc)
@@ -141,27 +145,52 @@ namespace CadGit.AutoCAD.Commands
             return statusKind;
         }
 
-        private static void EnsurePalette(Document doc)
+        /// <summary>Palette diff của bản vẽ, đã xóa hình của lần trước. `zoom` thay cách zoom của lần trước.</summary>
+        private static DiffPalette EnsurePalette(Document doc, Action<StatusRow> zoom)
         {
             var ui = DocUiRegistry.Get(doc);
             if (ui.DiffOverlay == null) ui.DiffOverlay = new TransientOverlay();
             ui.DiffOverlay.Clear();
-            if (ui.Diff == null)
+            ui.DiffZoom = zoom;
+            if (ui.Diff != null) return ui.Diff;
+            var palette = new DiffPalette("cadgit - Diff");
+            ui.Diff = palette;
+            palette.RowActivated += (s, row) => PaletteAction.Run(doc, "CG_DIFF zoom", () => ui.DiffZoom?.Invoke(row));
+            palette.Closed += (s, e) =>
             {
-                var palette = new DiffPalette("cadgit - Diff");
-                ui.Diff = palette;
-                palette.RowActivated += (s, handle) => PaletteAction.Run(doc, "CG_DIFF zoom",
-                    () => ZoomHelper.ZoomToHandle(doc, handle));
-                palette.Closed += (s, e) =>
+                if (ui.Diff == palette)
                 {
-                    if (ui.Diff == palette)
-                    {
-                        ui.Diff = null;
-                        DocUiRegistry.ClearWhenShown(doc, ui.DiffOverlay);
-                    }
-                    // Sự kiện chạy từ chính palette: giải phóng sau.
-                    UiThread.Post(palette.Dispose);
-                };
+                    ui.Diff = null;
+                    ui.DiffZoom = null;
+                    DocUiRegistry.ClearWhenShown(doc, ui.DiffOverlay);
+                }
+                // Sự kiện chạy từ chính palette: giải phóng sau.
+                PaletteAction.DisposeLater(palette);
+            };
+            return palette;
+        }
+
+        /// <summary>Zoom tới hình dựng từ blob: dùng được cho object không có trong bản vẽ.</summary>
+        private static void ZoomToBlobs(Document doc, LocalRepo repo, IEnumerable<string> blobs)
+        {
+            var shapes = new List<Entity>();
+            try
+            {
+                Extents3d? extents;
+                using (doc.LockDocument())
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var ghosts = new GhostFactory(doc.Database, tr);
+                    foreach (string blob in blobs) shapes.AddRange(ghosts.CreateAll(ReadEntity(repo, blob)));
+                    extents = GhostFactory.Union(shapes);
+                    tr.Commit();
+                }
+                if (extents.HasValue) CommandHelpers.ZoomToExtents(doc, extents.Value);
+                else doc.Editor.WriteMessage("\nObject này không có khung để zoom.\n");
+            }
+            finally
+            {
+                foreach (var shape in shapes) shape.Dispose();
             }
         }
 
@@ -175,13 +204,13 @@ namespace CadGit.AutoCAD.Commands
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
-                var layer0 = LayerZeroId(doc.Database, tr);
+                var ghosts = new GhostFactory(doc.Database, tr);
                 foreach (var item in result.Items)
                 {
                     bool ghosted = (item.Kind == StatusKind.Modified || item.Kind == StatusKind.Deleted) && item.OldBlob != null;
                     bool lit = (item.Kind == StatusKind.New || item.Kind == StatusKind.Modified || item.Kind == StatusKind.Conflicted) && item.Handle != null;
-                    int shapes = (ghosted ? 1 : 0) + (lit ? 1 : 0);
-                    if (shapes == 0) continue;
+                    if (!ghosted && !lit) continue;
+                    int shapes = (ghosted ? PartsOfBlob(repo, item.OldBlob!) : 0) + (lit ? 1 : 0);
                     if (overlay.Count + shapes > MaxOverlayShapes)
                     {
                         complete = false;
@@ -191,9 +220,8 @@ namespace CadGit.AutoCAD.Commands
                     {
                         if (ghosted)
                         {
-                            var ghost = GhostFromBlob(repo, item.OldBlob!, doc.Database, tr, layer0,
-                                item.Kind == StatusKind.Deleted ? StatusPresentation.TransientAci.DeletedGhost : 8);
-                            if (ghost != null) overlay.Ghost(ghost, ghost.ColorIndex);
+                            overlay.GhostAll(ghosts.CreateAll(ReadEntity(repo, item.OldBlob!)),
+                                item.Kind == StatusKind.Deleted ? StatusPresentation.TransientAci.DeletedGhost : StatusPresentation.TransientAci.OldGhost);
                         }
                         if (lit)
                         {
@@ -212,48 +240,34 @@ namespace CadGit.AutoCAD.Commands
             return complete;
         }
 
-        private static bool DrawChangeMap(Document doc, LocalRepo repo, DiffResult diff)
+        /// <summary>Vẽ các hình của diff hai commit; trả số hình không vẽ được.</summary>
+        private static int DrawShapes(Document doc, LocalRepo repo, IReadOnlyList<DiffShape> shapes)
         {
             var overlay = DocUiRegistry.Get(doc).DiffOverlay;
-            bool complete = true;
+            int failed = 0;
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
-                var layer0 = LayerZeroId(doc.Database, tr);
-                foreach (var change in diff.Changes)
+                var ghosts = new GhostFactory(doc.Database, tr);
+                foreach (var shape in shapes)
                 {
-                    if ((change.Kind != ChangeKind.Modify && change.Kind != ChangeKind.Delete) || change.OldBlob == null) continue;
-                    if (overlay.Count >= MaxOverlayShapes)
-                    {
-                        complete = false;
-                        break;
-                    }
                     try
                     {
-                        var ghost = GhostFromBlob(repo, change.OldBlob, doc.Database, tr, layer0, 8);
-                        if (ghost != null) overlay.Ghost(ghost, ghost.ColorIndex);
+                        overlay.GhostAll(ghosts.CreateAll(ReadEntity(repo, shape.Blob)), shape.Aci);
                     }
-                    catch (System.Exception ex) when (ex is Autodesk.AutoCAD.Runtime.Exception || ex is MappingException)
+                    catch (System.Exception ex) when (ex is Autodesk.AutoCAD.Runtime.Exception || ex is MappingException || ex is CoreException)
                     {
-                        CadGitLog.Warn("skipping diff draw: " + ex.Message);
+                        failed++;
+                        CadGitLog.Warn("skipping diff draw " + StatusPresentation.OidShort(shape.Oid) + ": " + ex.Message);
                     }
                 }
                 tr.Commit();
             }
-            return complete;
+            return failed;
         }
 
-        private static Entity? GhostFromBlob(LocalRepo repo, string blobHash, Database db, Transaction tr, ObjectId layerId, int aci)
-        {
-            var stored = repo.Objects.Get(blobHash);
-            var wt = EntityConverter.FromBlob(stored.Body);
-            var geom = (JObject)wt["geom"]!;
-            var props = (JObject)wt["props"]!;
-            string type = (string)wt["type"]!;
-            var ghost = AcadWriter.Create(type, geom, props, db, tr, layerId);
-            ghost.ColorIndex = (short)aci;
-            return ghost;
-        }
+        private static JObject ReadEntity(LocalRepo repo, string blobHash) =>
+            EntityConverter.FromBlob(repo.Objects.Get(blobHash).Body);
 
         private static string? TypeOf(LocalRepo repo, StatusItem item)
         {
@@ -278,26 +292,28 @@ namespace CadGit.AutoCAD.Commands
             return null;
         }
 
-        private static ObjectId LayerZeroId(Database db, Transaction tr)
-        {
-            var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            return table["0"];
-        }
+        /// <summary>Số hình tạm phải vẽ cho một blob: số phần của khối chèn, còn lại là 1.</summary>
+        private static int PartsOfBlob(LocalRepo repo, string hash) =>
+            TypeOfBlob(repo, hash) == Entities.BlockReference
+                ? ((JArray)JObject.Parse(repo.Objects.Get(hash).Body)["geom"]!["parts"]!).Count
+                : 1;
 
         private sealed class CommitPickerDialog : Form
         {
             private readonly ListBox _firstBox;
             private readonly ListBox _secondBox;
+            private readonly Label _error;
+            private readonly CommitPickModel _model;
 
             public string? First { get; private set; }
             public string? Second { get; private set; }
 
-            public CommitPickerDialog(IReadOnlyList<string> hashes, LocalRepo repo)
+            public CommitPickerDialog(IReadOnlyList<string> hashes, LocalRepo repo, string? selected)
             {
                 Text = "cadgit - Chọn hai commit để so";
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 StartPosition = FormStartPosition.CenterScreen;
-                ClientSize = new System.Drawing.Size(520, 340);
+                ClientSize = new System.Drawing.Size(640, 384);
                 MaximizeBox = false;
                 MinimizeBox = false;
                 ShowInTaskbar = false;
@@ -305,40 +321,60 @@ namespace CadGit.AutoCAD.Commands
                 AutoScaleDimensions = new System.Drawing.SizeF(96f, 96f);
                 AutoScaleMode = AutoScaleMode.Dpi;
 
-                _firstBox = new ListBox { Location = new System.Drawing.Point(16, 36), Size = new System.Drawing.Size(488, 110) };
-                _secondBox = new ListBox { Location = new System.Drawing.Point(16, 182), Size = new System.Drawing.Size(488, 110) };
-                foreach (var hash in hashes)
+                var read = new Dictionary<string, CommitBody?>(StringComparer.Ordinal);
+                CommitBody? Commit(string hash)
                 {
-                    string label;
-                    try
+                    if (!read.TryGetValue(hash, out CommitBody? body))
                     {
-                        var commit = repo.ReadCommit(hash);
-                        label = hash.Substring(0, 8) + " " + commit.Message;
+                        try
+                        {
+                            body = repo.ReadCommit(hash);
+                        }
+                        catch (CoreException ex)
+                        {
+                            CadGitLog.Warn("commit picker: " + hash.Substring(0, 8) + ": " + ex.Message);
+                        }
+                        read[hash] = body;
                     }
-                    catch (System.Exception)
-                    {
-                        label = hash.Substring(0, 8);
-                    }
+                    return body;
+                }
+                _model = new CommitPickModel(hashes, selected, hash => Commit(hash)?.Parents ?? new string[0]);
+
+                _firstBox = new ListBox { Location = new System.Drawing.Point(16, 36), Size = new System.Drawing.Size(608, 116), IntegralHeight = false, HorizontalScrollbar = true };
+                _secondBox = new ListBox { Location = new System.Drawing.Point(16, 188), Size = new System.Drawing.Size(608, 116), IntegralHeight = false, HorizontalScrollbar = true };
+                foreach (var hash in _model.Hashes)
+                {
+                    string label = CommitPickModel.Label(hash, Commit(hash), TimeZoneInfo.Local);
                     _firstBox.Items.Add(label);
                     _secondBox.Items.Add(label);
                 }
-                if (_firstBox.Items.Count > 0) _firstBox.SelectedIndex = 0;
-                if (_secondBox.Items.Count > 0) _secondBox.SelectedIndex = 0;
-                var firstLabel = new Label { Text = "Từ commit:", Location = new System.Drawing.Point(16, 12), Size = new System.Drawing.Size(488, 20) };
-                var secondLabel = new Label { Text = "Tới commit:", Location = new System.Drawing.Point(16, 158), Size = new System.Drawing.Size(488, 20) };
-                var okButton = new Button { Text = "So sánh", DialogResult = DialogResult.OK, Location = new System.Drawing.Point(324, 300), Size = new System.Drawing.Size(96, 28) };
-                var cancelButton = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel, Location = new System.Drawing.Point(428, 300), Size = new System.Drawing.Size(76, 28) };
+                _firstBox.SelectedIndex = _model.From;
+                _secondBox.SelectedIndex = _model.To;
+                var firstLabel = new Label { Text = "Từ commit (bản cũ):", Location = new System.Drawing.Point(16, 12), Size = new System.Drawing.Size(608, 20) };
+                var secondLabel = new Label { Text = "Tới commit (bản mới):", Location = new System.Drawing.Point(16, 164), Size = new System.Drawing.Size(608, 20) };
+                _error = new Label { Location = new System.Drawing.Point(16, 310), Size = new System.Drawing.Size(608, 22), ForeColor = System.Drawing.Color.FromArgb(207, 34, 46) };
+                if (_model.To >= 0 && _model.From < 0) _error.Text = "Commit ở ô Tới là commit đầu tiên, không có commit cha. Hãy tự chọn ô Từ.";
+                foreach (var box in new[] { _firstBox, _secondBox }) box.SelectedIndexChanged += (s, e) => _error.Text = string.Empty;
+                var okButton = new Button { Text = "So sánh", Location = new System.Drawing.Point(444, 342), Size = new System.Drawing.Size(96, 28) };
+                var cancelButton = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel, Location = new System.Drawing.Point(548, 342), Size = new System.Drawing.Size(76, 28) };
                 okButton.Click += (s, e) =>
                 {
-                    if (_firstBox.SelectedIndex < 0 || _secondBox.SelectedIndex < 0) return;
-                    First = hashes[_firstBox.SelectedIndex];
-                    Second = hashes[_secondBox.SelectedIndex];
+                    string? problem = CommitPickModel.Validate(_firstBox.SelectedIndex, _secondBox.SelectedIndex);
+                    if (problem != null)
+                    {
+                        _error.Text = problem;
+                        return;
+                    }
+                    First = _model.Hashes[_firstBox.SelectedIndex];
+                    Second = _model.Hashes[_secondBox.SelectedIndex];
+                    DialogResult = DialogResult.OK;
                 };
 
                 Controls.Add(firstLabel);
                 Controls.Add(_firstBox);
                 Controls.Add(secondLabel);
                 Controls.Add(_secondBox);
+                Controls.Add(_error);
                 Controls.Add(okButton);
                 Controls.Add(cancelButton);
                 AcceptButton = okButton;

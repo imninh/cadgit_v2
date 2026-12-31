@@ -1,5 +1,5 @@
 /**
- * server không nạp thân blob khi chỉ cần mã băm.
+ * Server không nạp thân blob khi chỉ cần mã băm.
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';

@@ -16,7 +16,7 @@ using CadGit.Core.Wt;
 namespace CadGit.AutoCAD.SelfTest
 {
     /// <summary>
-    /// Bài 9 bước của P5-08 (suite `smoke`, mặc định): config → login → clone
+    /// Bài 9 bước (suite `smoke`, mặc định): config → login → clone
     /// `mo-than-a/hien-trang` → status sạch → dời 1 entity layer NHA (status
     /// đúng 1 modified) → commit → push → fetch → pull UpToDate. Bước lỗi thì
     /// dừng. Chuyển nguyên từ `SelfTestCommand`, không đổi hành vi.

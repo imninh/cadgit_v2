@@ -14,8 +14,8 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace CadGit.AutoCAD.SelfTest
 {
     /// <summary>
-    /// Một câu trả lời giao diện mà lệnh sẽ hỏi trong lúc chạy (suite `commands`,
-    /// P5-18): hộp thoại WinForms của plugin hoặc MessageBox. Bước chạy trên luồng
+    /// Một câu trả lời giao diện mà lệnh sẽ hỏi trong lúc chạy (suite
+    /// `commands`): hộp thoại WinForms của plugin hoặc MessageBox. Bước chạy trên luồng
     /// chính, theo đúng thứ tự khai báo.
     /// </summary>
     internal abstract class UiStep
@@ -278,8 +278,8 @@ namespace CadGit.AutoCAD.SelfTest
 
         /// <summary>
         /// Các dòng dòng lệnh sau mốc, theo thứ tự thời gian (gọi trên luồng chính).
-        /// `GetLastCommandLines` của AutoCAD 2024 trả dòng MỚI NHẤT TRƯỚC (đo lần chạy
-        /// đầu P5-18). Chưa thấy mốc thì coi như chưa có dòng nào.
+        /// `GetLastCommandLines` của AutoCAD 2024 trả dòng MỚI NHẤT TRƯỚC (đo khi
+        /// chạy thật). Chưa thấy mốc thì coi như chưa có dòng nào.
         /// </summary>
         private static List<string> LinesAfter(string marker)
         {
@@ -338,8 +338,9 @@ namespace CadGit.AutoCAD.SelfTest
         internal static List<string[]> Rows(ListView list)
         {
             var rows = new List<string[]>();
-            foreach (ListViewItem item in list.Items)
-                rows.Add(item.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(s => s.Text).ToArray());
+            // Theo chỉ số: danh sách ảo không cho duyệt bằng foreach.
+            for (int i = 0; i < list.Items.Count; i++)
+                rows.Add(list.Items[i].SubItems.Cast<ListViewItem.ListViewSubItem>().Select(s => s.Text).ToArray());
             return rows;
         }
 

@@ -90,8 +90,17 @@ export function parseBBox(value: string | undefined): number[] | undefined {
   return [minX, minY, maxX, maxY];
 }
 
-/** Đường khép kín: vùng, hoặc đường có điểm cuối trùng điểm đầu. Điểm thì không. */
-function isClosed(geometry: { readonly type: string; readonly coordinates: unknown }): boolean {
+/** Hình GeoJSON do PostGIS trả. */
+interface GeoJsonGeometry {
+  readonly type: string;
+  readonly coordinates?: unknown;
+  /** Chỉ có ở `GeometryCollection` (khối chèn). */
+  readonly geometries?: readonly GeoJsonGeometry[];
+}
+
+/** Đường khép kín: vùng, hoặc đường có điểm cuối trùng điểm đầu. Điểm thì không. Khối: có một phần như vậy. */
+function isClosed(geometry: GeoJsonGeometry): boolean {
+  if (geometry.geometries !== undefined) return geometry.geometries.some(isClosed);
   if (geometry.type === 'Polygon') return true;
   if (geometry.type !== 'LineString') return false;
   const line = geometry.coordinates as number[][];
@@ -203,7 +212,7 @@ export async function features(
     if (found === undefined || found.geojson === null) continue;
     const object = snapshot.objects[oid];
     if (object === undefined) continue;
-    const geometry = JSON.parse(found.geojson) as { type: string; coordinates: unknown };
+    const geometry = JSON.parse(found.geojson) as GeoJsonGeometry;
     out.push({
       type: 'Feature',
       geometry,

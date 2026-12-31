@@ -1,5 +1,5 @@
 /**
- * phân trang thay đổi của commit, so sánh, chi tiết PR; giới hạn của diff
+ * Phân trang thay đổi của commit, so sánh, chi tiết PR; giới hạn của diff
  * GeoJSON và `/features`. DB thật, dữ liệu tự dựng.
  */
 

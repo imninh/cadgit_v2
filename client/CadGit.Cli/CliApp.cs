@@ -73,7 +73,7 @@ public static class CliApp
                 case "pull": NoMoreArgs(command, rest); return CmdPull(wtSpec, repoDir, Out, err, json);
                 case "push": NoMoreArgs(command, rest); return CmdPush(wtSpec, repoDir, Out, err, json);
                 case "merge": return CmdMerge(rest, wtSpec, repoDir, Out, err, json);
-                case "resolve": return CmdResolve(rest, wtSpec, repoDir, Out, err);
+                case "resolve": return CmdResolve(rest, wtSpec, repoDir, Out, err, json);
                 case "revert": return CmdRevert(rest, wtSpec, repoDir, Out, err);
                 case "license": NoMoreArgs(command, rest); return CmdLicense(Out);
                 default:
@@ -88,7 +88,7 @@ public static class CliApp
         }
         catch (OperationCanceledException ex)
         {
-            // người dùng trả lời "không" khi được hỏi về layer của đội khác.
+            // Người dùng trả lời "không" khi được hỏi về layer của đội khác.
             err.WriteLine(ex.Message);
             return 1;
         }
@@ -124,7 +124,7 @@ public static class CliApp
         public void Warn(string message) { _err.WriteLine("cảnh báo: " + message); }
 
         /// <summary>
-        /// cảnh báo sửa layer của đội khác. Có người gõ được thì hỏi tiếp hay dừng;
+        /// Cảnh báo sửa layer của đội khác. Có người gõ được thì hỏi tiếp hay dừng;
         /// chạy trong script (stdin bị chuyển hướng) thì chỉ in cảnh báo và đi tiếp, không bao giờ chặn.
         /// </summary>
         public System.Threading.Tasks.Task<bool> ConfirmForeignLayersAsync(IReadOnlyList<ForeignLayerInfo> layers, System.Threading.CancellationToken ct)
@@ -344,7 +344,11 @@ public static class CliApp
         Out.WriteLine("  pull                               fetch + gộp vào nhánh hiện tại");
         Out.WriteLine("  push                               đẩy nhánh hiện tại");
         Out.WriteLine("  merge <nhánh>                      gộp nhánh vào hiện tại");
-        Out.WriteLine("  resolve [--keep-ours O|--take-theirs O|--keep-both O] -m <lời-nhắn>");
+        Out.WriteLine("  resolve --list                     liệt kê xung đột còn lại (thêm --json cho script), không đổi gì");
+        Out.WriteLine("  resolve [--keep-ours O|--take-theirs O|--keep-both O]... [--all-ours|--all-theirs] -m <lời-nhắn>");
+        Out.WriteLine("                                     giải xung đột rồi tạo commit merge; O là khóa in ở --list (oid hoặc layer:KEY),");
+        Out.WriteLine("                                     --all-* áp cho mọi xung đột còn lại không được nêu riêng");
+        Out.WriteLine("  resolve --abort                    hủy merge đang dở, đưa bản vẽ về HEAD");
         Out.WriteLine("  revert --select <id>... | --all    đưa mục được chọn, hoặc mọi thay đổi, về trạng thái HEAD");
         Out.WriteLine("  license                            in giấy phép sử dụng (EULA)");
         Out.WriteLine("  --version                          in phiên bản CLI");
@@ -743,7 +747,7 @@ public static class CliApp
     }
 
     /// <summary>
-    /// trước commit, nếu kho có remote và đã đăng nhập thì hỏi server layer nào bị sửa
+    /// Trước commit, nếu kho có remote và đã đăng nhập thì hỏi server layer nào bị sửa
     /// thuộc đội khác; có thì cảnh báo và hỏi tiếp hay dừng. Commit vẫn cục bộ: không đăng nhập,
     /// không có remote hay mất mạng thì bỏ qua âm thầm. `selected` null = mọi mục commit được.
     /// </summary>
@@ -948,7 +952,7 @@ public static class CliApp
             else Out.WriteLine("pull: " + result.Outcome + " (" + result.Head.Substring(0, 8) + ")");
             if (result.Outcome == PullOutcome.Conflicts)
             {
-                err.WriteLine("có xung đột, dùng: resolve ...");
+                PrintConflictHint(result, err);
                 return 2;
             }
             return 0;
@@ -996,16 +1000,32 @@ public static class CliApp
             else Out.WriteLine("merge: " + result.Outcome + " (" + result.Head.Substring(0, 8) + ")");
             if (result.Outcome == PullOutcome.Conflicts)
             {
-                err.WriteLine("có xung đột, dùng: resolve ...");
+                PrintConflictHint(result, err);
                 return 2;
             }
             return 0;
         }
     }
 
-    private static int CmdResolve(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err)
+    /// <summary>In sau khi pull hay merge dừng ở xung đột.</summary>
+    private static void PrintConflictHint(PullResult result, TextWriter err)
     {
+        err.WriteLine("có " + result.Session!.Conflicts.Count + " xung đột. Xem: cadgit resolve --list");
+        err.WriteLine("  giải từng cái: cadgit resolve --keep-ours <khóa> | --take-theirs <khóa> | --keep-both <khóa> ... -m <lời-nhắn>");
+        err.WriteLine("  giải hết phần còn lại: cadgit resolve --all-ours | --all-theirs -m <lời-nhắn>");
+        err.WriteLine("  hủy merge: cadgit resolve --abort");
+    }
+
+    private static int CmdResolve(List<string> rest, string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
+    {
+        foreach (var alone in new[] { "--list", "--abort" })
+        {
+            if (!rest.Contains(alone)) continue;
+            if (rest.Count > 1) throw new ArgumentException("resolve " + alone + " không đi cùng tham số khác");
+            return alone == "--list" ? ListConflicts(wtSpec, repoDir, Out, err, json) : AbortMerge(wtSpec, repoDir, Out, err);
+        }
         var choices = new Dictionary<string, ConflictChoice>();
+        ConflictChoice? all = null;
         string? message = null;
         for (int i = 0; i < rest.Count; i++)
         {
@@ -1014,6 +1034,12 @@ public static class CliApp
                 var kind = rest[i] == "--keep-ours" ? ConflictChoice.KeepOurs
                     : rest[i] == "--take-theirs" ? ConflictChoice.TakeTheirs : ConflictChoice.KeepBoth;
                 choices[ValueAfter("resolve", rest, ref i)] = kind;
+            }
+            else if (rest[i] == "--all-ours" || rest[i] == "--all-theirs")
+            {
+                var choice = rest[i] == "--all-ours" ? ConflictChoice.KeepOurs : ConflictChoice.TakeTheirs;
+                if (all != null && all != choice) throw new ArgumentException("resolve: chỉ dùng một trong hai cờ --all-ours, --all-theirs");
+                all = choice;
             }
             else if (rest[i] == "-m") message = ValueAfter("resolve", rest, ref i);
             else throw UnknownArg("resolve", rest[i]);
@@ -1024,12 +1050,96 @@ public static class CliApp
             return 1;
         }
         var ctx = OpenContext(wtSpec, repoDir, err, false);
+        // Kiểm hết trước khi đổi bản vẽ hay ghi lựa chọn nào.
+        var session = RequireMerge(ctx.Repo);
+        CheckResolveKeys(session, choices);
+        var author = AuthorOf(err);
+        if (all != null)
+        {
+            foreach (var conflict in session.Conflicts)
+            {
+                var key = MergeSession.KeyOf(conflict);
+                if (!choices.ContainsKey(key)) choices[key] = all.Value;
+            }
+        }
         using (var client = new CadGitClient("http://localhost", "khong-dung"))
         {
             var service = new SyncService(client, new ConsoleUi(err));
             service.ResolveAsync(ctx.Repo, ctx.Wt, choices).GetAwaiter().GetResult();
-            var hash = service.FinishMergeAsync(ctx.Repo, ctx.Wt, message, AuthorOf(err)).GetAwaiter().GetResult();
+            var hash = service.FinishMergeAsync(ctx.Repo, ctx.Wt, message, author).GetAwaiter().GetResult();
             Out.WriteLine("Đã gộp xong " + hash.Substring(0, 8));
+            return 0;
+        }
+    }
+
+    private static MergeSession RequireMerge(LocalRepo repo) =>
+        MergeSession.Load(repo) ?? throw new ArgumentException("không có merge đang dở");
+
+    /// <summary>
+    /// Mỗi khóa phải là một xung đột của lần merge này: còn mở, hoặc đã chọn ở lần gọi trước (đổi ý).
+    /// Bỏ qua im lặng một khóa gõ sai thì người dùng tưởng đã giải.
+    /// </summary>
+    private static void CheckResolveKeys(MergeSession session, Dictionary<string, ConflictChoice> choices)
+    {
+        var known = new HashSet<string>();
+        foreach (var conflict in session.Conflicts) known.Add(MergeSession.KeyOf(conflict));
+        foreach (var resolution in session.Resolutions) known.Add(resolution.Key);
+        var unknown = new List<string>();
+        foreach (var pair in choices)
+        {
+            if (!known.Contains(pair.Key)) unknown.Add(pair.Key);
+            else if (pair.Value == ConflictChoice.KeepBoth && pair.Key.StartsWith("layer:", StringComparison.Ordinal))
+                throw new ArgumentException("resolve: " + pair.Key + " chỉ nhận --keep-ours hoặc --take-theirs");
+        }
+        if (unknown.Count > 0)
+            throw new ArgumentException("resolve: không phải xung đột đang mở: " + string.Join(", ", unknown) + " (xem: cadgit resolve --list)");
+    }
+
+    private static int ListConflicts(string? wtSpec, string? repoDir, TextWriter Out, TextWriter err, bool json)
+    {
+        var ctx = OpenContext(wtSpec, repoDir, err, false, needDrawing: false);
+        var session = RequireMerge(ctx.Repo);
+        var arr = new JArray();
+        foreach (var conflict in session.Conflicts)
+        {
+            var summary = ConflictSummary.Of(ctx.Repo, conflict);
+            var differences = new JArray();
+            var parts = new List<string>();
+            foreach (var difference in summary.Differences)
+            {
+                differences.Add(new JObject { ["part"] = difference.Part, ["ours"] = difference.Ours, ["theirs"] = difference.Theirs });
+                parts.Add(difference.Ours == null && difference.Theirs == null
+                    ? difference.Part
+                    : difference.Part + " (mình " + (difference.Ours ?? "-") + ", họ " + (difference.Theirs ?? "-") + ")");
+            }
+            arr.Add(new JObject
+            {
+                ["key"] = summary.Key,
+                ["kind"] = summary.Kind,
+                ["oid"] = summary.Oid,
+                ["layer"] = summary.Layer,
+                ["type"] = summary.EntityType,
+                ["differences"] = differences,
+            });
+            if (!json)
+                Out.WriteLine(summary.Key + "  " + summary.Kind + "  layer " + summary.Layer
+                    + (summary.EntityType == null ? string.Empty : "  " + summary.EntityType)
+                    + "  khác: " + string.Join(", ", parts));
+        }
+        if (json) Out.WriteLine(arr.ToString(Formatting.None));
+        else if (session.Conflicts.Count == 0) Out.WriteLine("Không còn xung đột, tạo commit merge bằng: cadgit resolve -m <lời-nhắn>");
+        else Out.WriteLine("Còn " + session.Conflicts.Count + " xung đột, đã chọn " + session.Resolutions.Count + ".");
+        return 0;
+    }
+
+    private static int AbortMerge(string? wtSpec, string? repoDir, TextWriter Out, TextWriter err)
+    {
+        var ctx = OpenContext(wtSpec, repoDir, err, false);
+        RequireMerge(ctx.Repo);
+        using (var client = new CadGitClient("http://localhost", "khong-dung"))
+        {
+            var head = new SyncService(client, new ConsoleUi(err)).AbortMerge(ctx.Repo, ctx.Wt);
+            Out.WriteLine("Đã hủy merge, bản vẽ về HEAD " + head.Substring(0, 8));
             return 0;
         }
     }

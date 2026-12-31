@@ -30,7 +30,7 @@ namespace CadGit.Core.Tests.Net
             Assert.Contains("repos?limit=200", handler.Requests[0].RequestUri!.ToString());
         }
 
-        /// <summary>hơn 200 kho thì vẫn lấy đủ, kể cả khi một phần còn đầy trang.</summary>
+        /// <summary>Hơn 200 kho thì vẫn lấy đủ, kể cả khi một phần còn đầy trang.</summary>
         [Fact]
         public async System.Threading.Tasks.Task HonHaiTramKho_LayDu()
         {

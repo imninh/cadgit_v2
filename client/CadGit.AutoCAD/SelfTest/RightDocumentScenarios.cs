@@ -22,7 +22,7 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace CadGit.AutoCAD.SelfTest
 {
     /// <summary>
-    /// Kịch bản của P5-24, chia vào ba suite
+    /// Kịch bản chọn đúng bản vẽ khi mở nhiều cửa sổ, chia vào ba suite
     /// `single`, `multi`, `commands`. Lỗi được gom lại tới cuối kịch bản, để một lần
     /// chạy trên mã cũ cho thấy hết các mục hỏng.
     /// </summary>
@@ -84,7 +84,7 @@ namespace CadGit.AutoCAD.SelfTest
         // ================================================================ single
 
         /// <summary>
-        /// B5: layer khóa. Commit object mới (ghi oid), rồi chuyển nhánh qua lại với đủ
+        /// Layer khóa. Commit object mới (ghi oid), rồi chuyển nhánh qua lại với đủ
         /// loại thao tác: sửa (Line, Polyline2d, Polyline3d, Text), xóa, tạo, đổi layer.
         /// </summary>
         internal static async Task LockedLayerAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -168,7 +168,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// B6: linetype của layer từ nét đứt về `Continuous`, tên layer đổi hoa thường
+        /// Linetype của layer từ nét đứt về `Continuous`, tên layer đổi hoa thường
         /// (bản vẽ a); mô tả layer do CLI hay DXF đưa vào kho (bản vẽ b).
         /// </summary>
         internal static async Task LayerPropsBackAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -253,7 +253,7 @@ namespace CadGit.AutoCAD.SelfTest
             }).ConfigureAwait(false);
         }
 
-        /// <summary>C11: áp 200 object cùng thiếu một linetype và một text style: tra và cảnh báo một lần, không phải 200 lần.</summary>
+        /// <summary>Áp 200 object cùng thiếu một linetype và một text style: tra và cảnh báo một lần, không phải 200 lần.</summary>
         internal static async Task MissingResourceOnceAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
         {
             const int each = 100;
@@ -414,10 +414,12 @@ namespace CadGit.AutoCAD.SelfTest
             return hash;
         }
 
-        /// <summary>A4: CG_PULL, CG_COMMIT, CG_FETCH gọi ở A, người dùng sang bản vẽ C khi việc nền chưa xong. Kết quả phải vào A, C nguyên vẹn.</summary>
+        /// <summary>CG_PULL, CG_COMMIT, CG_FETCH gọi ở A, người dùng sang bản vẽ C khi việc nền chưa xong. Kết quả phải vào A, C nguyên vẹn.</summary>
         internal static async Task OtherWindowAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
         {
             var failures = new List<string>();
+            // Lệnh thật dùng token đã lưu của máy chủ này, không dùng token của `Ctx`.
+            await CommandScenarios.EnsureLoggedInAsync(ctx, r).ConfigureAwait(false);
             var s = await MultiDocScenarios.SetupSharedAsync(ctx, ct, new[]
             {
                 MultiDocScenarios.Part("SELFTEST", (db, tr) => new Entity[] { L(0, 0, 10, 0) }),
@@ -475,10 +477,12 @@ namespace CadGit.AutoCAD.SelfTest
             ThrowIfAny(failures);
         }
 
-        /// <summary>A4: đóng bản vẽ A khi CG_PULL còn chạy nền. Không áp vào bản vẽ khác, kho của A không dời HEAD.</summary>
+        /// <summary>Đóng bản vẽ A khi CG_PULL còn chạy nền. Không áp vào bản vẽ khác, kho của A không dời HEAD.</summary>
         internal static async Task ClosedWindowAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
         {
             var failures = new List<string>();
+            // Lệnh thật dùng token đã lưu của máy chủ này, không dùng token của `Ctx`.
+            await CommandScenarios.EnsureLoggedInAsync(ctx, r).ConfigureAwait(false);
             var s = await MultiDocScenarios.SetupSharedAsync(ctx, ct, new[]
             {
                 MultiDocScenarios.Part("SELFTEST", (db, tr) => new Entity[] { L(0, 0, 10, 0) }),
@@ -495,6 +499,7 @@ namespace CadGit.AutoCAD.SelfTest
                 {
                     AcApp.DocumentManager.MdiActiveDocument = c;
                     s.A.CloseAndDiscard();
+                    ctx.Forget(s.A);
                 },
                 new[] { "CG_PULL: ", "gộp: error", "Exception: ", "gộp: drawing closed" }).ConfigureAwait(false);
             r.Measurements["log"] = Lines(log, "gộp", "CG_PULL");
@@ -520,7 +525,7 @@ namespace CadGit.AutoCAD.SelfTest
         // ================================================================ commands
 
         /// <summary>
-        /// B7: hoàn tác một commit bằng U (mất oid vừa ghi) rồi sửa tiếp. Hộp "Lệch điểm
+        /// Hoàn tác một commit bằng U (mất oid vừa ghi) rồi sửa tiếp. Hộp "Lệch điểm
         /// đồng bộ" phải nói sẽ mất 1 thay đổi; áp lại không được vẽ trùng object.
         /// </summary>
         internal static async Task ReapplyHeadAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -535,7 +540,7 @@ namespace CadGit.AutoCAD.SelfTest
             StatusResult pending = await ctx.StatusAsync(a, repo).ConfigureAwait(false);
             var ids = pending.Items.Select(i => i.Id).ToList();
             await ctx.RunAsCommandAsync(a, () => CommitCommand.CommitSelected(a, repo, ids, "cmd: thêm hai đường", ctx.Author)).ConfigureAwait(false);
-            // bản vẽ mở sau khi nạp plugin và chưa chạy lệnh CG_* nào vẫn được nghe U.
+            // Bản vẽ mở sau khi nạp plugin và chưa chạy lệnh CG_* nào vẫn được nghe U.
             bool askedAfterU = false;
             var later = new DialogStep("cadgit - Lệch điểm đồng bộ", form =>
             {
@@ -576,7 +581,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// B3: CG_CLONE kho trống không để lại thư mục kho cạnh bản vẽ. C1: Hủy khi đang
+        /// CG_CLONE kho trống không để lại thư mục kho cạnh bản vẽ. Hủy khi đang
         /// gọi mạng và Hủy ngay sau khi việc nền xong đều báo "Đã hủy", không áp gì.
         /// </summary>
         internal static async Task CloneUnfinishedAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace CadGit.AutoCAD.Mapping
 {
-    // DTO thuần cho 10 kiểu entity (số thực bản vẽ, radian cho góc).
+    // DTO thuần cho 10 kiểu entity và khối chèn (số thực bản vẽ, radian cho góc).
     // LWPolyline/Polyline2d dùng OCS + elevation + normal (format §6);
     // các kiểu còn lại dùng WCS. Không tham chiếu AutoCAD.
 
@@ -72,6 +72,19 @@ namespace CadGit.AutoCAD.Mapping
         public double Ax, Ay, Az;
         public bool HasAlignPoint, MirrorX, MirrorY;
         public double Nx, Ny, Nz;
+    }
+
+    /// <summary>Phép đặt của một khối chèn (spec/format.md §6.1); nội dung khối đi riêng.</summary>
+    public sealed class AcadBlockReference
+    {
+        /// <summary>Tên khối đã gấp chữ, đã bỏ đuôi `$cg…`.</summary>
+        public string Name = string.Empty;
+        public double X, Y, Z, Rotation;
+        public double Sx = 1.0, Sy = 1.0, Sz = 1.0;
+
+        /// <summary>Điểm gốc của định nghĩa khối.</summary>
+        public double Bx, By, Bz;
+        public double Nx, Ny, Nz = 1.0;
     }
 
     public sealed class AcadMText

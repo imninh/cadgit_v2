@@ -1,5 +1,5 @@
 /**
- * truy vấn hình của diff chạy qua `queryWithoutParallel` (cùng lý do
+ * Truy vấn hình của diff chạy qua `queryWithoutParallel` (cùng lý do
  * hết `/dev/shm` như `/features`), không gọi `pool.query` trực tiếp.
  */
 

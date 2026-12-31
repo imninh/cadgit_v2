@@ -16,7 +16,7 @@ namespace CadGit.Core.Tests.Sync;
 
 /// <summary>
 /// "Áp lại HEAD" không vẽ trùng và đếm đúng thay đổi sẽ mất;
-/// clone, init bỏ dở không để lại kho (B3). Dữ liệu là fixture tự dựng.
+/// clone, init bỏ dở không để lại kho. Dữ liệu là fixture tự dựng.
 /// </summary>
 public class ReapplyAndStagedTests : IDisposable
 {
@@ -110,10 +110,9 @@ public class ReapplyAndStagedTests : IDisposable
         Assert.Empty(StatusService.Compute(_repo, _wt).Items);
     }
 
-    // ---------------------------------------------------------------- B7
 
     [Fact]
-    public async Task B7_HoanTacCommit_EntityMatOid_GhepLai_KhongVeTrung()
+    public async Task HoanTacCommit_EntityMatOid_GhepLai_KhongVeTrung()
     {
         Draw(null, "aci:7", Line("101", Oid1, 5));
         var first = await Commit("goc");
@@ -130,7 +129,7 @@ public class ReapplyAndStagedTests : IDisposable
     }
 
     [Fact]
-    public async Task B7_CungNoiDungKhacLayer_KhongGhep()
+    public async Task CungNoiDungKhacLayer_KhongGhep()
     {
         Draw(null, "aci:7", Line("101", Oid1, 5));
         await Commit("goc");
@@ -142,7 +141,7 @@ public class ReapplyAndStagedTests : IDisposable
     }
 
     [Fact]
-    public async Task B7_DemThayDoiSeMat_SuaXoaVaLayer_KhongTinhEntityMoi()
+    public async Task DemThayDoiSeMat_SuaXoaVaLayer_KhongTinhEntityMoi()
     {
         Draw(null, "aci:7", Line("101", Oid1, 5), Line("102", Oid2, 6), Line("103", Oid3, 7));
         var first = await Commit("goc");
@@ -159,7 +158,7 @@ public class ReapplyAndStagedTests : IDisposable
     }
 
     [Fact]
-    public async Task B7_KhongBietGoc_MoiChoGhiDeDeuTinhLaMat()
+    public async Task KhongBietGoc_MoiChoGhiDeDeuTinhLaMat()
     {
         Draw(null, "aci:7", Line("101", Oid1, 5));
         await Commit("goc");
@@ -169,7 +168,7 @@ public class ReapplyAndStagedTests : IDisposable
     }
 
     [Fact]
-    public async Task B7_LayerVuaBoTheoDoi_KhongVeTrungObjectCuaNo()
+    public async Task LayerVuaBoTheoDoi_KhongVeTrungObjectCuaNo()
     {
         Draw(null, "aci:7", Line("101", Oid1, 5), Line("102", Oid2, 6, "B"));
         await Commit("goc");
@@ -179,14 +178,52 @@ public class ReapplyAndStagedTests : IDisposable
         Assert.Equal(2, _wt.ListEntities(All).Count);
     }
 
-    // ---------------------------------------------------------------- B3
+    [Fact]
+    public async Task GhepLaiEntityDungMuon_KhongDungThemCayHinh()
+    {
+        Draw(null, "aci:7", Line("101", null, 5), Line("102", null, 6));
+        var head = await Commit("goc");
+        Draw(null, "aci:7", Line("101", null, 5), Line("102", null, 6));
+        var lazy = new LazyWt(_wt);
+
+        var plan = ReapplyPlanner.Build(_repo, lazy, head);
+
+        Assert.Equal(2, plan.Adopted.Count);
+        Assert.Empty(plan.Operations);
+        // Mỗi entity một lần, để tính mã băm: cây hình của khối nặng nên không được giữ.
+        Assert.Equal(2, lazy.GeomBuilds);
+    }
+
+    /// <summary>Bọc working tree, trả entity dựng hình muộn và đếm số lần dựng.</summary>
+    private sealed class LazyWt : IWorkingTree
+    {
+        private readonly IWorkingTree _inner;
+        public int GeomBuilds;
+        public LazyWt(IWorkingTree inner) { _inner = inner; }
+        public string Units => _inner.Units;
+        public IReadOnlyDictionary<string, LayerInfo> ListLayers() => _inner.ListLayers();
+        public IReadOnlyList<WtEntity> ListEntities(IReadOnlyCollection<string> trackedLayerKeys) =>
+            _inner.ListEntities(trackedLayerKeys).Select(e => new WtEntity(e.Handle, e.LayerKey, e.Oid, e.Type,
+                () =>
+                {
+                    GeomBuilds++;
+                    return (JObject)e.Geom!.DeepClone();
+                },
+                () => (JObject)e.Props!.DeepClone())).ToList();
+        public void AssignOid(string handle, string oid) => _inner.AssignOid(handle, oid);
+        public void AssignOids(IReadOnlyList<KeyValuePair<string, string>> assignments) => _inner.AssignOids(assignments);
+        public void ApplyOperations(IReadOnlyList<WtOperation> ops) => _inner.ApplyOperations(ops);
+        public string? ReadSyncCommit() => _inner.ReadSyncCommit();
+        public void WriteSyncCommit(string? commit) => _inner.WriteSyncCommit(commit);
+    }
+
 
     private string Target => Path.Combine(_dir, "moi.dwg.cadgit");
 
     private string[] Leftovers() => Directory.GetFileSystemEntries(_dir, "moi.dwg.cadgit*");
 
     [Fact]
-    public async Task B3_CloneKhoTrong_KhongDeLaiThuMuc()
+    public async Task CloneKhoTrong_KhongDeLaiThuMuc()
     {
         await Assert.ThrowsAsync<CoreException>(async () =>
         {
@@ -202,7 +239,7 @@ public class ReapplyAndStagedTests : IDisposable
     }
 
     [Fact]
-    public async Task B3_CloneXong_ThanhKhoDungDuoc()
+    public async Task CloneXong_ThanhKhoDungDuoc()
     {
         Draw(null, "aci:7", Line("101", Oid1, 5));
         var head = await Commit("goc");
@@ -221,7 +258,7 @@ public class ReapplyAndStagedTests : IDisposable
     }
 
     [Fact]
-    public void B3_ApLoiSauKhiDaDoiTen_CungXoa()
+    public void ApLoiSauKhiDaDoiTen_CungXoa()
     {
         using (var staged = StagedRepo.Create(Target, Config()))
         {
@@ -232,7 +269,7 @@ public class ReapplyAndStagedTests : IDisposable
     }
 
     [Fact]
-    public void B3_DichDaCoKho_TuChoi_KhongDungToiKhoCu()
+    public void DichDaCoKho_TuChoi_KhongDungToiKhoCu()
     {
         LocalRepo.Init(Target, Config());
         File.WriteAllText(Path.Combine(Target, "dau"), "x");

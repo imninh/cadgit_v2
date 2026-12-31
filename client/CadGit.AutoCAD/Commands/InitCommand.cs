@@ -29,6 +29,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_INIT")) return;
                 if (!CommandHelpers.IsSaved(doc))
                 {
                     ed.WriteMessage("\nHãy Save As bản vẽ (.dwg) trước — cần đường dẫn để đặt kho .cadgit cạnh bên.\n");
@@ -81,6 +82,7 @@ namespace CadGit.AutoCAD.Commands
 
         private static void PickLayers(Document doc, InitStep step)
         {
+            if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_INIT")) return;
             var ed = doc.Editor;
             var tree = new AcadWorkingTree(doc.Database);
             string drawingUnits;
@@ -131,7 +133,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// Phần "làm" của `CG_INIT` sau khi đã chọn kho và layer (P5-13 tách
+        /// Phần "làm" của `CG_INIT` sau khi đã chọn kho và layer (tách
         /// khỏi hộp thoại, dùng chung với `CG_SELFTEST`): tạo kho `.cadgit` cạnh
         /// bản vẽ và ghi NOD (chưa có commit đồng bộ), trong `LockDocument`.
         /// </summary>

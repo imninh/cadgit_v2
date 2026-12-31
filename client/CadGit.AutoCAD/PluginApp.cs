@@ -3,7 +3,7 @@ using System.Reflection;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.Runtime;
 
-// Lệnh plugin tiền tố `CG_` (plan §4). Assembly nạp bằng NETLOAD hoặc .bundle.
+// Lệnh plugin tiền tố `CG_`. Assembly nạp bằng NETLOAD hoặc .bundle.
 //
 // BẪY: khi có ít nhất một `[assembly: CommandClass]`, AutoCAD CHỈ tìm
 // `[CommandMethod]` trong các lớp được liệt kê. Thiếu một dòng ở đây thì các

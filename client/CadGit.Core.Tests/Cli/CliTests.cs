@@ -290,7 +290,7 @@ namespace CadGit.Core.Tests.Cli
             Assert.DoesNotContain(secret, content);
             Assert.Equal(secret, CadGit.Cli.CliConfig.Load().Token);
 
-            // Tệp do bản trước P5-27 ghi: DPAPI thật, còn thêm token dạng thường.
+            // Tệp do bản cũ ghi: DPAPI thật, còn thêm token dạng thường.
             var old = Newtonsoft.Json.Linq.JObject.Parse(content);
             old["Token"] = secret;
             File.WriteAllText(CadGit.Cli.CliConfig.ConfigPath(), old.ToString());

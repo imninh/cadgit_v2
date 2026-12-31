@@ -46,7 +46,7 @@ internal static class TreeErrors
             new Dictionary<string, object?> { ["hash"] = hash });
 
     public static CoreException WrongKind(string hash, string expected, string actual)
-        => BadObject("bad_reference_kind", "tham chieu sai loai object",
+        => BadObject("bad_reference_kind", "tham chiếu sai loại object",
             new Dictionary<string, object?> { ["hash"] = hash, ["expected"] = expected, ["actual"] = actual });
 
     public static CoreException InvalidSnapshot(string message)
@@ -195,7 +195,7 @@ public static class TreeReader
                     // Bất biến 1: một oid chỉ xuất hiện tối đa một lần trong cả cây.
                     if (seenOids.ContainsKey(objectEntry.Key))
                     {
-                        throw TreeErrors.TreeInvariant("oid xuat hien o hai lan trong cay",
+                        throw TreeErrors.TreeInvariant("oid xuất hiện ở hai lần trong cây",
                             new Dictionary<string, object?> { ["oid"] = objectEntry.Key });
                     }
                     seenOids[objectEntry.Key] = layerEntry.Key;
@@ -298,7 +298,7 @@ public static class TreeReader
         {
             if (entry.Key.Substring(0, 2) != prefix)
             {
-                throw TreeErrors.TreeInvariant("Moi oid trong mot bucket phai co cung tien to.",
+                throw TreeErrors.TreeInvariant("Mọi oid trong một bucket phải có cùng tiền tố.",
                     new Dictionary<string, object?> { ["oid"] = entry.Key });
             }
         }
@@ -329,7 +329,7 @@ public static class TreeReader
         if (!Names.IsLayerName(name))
             throw TreeErrors.BadSchema("Tên layer không hợp lệ.");
         if (name.Normalize(NormalizationForm.FormC) != name)
-            throw TreeErrors.BadSchema("Ten layer phai o dang NFC.");
+            throw TreeErrors.BadSchema("Tên layer phải ở dạng NFC.");
 
         var entries = new List<KeyValuePair<string, string>>(buckets.Count);
         foreach (var item in buckets)
@@ -465,7 +465,7 @@ public static class TreeReader
             var previous = values[i - 1];
             var current = values[i];
             if (previous == current)
-                throw TreeErrors.TreeInvariant(what + " co phan tu trung.");
+                throw TreeErrors.TreeInvariant(what + " có phần tử trùng.");
             if (Names.CompareCodePoints(previous, current) > 0)
                 throw TreeErrors.TreeInvariant(what + " không sắp xếp theo byte.");
         }

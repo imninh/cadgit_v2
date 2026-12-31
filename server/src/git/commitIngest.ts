@@ -58,7 +58,7 @@ export async function computeGeneration(
  * Nạp mọi object cây (root, layer tree, bucket, và blob nếu `includeBlobs`)
  * vào bộ nhớ để dùng hàm nạp **đồng bộ** của `core-ts`.
  *
- * nạp theo từng tầng bằng một truy vấn `= ANY(...)` mỗi tầng. Bản cũ
+ * Nạp theo từng tầng bằng một truy vấn `= ANY(...)` mỗi tầng. Bản cũ
  * nạp từng hash một — push lần đầu 24.000 object thành ~24.000 round-trip chỉ
  * để kiểm bất biến.
  */
@@ -208,7 +208,7 @@ export async function writeChanges(
 ): Promise<void> {
   const diff = diffSnapshots(from, to);
 
-  // doc kieu entity cua moi blob trong MOT truy van roi ghi
+  // Doc kieu entity cua moi blob trong MOT truy van roi ghi
   // commit_changes theo lo. Ban cu la 2 query/change (24.000 change ~ 48.000
   // round-trip).
   const blobHashes: string[] = [];
@@ -275,7 +275,7 @@ export async function writeChanges(
     );
   }
 
-  // co "sua layer cua doi khac" (chi canh bao, khong chan).
+  // Co "sua layer cua doi khac" (chi canh bao, khong chan).
   await writeLayerFlags(client, repoId, commitHash, authorId, diff);
 }
 

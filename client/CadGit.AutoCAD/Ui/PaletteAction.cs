@@ -1,5 +1,6 @@
 using System;
 using Autodesk.AutoCAD.ApplicationServices;
+using CadGit.AutoCAD.Commands;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace CadGit.AutoCAD.Ui
@@ -23,8 +24,17 @@ namespace CadGit.AutoCAD.Ui
             catch (System.Exception ex)
             {
                 CadGitLog.Error(name + ": " + ex.GetType().Name + ": " + ex.Message);
-                AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage("\nLỗi: " + ex.Message + "\n");
+                CommandHelpers.TryWriteMessage("\nLỗi: " + ex.Message + "\n");
             }
+        }
+
+        /// <summary>
+        /// Giải phóng palette sau khi sự kiện đang chạy kết thúc: sự kiện có thể đến từ chính palette đó.
+        /// AutoCAD đang tắt (`UiThread` đã dừng) thì thôi, không ném lỗi vào sự kiện đóng palette.
+        /// </summary>
+        internal static void DisposeLater(IDisposable? palette)
+        {
+            if (palette != null && UiThread.IsInitialized) UiThread.Post(palette.Dispose);
         }
     }
 }

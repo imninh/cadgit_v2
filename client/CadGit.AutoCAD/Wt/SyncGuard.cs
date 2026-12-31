@@ -64,6 +64,15 @@ namespace CadGit.AutoCAD.Wt
             if (e.Document == null) return;
             if (Subscribed.Remove(e.Document)) e.Document.CommandEnded -= OnCommandEnded;
             Checked.Remove(e.Document);
+            try
+            {
+                // Lúc này bản vẽ còn sống; sau sự kiện này thì hình tạm của nó không gỡ được nữa.
+                DocUiRegistry.Release(e.Document);
+            }
+            catch (System.Exception ex)
+            {
+                CadGitLog.Error("DocUi release: " + ex.GetType().Name + ": " + ex.Message);
+            }
         }
 
         private static void OnCommandEnded(object sender, CommandEventArgs e)
@@ -139,6 +148,7 @@ namespace CadGit.AutoCAD.Wt
 
         private static bool AskReapply(Document doc, string repoDir, string when)
         {
+            if (Commands.CommandHelpers.RefuseWhileEditingBlock(doc, "Áp lại HEAD")) return false;
             try
             {
                 var repo = LocalRepo.Open(repoDir);

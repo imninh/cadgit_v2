@@ -1,7 +1,7 @@
 /**
  * API chủ sở hữu layer.
  *
- * Chỉ để cảnh báo: không route nào của task này (và không route ghi nào khác)
+ * Chỉ để cảnh báo: không route nào ở đây (và không route ghi nào khác)
  * từ chối push hay merge vì quyền sở hữu layer.
  */
 

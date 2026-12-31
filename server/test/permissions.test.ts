@@ -12,7 +12,7 @@ import { createRepo } from '../src/repos/repository.js';
 import { resetDb, testPool } from './helpers.js';
 
 /**
- * Ma trận quyền — tài liệu thiết kế
+ * Ma trận quyền.
  *
  * Mỗi hàng là một tổ hợp nguồn; kết quả mong đợi viết tay.
  */

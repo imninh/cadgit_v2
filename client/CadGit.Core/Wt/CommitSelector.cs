@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace CadGit.Core.Wt;
 
 /// <summary>
-/// Chọn thay đổi để commit: cây mới = cây HEAD + chỉ các thay đổi được tick
-///. Thay đổi không tick ở lại bản vẽ.
+/// Chọn thay đổi để commit: cây mới = cây HEAD + chỉ các thay đổi được tick.
+/// Thay đổi không tick ở lại bản vẽ.
 ///
 /// Xóa ghi theo oid ở HEAD (không phụ thuộc layer đang active). Object mới được
 /// tick mà chưa có `oid` (hoặc `oid` đã có chủ) thì nhận `oid` mới.
@@ -67,7 +67,7 @@ public static class CommitSelector
             if (!selected.Contains(item.Id)) continue;
             if (item.Kind != StatusKind.LayerModified) continue;
             if (item.NewLayerInfo == null)
-                throw TreeErrors.InvalidSnapshot("thieu thong tin layer: " + item.Id);
+                throw TreeErrors.InvalidSnapshot("thiếu thông tin layer: " + item.Id);
             layers[item.Layer!] = item.NewLayerInfo;
         }
 
@@ -81,7 +81,7 @@ public static class CommitSelector
                 case StatusKind.New:
                     {
                         if (item.Layer == null || item.Blob == null)
-                            throw TreeErrors.InvalidSnapshot("thieu layer/blob: " + item.Id);
+                            throw TreeErrors.InvalidSnapshot("thiếu layer/blob: " + item.Id);
                         var oid = item.Oid;
                         if (oid == null || objects.ContainsKey(oid))
                             oid = Guid.NewGuid().ToString("D");
@@ -92,14 +92,14 @@ public static class CommitSelector
                 case StatusKind.Moved:
                     {
                         if (item.Oid == null || item.Layer == null || item.Blob == null)
-                            throw TreeErrors.InvalidSnapshot("thieu oid/layer/blob: " + item.Id);
+                            throw TreeErrors.InvalidSnapshot("thiếu oid/layer/blob: " + item.Id);
                         objects[item.Oid] = new SnapshotObject(item.Layer, item.Blob);
                         break;
                     }
                 case StatusKind.Deleted:
                     {
                         if (item.Oid == null)
-                            throw TreeErrors.InvalidSnapshot("thieu oid: " + item.Id);
+                            throw TreeErrors.InvalidSnapshot("thiếu oid: " + item.Id);
                         objects.Remove(item.Oid);
                         break;
                     }

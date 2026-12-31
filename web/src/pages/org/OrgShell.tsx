@@ -12,7 +12,7 @@ import {NotFoundPage} from '../NotFoundPage';
 
 /**
  * Thành viên và team của tổ chức chỉ dành cho thành viên tổ chức hoặc site
- * admin (server trả 404 cho người khác, xem P3-03a). Dùng chung cho web để
+ * admin (server trả 404 cho người khác). Dùng chung cho web để
  * không gọi các API đó khi biết chắc sẽ bị 404.
  */
 export function canSeeOrgMembers(org: {myRole?: string | null} | undefined, me: {isSiteAdmin?: boolean} | null | undefined): boolean {

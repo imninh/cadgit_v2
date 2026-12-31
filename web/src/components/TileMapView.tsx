@@ -56,13 +56,15 @@ import {
   TILE_PIXELS,
   modelTileGrid,
   modelTileY,
+  pickTileUrl,
   rasterUrl,
   tileUrl,
   type TileUrlOptions,
 } from '../lib/tileMode';
 import {TextLayer, textContentOf, textsInTiles, type PointItem, type TextContent} from '../lib/textLayer';
 import type {TextItem} from '../lib/textLayout';
-import {TILE_PICK_PIXELS, isOnStroke, pickInTile} from '../lib/tilePick';
+import {PICK_TILE_BYTES, PickTiles, readUpTo, type TileCoord} from '../lib/pickTiles';
+import {TILE_PICK_PIXELS, isOnStroke, pickAllInTile, pickInTile} from '../lib/tilePick';
 import {tileFeatureStyle, tileObjectColor, tileStyleKey} from '../lib/tileStyle';
 import {
   LAYER_LOAD_BUDGET,
@@ -111,6 +113,17 @@ interface ImagePlan {
   key: string;
   readonly urlOf: (layers: string | undefined, theme: 'light' | 'dark') => (coord: number[]) => string;
   readonly loads: ImageLoads;
+  /** Id và hình của các ô ảnh thưa, để rê chuột và bấm chọn ngay trên ảnh. */
+  readonly picks: PickTiles;
+}
+
+/** Con trỏ trên bản đồ: tọa độ của view và vị trí trong khung. */
+interface Pointer {
+  readonly coordinate: number[];
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** Các ô ảnh đang tải, để hủy khi đã phóng sang vector. */
@@ -131,6 +144,12 @@ interface MapPlan {
 }
 
 const RING_PIXELS = 16;
+
+/** Số object tối đa trong danh sách ở chỗ vừa bấm, bằng giới hạn của `/identify`. */
+const MAX_PICKED = 10;
+
+/** Vùng đệm quanh ô trong dữ liệu của máy chủ (điểm ảnh của ô): xa hơn thì không biết có object nào. */
+const TILE_MARGIN_PIXELS = 8;
 
 const VIEWING_LABELS = {
   image: 'repo.raster.viewingImage',
@@ -159,8 +178,7 @@ const PICK_NOTES = {
 } as const;
 
 /** Trên ảnh, object chỉ cỡ vài điểm ảnh thì tô sáng bằng một vòng quanh nó; `null` khi đủ lớn để tô thẳng. */
-function ringAround(feature: Feature<Geometry>, map: OlMap): Feature<Geometry> | null {
-  const extent = feature.getGeometry()?.getExtent();
+function ringAround(extent: Extent | undefined, map: OlMap): Feature<Geometry> | null {
   const resolution = map.getView().getResolution();
   if (extent === undefined || resolution === undefined || isEmpty(extent)) return null;
   if (Math.max(getWidth(extent), getHeight(extent)) >= RING_PIXELS * resolution) return null;
@@ -188,7 +206,12 @@ interface PickedList {
  * được: ô ảnh vẽ lần đầu mất vài giây, trình duyệt chỉ mở sáu kết nối tới máy
  * chủ, nên ô ảnh không còn cần sẽ bắt ô vector phải đợi.
  */
-function loadImageTile(tile: ImageTile, url: string, loads: ImageLoads, onError: () => void): void {
+function loadImageTile(
+  tile: ImageTile,
+  url: string,
+  {loads, picks}: Pick<ImagePlan, 'loads' | 'picks'>,
+  onError: () => void,
+): void {
   if (loads.stopped) {
     loads.dropped = true;
     // Trạng thái lỗi làm OpenLayers vẽ tiếp ô thô hơn đã có.
@@ -199,6 +222,7 @@ function loadImageTile(tile: ImageTile, url: string, loads: ImageLoads, onError:
   loads.running.add(controller);
   fetch(url, {credentials: 'include', signal: controller.signal})
     .then(async response => {
+      if (response.ok) picks.setCount(url, response.headers.get('Cadgit-Object-Count'));
       if (response.status === 204) {
         const blank = document.createElement('canvas');
         blank.width = 1;
@@ -226,7 +250,7 @@ function loadImageTile(tile: ImageTile, url: string, loads: ImageLoads, onError:
 }
 
 /**
- * Bản đồ bằng ô do máy chủ dựng (vector: P6-18, ảnh: P6-25) cho bản vẽ vượt ngưỡng: cùng giao diện với
+ * Bản đồ bằng ô do máy chủ dựng (vector và ảnh) cho bản vẽ vượt ngưỡng: cùng giao diện với
  * `MapView` nhưng hình lấy từng ô MVT từ máy chủ thay vì tải cả GeoJSON.
  *
  * - Bật/tắt layer, màu, độ đục, ẩn chữ, ẩn kiểu hình: trong hàm style (một
@@ -234,7 +258,8 @@ function loadImageTile(tile: ImageTile, url: string, loads: ImageLoads, onError:
  * - `/map-info` cho biết commit, khung bao và mức chuyển lớp: nhìn xa hơn mức
  *   đó thì vẽ ô ảnh, từ mức đó thì vẽ ô vector. Tùy chỉnh hiển thị mà ảnh không
  *   vẽ được thì dùng vector ở mọi mức.
- * - Đang xem ảnh: bấm thì hỏi `/identify`; không có rê chuột.
+ * - Đang xem ảnh, ô có ít object: con trỏ dừng thì tải id và hình của ô một lần, rồi rê chuột và bấm
+ *   được trả lời tại chỗ. Ô dày, ô chưa tải, màn hình cảm ứng: bấm thì hỏi `/identify`.
  * - Đang xem vector, rê chuột, bấm: dò hình đã vẽ trong ô; bấm thì hỏi thêm `/features` với
  *   `bbox` nhỏ quanh điểm bấm để panel có đủ thuộc tính và hình đầy đủ.
  * - "Cần xem lại", tô sáng: canvas phủ, hình lấy từ các ô đã tải ở mức zoom hiện tại.
@@ -345,6 +370,10 @@ export function TileMapView({
   /** Số thứ tự lần bấm trên ảnh: trả lời của lần bấm cũ thì bỏ. */
   const pickRef = useRef(0);
   const pickBoxRef = useRef<Extent | null>(null);
+  /** Vị trí con trỏ gần nhất, `null` khi đã rời bản đồ: xét lại khi ô ảnh dưới con trỏ tải xong. */
+  const pointerRef = useRef<Pointer | null>(null);
+  /** Hình đang rê trên ảnh, chỉ phần nằm trong ô. */
+  const imageHitRef = useRef<readonly RenderFeature[]>([]);
   const fetchTileRef = useRef<{grid: TileGrid; fetchTile: FetchTile} | null>(null);
   /** Bản đồ đã được đưa tới một object: khung toàn cảnh tới muộn không được ghi đè. */
   const focusedRef = useRef(false);
@@ -434,9 +463,8 @@ export function TileMapView({
     if (next === viewingRef.current) return;
     viewingRef.current = next;
     setViewing(next);
+    hideHover();
     if (next === 'raster') {
-      setTooltip(null);
-      if (hoveredRef.current !== null) hoverRef.current(null);
       endUntilVector();
       if (image === null) return;
       image.loads.stopped = false;
@@ -450,6 +478,7 @@ export function TileMapView({
     }
     clearPick();
     if (image === null) return;
+    image.picks.cancel();
     image.loads.stopped = true;
     if (image.loads.running.size > 0) image.loads.dropped = true;
     for (const controller of image.loads.running) controller.abort();
@@ -464,6 +493,12 @@ export function TileMapView({
     pickRef.current += 1;
     setPicked(null);
     setPickNote(null);
+  }
+
+  function hideHover(): void {
+    imageHitRef.current = [];
+    setTooltip(null);
+    if (hoveredRef.current !== null) hoverRef.current(null);
   }
 
   /** Đóng danh sách và trả tiêu điểm về bản đồ (lăn chuột để phóng chỉ chạy khi bản đồ có tiêu điểm). */
@@ -549,6 +584,10 @@ export function TileMapView({
     return isFeatureShown(displayRef.current, key, typeof props.kind === 'string' ? props.kind : '');
   }
 
+  function isShown(feature: RenderFeature): boolean {
+    return shown(feature.getProperties() as Record<string, unknown>);
+  }
+
   function drawHighlights(): void {
     const map = mapRef.current;
     if (map === null) return;
@@ -559,7 +598,7 @@ export function TileMapView({
       if (exact !== undefined) {
         const props = exact.getProperties() as Record<string, unknown>;
         if (!shown({layer: props.layer, kind: props.type})) return 0;
-        const ring = viewingRef.current === 'raster' ? ringAround(exact, map) : null;
+        const ring = viewingRef.current === 'raster' ? ringAround(exact.getGeometry()?.getExtent(), map) : null;
         specs.push({feature: ring ?? exact, stroke, width, closed: ring !== null || props.closed === true, ...extra});
         return 1;
       }
@@ -588,7 +627,24 @@ export function TileMapView({
       }
     }
     pushParts(selectedRef.current, hoverStrokeRef.current, 5);
-    if (hoveredRef.current !== selectedRef.current) pushParts(hoveredRef.current, hoverStrokeRef.current, 4);
+    if (hoveredRef.current !== selectedRef.current) {
+      const hits = viewingRef.current === 'raster' ? imageHitRef.current : [];
+      const [first] = hits;
+      if (first !== undefined && first.get('oid') === hoveredRef.current && !exactRef.current.has(first.get('oid') as string)) {
+        if (isShown(first)) {
+          const extent = createEmpty();
+          for (const part of hits) extendExtent(extent, part.getExtent());
+          const ring = ringAround(extent, map);
+          const look = {stroke: hoverStrokeRef.current, width: 4};
+          if (ring !== null) specs.push({feature: ring, ...look, closed: true});
+          else {
+            for (const part of hits) {
+              specs.push({feature: toFeature(part) as Feature<Geometry>, ...look, closed: part.getType() === 'Polygon'});
+            }
+          }
+        }
+      } else pushParts(hoveredRef.current, hoverStrokeRef.current, 4);
+    }
     paintHighlights(highlightCanvasRef.current, map, specs);
   }
 
@@ -600,11 +656,61 @@ export function TileMapView({
     const features = tileFeaturesRef.current.get(grid.getTileCoordForCoordAndZ(coordinate, z).join('/'));
     if (features === undefined) return null;
     const tolerance = (map.getView().getResolution() ?? 0) * TILE_PICK_PIXELS;
-    const hit = pickInTile(features, coordinate, tolerance, feature => shown(feature.getProperties() as Record<string, unknown>));
+    const hit = pickInTile(features, coordinate, tolerance, isShown);
     if (hit !== null && isOnStroke(hit, coordinate, tolerance)) return hit;
     const pixel = map.getPixelFromCoordinate(coordinate) as number[] | null;
     const label = pixel === null ? null : (textLayerRef.current?.oidAt(pixel) ?? null);
     return (label === null ? undefined : partsOf(map, label)[0]) ?? hit;
+  }
+
+  /** Ô ảnh chứa `coordinate`: URL và vị trí trên lưới; `null` khi ảnh thu quá nhỏ để dò trong một ô. */
+  function imageTileAt(map: OlMap, coordinate: number[]): {url: string; coord: TileCoord} | null {
+    const source = planRef.current?.image?.layer.getSource();
+    const grid = source?.getTileGrid();
+    const resolution = map.getView().getResolution();
+    if (source === null || source === undefined || grid === null || grid === undefined || resolution === undefined) return null;
+    const z = grid.getZForResolution(resolution, source.zDirection);
+    if (resolution * TILE_PICK_PIXELS > grid.getResolution(z) * TILE_MARGIN_PIXELS) return null;
+    const coord = grid.getTileCoordForCoordAndZ(coordinate, z) as [number, number, number];
+    const url = source.getTileUrlFunction()(coord, 1, map.getView().getProjection());
+    return url === undefined ? null : {url, coord};
+  }
+
+  /** Rê chuột trên ảnh: ô đã tải thì dò tại chỗ, ô thưa chưa tải thì tải khi con trỏ dừng. */
+  function hoverOnImage(map: OlMap, pointer: Pointer): void {
+    const picks = planRef.current?.image?.picks;
+    if (picks === undefined) return;
+    const tile = imageTileAt(map, pointer.coordinate);
+    const features = tile === null ? undefined : picks.featuresOf(tile.url);
+    if (features === undefined) {
+      hideHover();
+      if (tile === null || !picks.isLoadable(tile.url)) {
+        picks.skip();
+        return;
+      }
+      picks.rest(tile.url, tile.coord, () => {
+        const latest = pointerRef.current;
+        if (latest !== null && viewingRef.current === 'raster') hoverOnImage(map, latest);
+      });
+      return;
+    }
+    picks.skip();
+    const tolerance = (map.getView().getResolution() ?? 0) * TILE_PICK_PIXELS;
+    const hit = pickInTile(features, pointer.coordinate, tolerance, isShown);
+    const info = hit === null ? null : infoOf(hit);
+    if (info === null) {
+      hideHover();
+      return;
+    }
+    const {x, y, width, height} = pointer;
+    setTooltip({info, x, y, width, height});
+    // Khối chèn có nhiều hình cùng oid: tô sáng tất cả, không chỉ hình dưới con trỏ.
+    const parts = features.filter(feature => feature.get('oid') === info.oid);
+    const moved = imageHitRef.current[0] !== parts[0];
+    imageHitRef.current = parts;
+    if (hoveredRef.current !== info.oid) hoverRef.current(info);
+    // Cùng object nhưng sang ô khác: vẽ lại phần nằm trong ô mới.
+    else if (moved) drawHighlights();
   }
 
   function infoOf(feature: RenderFeature): SelectedObject | null {
@@ -672,7 +778,39 @@ export function TileMapView({
       });
   }
 
-  /** Bấm khi đang xem ảnh: hỏi máy chủ object nào ở đó. */
+  /** Chọn object gần nhất ở chỗ vừa bấm trên ảnh; nhiều object thì mở danh sách. */
+  function showPicked(map: OlMap, items: readonly SelectedObject[], coordinate: number[], resolution: number): void {
+    const nearest = items[0];
+    if (nearest === undefined) {
+      selectRef.current(null);
+      return;
+    }
+    selectWithExact(nearest, pickBox(coordinate, resolution));
+    const container = containerRef.current;
+    if (items.length === 1 || container === null) return;
+    pickBoxRef.current = pickBox(coordinate, resolution);
+    const [x = 0, y = 0] = map.getPixelFromCoordinate(coordinate) ?? [];
+    setPicked({items, x, y, width: container.clientWidth, height: container.clientHeight});
+  }
+
+  /** Object tại `coordinate` theo dữ liệu đã có của ô ảnh; `null` khi phải hỏi máy chủ. */
+  function pickedInImageTile(map: OlMap, coordinate: number[], resolution: number): readonly SelectedObject[] | null {
+    const picks = planRef.current?.image?.picks;
+    const tile = imageTileAt(map, coordinate);
+    if (picks === undefined || tile === null) return null;
+    if (picks.countOf(tile.url) === 0) return [];
+    const features = picks.featuresOf(tile.url);
+    if (features === undefined) return null;
+    const items = new Map<string, SelectedObject>();
+    for (const feature of pickAllInTile(features, coordinate, resolution * TILE_PICK_PIXELS, isShown)) {
+      const info = infoOf(feature);
+      if (info !== null && !items.has(info.oid)) items.set(info.oid, info);
+      if (items.size >= MAX_PICKED) break;
+    }
+    return items.size === 0 ? null : [...items.values()];
+  }
+
+  /** Bấm khi đang xem ảnh: tìm trong ô đã tải, không có thì hỏi máy chủ object nào ở đó. */
   function pickOnImage(map: OlMap, coordinate: number[]): void {
     clearPick();
     const pick = pickRef.current;
@@ -682,6 +820,11 @@ export function TileMapView({
       return;
     }
     const resolution = map.getView().getResolution() ?? 1;
+    const local = pickedInImageTile(map, coordinate, resolution);
+    if (local !== null) {
+      showPicked(map, local, coordinate, resolution);
+      return;
+    }
     const crs: MapCrs = map.getView().getProjection().getCode() === 'EPSG:3857' ? 'EPSG:3857' : 'model';
     const {owner, repo, ref} = requestRef.current;
     setPickNote('identifying');
@@ -695,17 +838,7 @@ export function TileMapView({
           .filter(object => isFeatureShown(displayRef.current, object.layer, object.kind))
           .map(object => infoOfProps({oid: object.oid, layer: object.layer, type: object.kind}))
           .filter((info): info is SelectedObject => info !== null);
-        const nearest = items[0];
-        if (nearest === undefined) {
-          selectRef.current(null);
-          return;
-        }
-        selectWithExact(nearest, pickBox(coordinate, resolution));
-        const container = containerRef.current;
-        if (items.length === 1 || container === null) return;
-        pickBoxRef.current = pickBox(coordinate, resolution);
-        const [x = 0, y = 0] = map.getPixelFromCoordinate(coordinate) ?? [];
-        setPicked({items, x, y, width: container.clientWidth, height: container.clientHeight});
+        showPicked(map, items, coordinate, resolution);
       })
       .catch(() => {
         if (pickRef.current === pick) setPickNote('failed');
@@ -788,31 +921,37 @@ export function TileMapView({
     };
     map.on('singleclick', onSingleClick);
 
-    const scheduleHover = createRafThrottle<{coordinate: number[]; x: number; y: number; width: number; height: number}>(
-      ({coordinate, x, y, width, height}) => {
-        if (viewingRef.current === 'raster') return;
-        const hit = hitAt(map, coordinate);
-        const info = hit === null ? null : infoOf(hit);
-        if (info === null) {
-          setTooltip(null);
-          if (hoveredRef.current !== null) hoverRef.current(null);
-          return;
-        }
-        setTooltip({info, x, y, width, height});
-        if (hoveredRef.current !== info.oid) hoverRef.current(info);
-      },
-    );
+    const scheduleHover = createRafThrottle<Pointer>(pointer => {
+      if (pointerRef.current === null) return;
+      if (viewingRef.current === 'raster') {
+        hoverOnImage(map, pointer);
+        return;
+      }
+      const {coordinate, x, y, width, height} = pointer;
+      const hit = hitAt(map, coordinate);
+      const info = hit === null ? null : infoOf(hit);
+      if (info === null) {
+        hideHover();
+        return;
+      }
+      setTooltip({info, x, y, width, height});
+      if (hoveredRef.current !== info.oid) hoverRef.current(info);
+    });
     const onPointerMove = (event: MapBrowserEvent<UIEvent>) => {
       if (event.dragging) return;
-      const original = event.originalEvent as MouseEvent;
+      const original = event.originalEvent as PointerEvent;
+      // Ngón tay không rê: chạm vào ảnh thì hỏi `/identify`.
+      if (viewingRef.current === 'raster' && original.pointerType === 'touch') return;
       const rect = container.getBoundingClientRect();
-      scheduleHover({
+      const pointer: Pointer = {
         coordinate: event.coordinate,
         x: original.clientX - rect.left,
         y: original.clientY - rect.top,
         width: rect.width,
         height: rect.height,
-      });
+      };
+      pointerRef.current = pointer;
+      scheduleHover(pointer);
     };
     map.on('pointermove', onPointerMove);
     map.on('postrender', drawHighlights);
@@ -824,7 +963,11 @@ export function TileMapView({
     };
     map.on('loadstart', onLoadStart);
     map.on('loadend', onLoadEnd);
-    map.on('movestart', clearPick);
+    const onMoveStart = () => {
+      clearPick();
+      planRef.current?.image?.picks.cancel();
+    };
+    map.on('movestart', onMoveStart);
     const resize = new ResizeObserver(() => {
       map.updateSize();
     });
@@ -839,7 +982,7 @@ export function TileMapView({
       map.un('postrender', drawHighlights);
       map.un('loadstart', onLoadStart);
       map.un('loadend', onLoadEnd);
-      map.un('movestart', clearPick);
+      map.un('movestart', onMoveStart);
       map.setTarget(undefined);
       mapRef.current = null;
     };
@@ -963,12 +1106,26 @@ export function TileMapView({
     let image: ImagePlan | null = null;
     if (switchAt !== null && vectorMinZoom !== null) {
       const loads: ImageLoads = {running: new Set(), stopped: false, dropped: false, round: 0};
+      const picks = new PickTiles(async (imageUrl, coord, signal) => {
+        const response = await fetch(pickTileUrl(imageUrl), {credentials: 'include', signal});
+        if (response.status === 204) return [];
+        if (!response.ok) throw new Error(String(response.status));
+        const body = await readUpTo(response, PICK_TILE_BYTES);
+        if (body === null) return null;
+        const read = format.readFeatures(body, {
+          extent: grid.getTileCoordExtent([...coord]),
+          featureProjection: projection,
+        });
+        return read.filter(
+          (feature): feature is RenderFeature => feature instanceof RenderFeature && typeof feature.get('oid') === 'string',
+        );
+      });
       const imageSource = new TileImage({
         projection,
         // Không có ô ảnh mịn hơn mức chuyển: lúc đợi ô vector thì phóng to ô đã có.
         tileGrid: gridUpTo(vectorMinZoom),
         tileLoadFunction: (tile, url) => {
-          loadImageTile(tile as ImageTile, url, loads, () => {
+          loadImageTile(tile as ImageTile, url, {loads, picks}, () => {
             setTileErrors(count => count + 1);
           });
         },
@@ -998,6 +1155,7 @@ export function TileMapView({
           );
         },
         loads,
+        picks,
       };
     }
     planRef.current = {image, imagesOn: false};
@@ -1061,7 +1219,9 @@ export function TileMapView({
         map.removeLayer(image.layer);
         image.loads.stopped = true;
         for (const controller of image.loads.running) controller.abort();
+        image.picks.cancel();
       }
+      imageHitRef.current = [];
       planRef.current = null;
     };
     // Đổi màu, layer hiện/ẩn không dựng lại nguồn tile (effect dưới).
@@ -1198,8 +1358,9 @@ export function TileMapView({
             onSelect(null);
           }}
           onPointerLeave={() => {
-            setTooltip(null);
-            if (hoveredRef.current !== null) hoverRef.current(null);
+            pointerRef.current = null;
+            planRef.current?.image?.picks.cancel();
+            hideHover();
           }}
           role="application"
           aria-label={t('repo.map.label')}

@@ -1,5 +1,5 @@
 /**
- * Số đo P6-18: tải toàn bộ GeoJSON (`/features`) so với vector tile cho một
+ * Số đo: tải toàn bộ GeoJSON (`/features`) so với vector tile cho một
  * khung nhìn, trên **fixture tự dựng** 50.000 polyline (16 đỉnh mỗi hình,
  * lưới 224 × 224 trải trên khoảng 10 km). Không phải dữ liệu thật: kho demo
  * lớn nhất chỉ khoảng 3.000 object.
@@ -30,7 +30,7 @@ function literal(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-describe('so do tile va GeoJSON (P6-18, fixture 50.000 object)', () => {
+describe('so do tile va GeoJSON (fixture 50.000 object)', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
   let cookie: string;
@@ -185,13 +185,13 @@ describe('so do tile va GeoJSON (P6-18, fixture 50.000 object)', () => {
     const zoomed = await fetchTiles(12, [19, 20], [19, 20]);
 
     console.log(
-      `[P6-18] fixture ${COUNT} object: /features ${featuresMs} ms, ${featuresBytes} byte`,
+      `fixture ${COUNT} object: /features ${featuresMs} ms, ${featuresBytes} byte`,
     );
     console.log(
-      `[P6-18] tile toan canh z=8: ${overview.tiles} o, ${overview.ms} ms (cham nhat ${overview.slowest} ms), ${overview.bytes} byte`,
+      `tile toan canh z=8: ${overview.tiles} o, ${overview.ms} ms (cham nhat ${overview.slowest} ms), ${overview.bytes} byte`,
     );
     console.log(
-      `[P6-18] tile phong gan z=12: ${zoomed.tiles} o, ${zoomed.ms} ms (cham nhat ${zoomed.slowest} ms), ${zoomed.bytes} byte`,
+      `tile phong gan z=12: ${zoomed.tiles} o, ${zoomed.ms} ms (cham nhat ${zoomed.slowest} ms), ${zoomed.bytes} byte`,
     );
     expect(overview.tiles).toBeGreaterThan(0);
     expect(overview.bytes).toBeLessThan(featuresBytes);

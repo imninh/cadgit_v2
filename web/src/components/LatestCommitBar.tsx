@@ -7,7 +7,7 @@ import {Avatar} from './Avatar';
 
 /**
  * Thanh commit mới nhất của nhánh: tác giả, lời nhắn, hash 8 ký tự, thời
- * gian tương đối. Chưa liên kết (trang commit thuộc P6-03).
+ * gian tương đối.
  */
 export function LatestCommitBar({commit}: {commit: CommitSummary}) {
   return (

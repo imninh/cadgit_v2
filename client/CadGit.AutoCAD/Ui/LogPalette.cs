@@ -62,7 +62,7 @@ namespace CadGit.AutoCAD.Ui
                 _paletteSet.Visible = false;
                 RaiseClosed();
             };
-            // nút X của khung cũng là đóng palette, như ResolvePalette.
+            // Nút X của khung cũng là đóng palette, như ResolvePalette.
             _paletteSet.StateChanged += (s, e) =>
             {
                 if (e.NewState == StateEventIndex.Hide) RaiseClosed();

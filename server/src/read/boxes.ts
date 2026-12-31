@@ -9,9 +9,12 @@ export type Extent = readonly [number, number, number, number];
 
 const ROWS_PER_CHUNK = 50_000;
 
+/** Một bản ghi của truy vấn: vị trí (int4) rồi bốn số (float8), big-endian. */
+const RECORD_BYTES = 4 + 4 * 8;
+
 /**
- * Hộp bao của từng blob có hình, bốn số một hộp, thứ tự không xác định. Blob lặp
- * lại trong `hashes` cho ra từng ấy hộp.
+ * Hộp bao theo đúng thứ tự của `hashes`, bốn số một hộp; blob không có hình (hay
+ * có tọa độ không tính được) là bốn NaN.
  *
  * @param geometry biểu thức SQL của hình, trên bảng `blob_geom` bí danh `g`
  */
@@ -29,19 +32,25 @@ export async function boxesOf(
          JOIN blob_geom g ON g.repo_id = $1 AND g.hash = t.hash
         WHERE g.geom IS NOT NULL AND NOT ST_IsEmpty(g.geom)
      )
-     SELECT string_agg(float8send(ST_XMin(geom)) || float8send(ST_YMin(geom)) ||
+     SELECT string_agg(int4send(ord::int) ||
+                       float8send(ST_XMin(geom)) || float8send(ST_YMin(geom)) ||
                        float8send(ST_XMax(geom)) || float8send(ST_YMax(geom)), ''::bytea) AS boxes
        FROM src GROUP BY ord / ${ROWS_PER_CHUNK}`,
     [repoId, hashes],
   );
-  const chunks = result.rows.map((row) => row.boxes);
-  const out = new Float64Array(chunks.reduce((sum, chunk) => sum + chunk.length / 8, 0));
-  let next = 0;
-  for (const chunk of chunks) {
-    // `float8send` ghi big-endian.
-    for (let offset = 0; offset < chunk.length; offset += 8) out[next++] = chunk.readDoubleBE(offset);
+  const out = new Float64Array(hashes.length * 4).fill(NaN);
+  for (const { boxes } of result.rows) {
+    for (let offset = 0; offset < boxes.length; offset += RECORD_BYTES) {
+      const box = [4, 12, 20, 28].map((at) => boxes.readDoubleBE(offset + at));
+      if (!box.some(Number.isNaN)) out.set(box, (boxes.readInt32BE(offset) - 1) * 4);
+    }
   }
   return out;
+}
+
+/** Bỏ các hộp NaN, cho nơi chỉ cần các hộp có thật. */
+export function presentBoxes(boxes: Float64Array): Float64Array {
+  return boxes.filter((value) => !Number.isNaN(value));
 }
 
 export function extentOf(boxes: Float64Array): Extent | null {

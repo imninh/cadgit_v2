@@ -94,7 +94,7 @@ public static class ReapplyPlanner
             }
             var oid = queue.Dequeue();
             adopted.Add(new KeyValuePair<string, string>(entity.Handle, oid));
-            result.Add(new WtEntity(entity.Handle, entity.LayerKey, oid, entity.Type, entity.Geom, entity.Props, false));
+            result.Add(entity.WithOid(oid));
         }
         return result;
     }

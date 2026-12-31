@@ -258,7 +258,7 @@ describe('pull request', () => {
     expect(detail.body.message).toBe('Merge pull request #1 from feature');
     expect(detail.body.author.id).toBe(authorId);
 
-    // review P7-01 mục 1: thân commit merge đi qua cùng bộ kiểm của core-ts.
+    // Thân commit merge đi qua cùng bộ kiểm của core-ts.
     const stored = await pool.query<{ body: string }>(
       'SELECT body FROM objects WHERE repo_id = $1 AND hash = $2',
       [repoId, hash],
@@ -387,7 +387,7 @@ describe('pull request', () => {
     expect(detail.body).toMatchObject({ state: 'closed', mergeable: true, ahead: 1, behind: 0 });
   });
 
-  it('P6-22: danh sach phan trang bang before/limit; mo lai khong tinh lai mergeable', async () => {
+  it('Danh sach phan trang bang before/limit; mo lai khong tinh lai mergeable', async () => {
     const c0 = await createPullCommit({ parents: [], message: 'goc', objects: [[OID_1, blobAt(1)]] });
     await setRef('refs/heads/main', c0, null);
     for (let i = 1; i <= 5; i += 1) {
@@ -426,7 +426,7 @@ describe('pull request', () => {
     expect((await list('?limit=1')).body[0]).toMatchObject({ mergeable: true, ahead: 1, behind: 1 });
   });
 
-  it('P7-02a: chi tiet PR xung dot co conflicts toi da 50 (cung thu tu voi 409); danh sach va PR sach khong co truong nay', async () => {
+  it('Chi tiet PR xung dot co conflicts toi da 50 (cung thu tu voi 409); danh sach va PR sach khong co truong nay', async () => {
     const many = Array.from({ length: 55 }, (_, i) => manyOid(i + 1));
     const c0 = await createPullCommit({
       parents: [], message: 'goc', objects: many.map((oid) => [oid, blobAt(1)] as const),

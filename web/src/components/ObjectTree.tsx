@@ -5,6 +5,7 @@ import {
   DashIcon,
   FileIcon,
   LocationIcon,
+  PackageIcon,
   TypographyIcon,
 } from '@primer/octicons-react';
 import {Box, Text} from '@primer/react';
@@ -44,6 +45,8 @@ function typeIcon(type: string) {
       return TypographyIcon;
     case 'Point':
       return LocationIcon;
+    case 'BlockReference':
+      return PackageIcon;
     default:
       return FileIcon;
   }

@@ -179,7 +179,7 @@ describe('to chuc', () => {
     expect(list.body[0].myRole).toBe('owner');
   });
 
-  it('P3-03a: nguoi ngoai co Read tren mot repo private cua to chuc: thay to chuc, khong thay thanh vien va team', async () => {
+  it('Nguoi ngoai co Read tren mot repo private cua to chuc: thay to chuc, khong thay thanh vien va team', async () => {
     await createTestUser(pool, { login: 'owner20', password: 'mat-khau-123456' });
     await createTestUser(pool, { login: 'collab20', password: 'mat-khau-123456' });
     const ownerCookie = await loginAs('owner20');
@@ -223,7 +223,7 @@ describe('to chuc', () => {
     expect(anonymous.status).toBe(401);
   });
 
-  it('P3-03a: thanh vien thuong va site admin van xem duoc thanh vien va team', async () => {
+  it('Thanh vien thuong va site admin van xem duoc thanh vien va team', async () => {
     await createTestUser(pool, { login: 'owner21', password: 'mat-khau-123456' });
     await createTestUser(pool, { login: 'member21', password: 'mat-khau-123456' });
     await createTestUser(pool, { login: 'admin21', password: 'mat-khau-123456', isSiteAdmin: true });
@@ -250,7 +250,7 @@ describe('to chuc', () => {
     }
   });
 
-  it('P3-03a: PATCH /orgs/:org tra myRole dung vai cua nguoi goi', async () => {
+  it('PATCH /orgs/:org tra myRole dung vai cua nguoi goi', async () => {
     await createTestUser(pool, { login: 'owner22', password: 'mat-khau-123456' });
     const cookie = await loginAs('owner22');
     await request(app).post('/api/v1/orgs').set('Cookie', cookie).send({ login: 'cty22' });

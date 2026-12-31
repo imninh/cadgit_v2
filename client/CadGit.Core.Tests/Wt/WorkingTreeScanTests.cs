@@ -8,7 +8,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Wt;
 
-/// <summary>các đường nhanh phải cho đúng kết quả của đường cũ.</summary>
+/// <summary>Các đường nhanh phải cho đúng kết quả của đường cũ.</summary>
 public class WorkingTreeScanTests : WtTestBase
 {
     private static readonly string[] Both = { "A", "B" };

@@ -114,6 +114,19 @@ public static class Names
         return true;
     }
 
+    /// <summary>Độ dài tối đa của tên khối: chừa chỗ cho đuôi `$cg` cộng 8 hex trong 255 ký tự của AutoCAD.</summary>
+    public const int MaxBlockNameLength = 244;
+
+    // `\z` chứ không phải `$`: trong .NET, `$` khớp cả trước dấu xuống dòng cuối.
+    private static readonly Regex BlockSuffix = new(@"\$cg[0-9a-f]{8}\z", RegexOptions.Compiled);
+
+    /// <summary>Bỏ đuôi dành riêng `$cg` cộng 8 hex thường ở cuối tên khối (spec/format.md §6.1).</summary>
+    public static string StripBlockSuffix(string name) => BlockSuffix.Replace(name, string.Empty);
+
+    /// <summary>Tên khối trong blob: đã gấp chữ, NFC, không ký tự cấm, không mang đuôi dành riêng.</summary>
+    public static bool IsBlockName(string value)
+        => value.Length <= MaxBlockNameLength && IsFoldedName(value) && IsLayerName(value) && !BlockSuffix.IsMatch(value);
+
     /// <summary>Linetype hợp lệ của entity: bylayer, byblock, hoặc tên đã gấp.</summary>
     public static bool IsEntityLinetype(string value)
         => value == "bylayer" || value == "byblock" || IsFoldedName(value);

@@ -18,7 +18,7 @@ export interface RepoTab {
  *
  * Quy tắc: CHỈ hiện tab có trang thật, không hiện tab giữ chỗ ("sắp có").
  * Số đếm chỉ hiện khi có số thật (không hiện số giả, không hiện 0 khi chưa
- * biết — quy tắc giao diện §4.2). Dùng prop `icon`/`counter` của Primer để
+ * biết). Dùng prop `icon`/`counter` của Primer để
  * không phá cấu trúc con bên trong.
  */
 export function RepoTabs({tabs}: {tabs: RepoTab[]}) {

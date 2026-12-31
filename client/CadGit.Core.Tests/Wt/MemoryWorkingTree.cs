@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 namespace CadGit.Core.Tests.Wt;
 
 /// <summary>
-/// Bản vẽ giả trong bộ nhớ cho test P5-26, bắt chước `AcadWorkingTree`: mỗi lần đọc trả
+/// Bản vẽ giả trong bộ nhớ cho test, bắt chước `AcadWorkingTree`: mỗi lần đọc trả
 /// `WtEntity` mới, sửa tại chỗ giữ vị trí, tạo mới thì nối cuối, đọc lại được theo handle.
 /// Đếm số lần quét cả bản vẽ và số entity đã đọc.
 /// </summary>

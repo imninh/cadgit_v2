@@ -8,12 +8,13 @@ import type { Pool } from 'pg';
 
 import { TILE_OBJECT_THRESHOLD, type LayerInfo } from '@cadgit/core';
 
-import { boxesOf, extentOf, type Extent } from './boxes.js';
+import { extentOf, presentBoxes, type Extent } from './boxes.js';
 import { georefCacheKey, requireGeoref, type Crs, type Georef } from './georef.js';
 import { RENDERER_VERSION } from './raster/service.js';
 import type { ResolvedRef } from './resolveRef.js';
 import { snapshotOf } from './snapshotCache.js';
-import { MAX_ZOOM, MERCATOR_HALF, MODEL_TILE_EXP, TILE_VERSION, placedGeometrySql } from './tiles.js';
+import { layerLooks, objectBoxesOf } from './tileIndex.js';
+import { MAX_ZOOM, MERCATOR_HALF, MODEL_TILE_EXP, TILE_VERSION } from './tiles.js';
 
 /** Ô vector có nhiều object hơn chừng này thì web dùng ảnh (spec). */
 export const DENSE_TILE_OBJECTS = 3000;
@@ -68,11 +69,8 @@ export function mapCacheKey(
   rendererVersion: number = RENDERER_VERSION,
   tileVersion: number = TILE_VERSION,
 ): string {
-  const looks = Object.keys(layers)
-    .sort()
-    .map((key) => [key, Object.entries(layers[key]?.props ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]);
   return createHash('sha256')
-    .update(JSON.stringify([rendererVersion, tileVersion, georefCacheKey(georef), looks]))
+    .update(JSON.stringify([rendererVersion, tileVersion, georefCacheKey(georef), layerLooks(layers)]))
     .digest('hex')
     .slice(0, 16);
 }
@@ -85,17 +83,17 @@ async function summarize(
   georef: Georef | null,
 ): Promise<Summary> {
   const snapshot = await snapshotOf(pool, repoId, tree);
-  const hashes = Object.values(snapshot.objects).map((object) => object.blob);
   const geographic = crs === 'EPSG:4326' && georef !== null;
   // Hệ địa lý tính trong EPSG:3857, là lưới ô mà web dùng khi có bản đồ nền.
-  const geometry = geographic ? placedGeometrySql('g.geom', georef, 3857) : 'g.geom';
-  const boxes = await boxesOf(pool, repoId, hashes, geometry);
+  const index = await objectBoxesOf(pool, repoId, snapshot, geographic ? 'EPSG:3857' : 'model', georef);
+  const objectCount = index.oids.length;
+  const boxes = presentBoxes(index.boxes);
   const extent = extentOf(boxes);
   return {
-    objectCount: hashes.length,
+    objectCount,
     bbox: extent === null ? null : geographic ? toLonLat(extent) : extent,
     vectorMinZoom:
-      hashes.length <= TILE_OBJECT_THRESHOLD || extent === null
+      objectCount <= TILE_OBJECT_THRESHOLD || extent === null
         ? null
         : vectorMinZoom(boxes, extent, geographic ? 2 * MERCATOR_HALF : 2 ** MODEL_TILE_EXP, geographic ? MERCATOR_HALF : 0),
   };

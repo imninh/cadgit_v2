@@ -6,21 +6,25 @@
  * Chiều `blobToEntity`: đọc thân canonical, kiểm tra schema, rồi chia lại cho 1e6/1e9.
  */
 
-import { canonicalize, parseCanonical } from './canonical.js';
+import { canonicalize, compareCodePoints, parseCanonical } from './canonical.js';
 import { badSchema, CoreError } from './errors.js';
 import {
   assertBodySize,
   assertEntityLimits,
   blobEntitySchema,
+  partToBlobEntity,
   wtEntitySchema,
   type BlobEntity,
+  type SimpleBlobEntity,
+  type SimpleWtEntity,
   type WtEntity,
   type WtEntityInput,
+  type WtPart,
   type WtProps,
 } from './entities.js';
 import { hashObject } from './hash.js';
 import { angle, normalVector, q6, q9, Q6_SCALE, Q9_SCALE } from './numbers.js';
-import { lowerAscii } from './names.js';
+import { layerKey, lowerAscii } from './names.js';
 
 /** Kết quả chuyển đổi entity → blob. */
 export interface BlobResult {
@@ -88,7 +92,7 @@ function blobProps(props: WtProps): { color: string; linetype: string; lineweigh
   };
 }
 
-function toBlobGeom(entity: WtEntity): Record<string, unknown> {
+function simpleGeomToBlob(entity: SimpleWtEntity): Record<string, unknown> {
   switch (entity.type) {
     case 'Line': {
       const g = entity.geom;
@@ -247,6 +251,37 @@ function toBlobGeom(entity: WtEntity): Record<string, unknown> {
   }
 }
 
+/** Một phần của khối: `[type, KEY, geom, props]` đã lượng tử, kèm chuỗi JSON chuẩn hóa để sắp. */
+function partToBlob([type, layer, geom, props]: WtPart): { part: unknown[]; text: string } {
+  const entity = { type, geom, props } as SimpleWtEntity;
+  const part = [type, layerKey(layer), simpleGeomToBlob(entity), blobProps(props)];
+  return { part, text: canonicalize(part) };
+}
+
+/** `geom` của khối chèn: lượng tử phép đặt và từng phần, rồi sắp các phần (`spec/format.md` §6.1). */
+function blockGeomToBlob(g: Extract<WtEntity, { type: 'BlockReference' }>['geom']): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    name: foldedName(g.name),
+    position: q6Point(g.position),
+    rotation: angle(g.rotation),
+    parts: g.parts
+      .map(partToBlob)
+      .sort((a, b) => compareCodePoints(a.text, b.text))
+      .map(({ part }) => part),
+  };
+  if (g.scale !== undefined) {
+    const scale = [q9(g.scale[0]), q9(g.scale[1]), q9(g.scale[2])];
+    if (scale.some((item) => item !== Q9_SCALE)) out.scale = scale;
+  }
+  if (g.base !== undefined) {
+    const base = q6Point(g.base);
+    if (base.some((item) => item !== 0)) out.base = base;
+  }
+  const normal = blobNormalField(g.normal);
+  if (normal !== undefined) out.normal = normal;
+  return out;
+}
+
 /**
  * Chuyển một entity của working tree thành blob.
  *
@@ -263,7 +298,7 @@ export function entityToBlob(entity: WtEntityInput): BlobResult {
   assertEntityLimits(value);
 
   const blob = {
-    geom: toBlobGeom(value),
+    geom: value.type === 'BlockReference' ? blockGeomToBlob(value.geom) : simpleGeomToBlob(value),
     props: blobProps(value.props),
     type: value.type,
     v: 1,
@@ -283,23 +318,8 @@ export function entityToBlob(entity: WtEntityInput): BlobResult {
   return { body, hash: hashObject('blob', body) };
 }
 
-/**
- * Đọc một thân blob và trả về entity của working tree.
- *
- * Thân phải là JSON chuẩn hóa (`not_canonical` nếu không) và phải khớp schema
- * blob (`bad_object`/`bad_schema` nếu không).
- */
-export function blobToEntity(body: string): WtEntity {
-  assertBodySize(body);
-
-  const value = parseCanonical(body);
-
-  const parsed = blobEntitySchema.safeParse(value);
-  if (!parsed.success) {
-    throw schemaError('blob khong khop schema', zodIssues(parsed.error));
-  }
-
-  const entity: BlobEntity = parsed.data;
+/** Entity kiểu đơn: chia lại cho 1e6/1e9. */
+function simpleEntityFromBlob(entity: SimpleBlobEntity): SimpleWtEntity {
   const props: WtProps = {
     color: entity.props.color,
     linetype: entity.props.linetype,
@@ -451,4 +471,45 @@ export function blobToEntity(body: string): WtEntity {
       };
     }
   }
+}
+
+/** Khối chèn: phép đặt và từng phần về số thực; layer của phần giữ dạng KEY. */
+function blockFromBlob(entity: Extract<BlobEntity, { type: 'BlockReference' }>): WtEntity {
+  const g = entity.geom;
+  return {
+    type: 'BlockReference',
+    geom: {
+      name: g.name,
+      position: d6Point(g.position),
+      rotation: d9(g.rotation),
+      ...(g.scale !== undefined ? { scale: d9Point(g.scale) } : {}),
+      ...(g.base !== undefined ? { base: d6Point(g.base) } : {}),
+      ...(g.normal !== undefined ? { normal: d9Point(g.normal) } : {}),
+      parts: g.parts.map((part) => {
+        const { type, geom, props } = simpleEntityFromBlob(partToBlobEntity(part));
+        return [type, part[1], geom, props] as WtPart;
+      }),
+    },
+    props: { ...entity.props },
+  };
+}
+
+/**
+ * Đọc một thân blob và trả về entity của working tree.
+ *
+ * Thân phải là JSON chuẩn hóa (`not_canonical` nếu không) và phải khớp schema
+ * blob (`bad_object`/`bad_schema` nếu không).
+ */
+export function blobToEntity(body: string): WtEntity {
+  assertBodySize(body);
+
+  const value = parseCanonical(body);
+
+  const parsed = blobEntitySchema.safeParse(value);
+  if (!parsed.success) {
+    throw schemaError('blob khong khop schema', zodIssues(parsed.error));
+  }
+
+  const entity: BlobEntity = parsed.data;
+  return entity.type === 'BlockReference' ? blockFromBlob(entity) : simpleEntityFromBlob(entity);
 }

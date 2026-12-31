@@ -7,7 +7,7 @@ using Autodesk.AutoCAD.Geometry;
 
 namespace CadGit.AutoCAD.Commands
 {
-    /// <summary>Dùng chung cho lệnh P5-03: đường dẫn kho, QSAVE, zoom.</summary>
+    /// <summary>Dùng chung cho các lệnh: đường dẫn kho, QSAVE, zoom.</summary>
     public static class CommandHelpers
     {
         /// <summary>Đường dẫn kho `.cadgit` của bản vẽ (`&lt;dwg&gt;.cadgit`).</summary>
@@ -15,7 +15,7 @@ namespace CadGit.AutoCAD.Commands
 
         /// <summary>
         /// Bản vẽ đã Save As thành .dwg thật trên đĩa chưa. Loại cả file
-        /// autosave/recovery (`.sv$`, `.bak`, `.dws`) — P5-07: clone vào bản
+        /// autosave/recovery (`.sv$`, `.bak`, `.dws`): clone vào bản
         /// nháp phục hồi làm AutoCAD regen/sập.
         /// </summary>
         public static bool IsSaved(Document doc)
@@ -44,10 +44,43 @@ namespace CadGit.AutoCAD.Commands
             return true;
         }
 
+        /// <summary>
+        /// Đang mở Block Editor (BEDIT) hoặc REFEDIT thì báo và trả true. Lúc đó một phần bản vẽ là bản
+        /// tạm của lần sửa khối, ghi vào là hỏng khối hoặc mất khi đóng. Biến hệ thống thuộc bản vẽ đang hiện.
+        /// </summary>
+        internal static bool RefuseWhileEditingBlock(Document doc, string command)
+        {
+            bool blockEditor = Convert.ToInt32(Application.GetSystemVariable("BLOCKEDITOR")) != 0;
+            bool refedit = !string.IsNullOrEmpty(Application.GetSystemVariable("REFEDITNAME") as string);
+            if (!blockEditor && !refedit) return false;
+            doc.Editor.WriteMessage("\nĐang " + (blockEditor ? "mở Block Editor" : "sửa khối tại chỗ (REFEDIT)")
+                + " nên chưa chạy được " + command + ". Chạy " + (blockEditor ? "BCLOSE" : "REFCLOSE") + " trước rồi thử lại.\n");
+            CadGitLog.Info(command + ": từ chối, đang sửa khối");
+            return true;
+        }
+
         public static void Qsave(Document doc)
         {
             UiThread.AssertOnUiThread("CommandHelpers.Qsave");
             doc.SendStringToExecute("_.QSAVE ", true, false, false);
+        }
+
+        /// <summary>
+        /// Ghi lên dòng lệnh từ chỗ báo lỗi: không bao giờ ném. Đang chuyển hay đóng bản vẽ thì AutoCAD
+        /// không cho ghi (eNotApplicable), nên nơi gọi phải ghi tệp log trước. `doc` bỏ trống hoặc đã đóng
+        /// thì ghi ở bản vẽ đang hiện.
+        /// </summary>
+        internal static void TryWriteMessage(string message, Document? doc = null)
+        {
+            try
+            {
+                Document? target = doc != null && AsyncRunner.IsOpen(doc) ? doc : Application.DocumentManager.MdiActiveDocument;
+                target?.Editor.WriteMessage(message);
+            }
+            catch (System.Exception ex)
+            {
+                CadGitLog.Warn("cannot write to command line: " + ex.GetType().Name + ": " + ex.Message);
+            }
         }
 
         /// <summary>Zoom tới khung entity (báo khi lỗi, không làm sập).</summary>

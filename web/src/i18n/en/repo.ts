@@ -45,6 +45,7 @@ export const repo: SameShape<typeof virepo> = {
     basePlaceholder: 'main or a hash',
     headPlaceholder: 'my-branch or a hash',
     compare: 'Compare',
+    swap: 'Swap',
   },
   foreign: {
     labelTitle: 'This commit edits labels assigned to another person or team',
@@ -120,7 +121,7 @@ export const repo: SameShape<typeof virepo> = {
     viewingVector: 'Viewing: vector',
     viewingVectorLoading: 'Viewing: vector (loading…)',
     viewingVectorCustom: 'Viewing: vector (because of display settings)',
-    hint: 'Viewing an image: click an object to see its details, click empty space or press Escape to clear the selection. Zoom in to inspect objects by hovering.',
+    hint: 'Viewing an image: click an object to see its details, click empty space or press Escape to clear the selection. Hover works where objects are sparse; zoom in where they are dense.',
     flagsHidden: 'Objects that need review are marked on the map only when you zoom in.',
     identifying: 'Looking for objects where you clicked…',
     tooMany: 'There are too many objects here. Zoom in and click again.',

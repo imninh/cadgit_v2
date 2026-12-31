@@ -157,7 +157,7 @@ describe('ref', () => {
     ['a/B', 'A/b'],
     ['Dev/x', 'dev/y'],
     ['a/Dev/x', 'a/dev/y/z'],
-  ])('P5-27: co nhanh %s thi khong tao duoc %s: 422 neu ca hai ten', async (existing, added) => {
+  ])('Co nhanh %s thi khong tao duoc %s: 422 neu ca hai ten', async (existing, added) => {
     const c = await cookie();
     const commit = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
     expect((await updateRef({ ref: `refs/heads/${existing}`, old: null, new: commit }, c)).status).toBe(200);
@@ -171,7 +171,7 @@ describe('ref', () => {
     expect(refs.rows.map((row) => row.name)).toEqual([`refs/heads/${existing}`]);
   });
 
-  it('P5-27: ten chi giong phan dau thi van tao duoc', async () => {
+  it('Ten chi giong phan dau thi van tao duoc', async () => {
     const c = await cookie();
     const commit = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
     for (const name of ['dev', 'dev-2', 'dev2/x', 'dev2/y', 'dev2/X2/a', 'main']) {
@@ -179,7 +179,7 @@ describe('ref', () => {
     }
   });
 
-  it('P5-27: cap ten dung nhau co tu truoc van cap nhat va xoa duoc', async () => {
+  it('Cap ten dung nhau co tu truoc van cap nhat va xoa duoc', async () => {
     const c = await cookie();
     const first = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
     const second = await createCommit(app, c, { authorId, parents: [first], message: 'c2' });
@@ -192,7 +192,7 @@ describe('ref', () => {
     expect((await updateRef({ ref: 'refs/heads/Dev', old: second, new: null }, c)).status).toBe(200);
   });
 
-  it('P5-27: nhieu nguoi tao cung luc cac ten dung nhau thi dung mot ten duoc tao', async () => {
+  it('Nhieu nguoi tao cung luc cac ten dung nhau thi dung mot ten duoc tao', async () => {
     const c = await cookie();
     const commit = await createCommit(app, c, { authorId, parents: [], message: 'c1' });
     const names = ['dev', 'Dev', 'DEV', 'dev/x', 'Dev/y', 'dEv/x'];

@@ -10,7 +10,7 @@ namespace CadGit.Core.Tests.Sync;
 /// <summary>
 /// Server giả trong bộ nhớ: kho object + ref, kiểm tra đúng protocol
 /// (tính lại hash khi nhận, CAS + fast-forward khi cập nhật ref).
-/// Lớp con của `CadGitClient` đúng như task yêu cầu.
+/// Lớp con của `CadGitClient`.
 /// </summary>
 internal sealed class FakeCadGitClient : CadGitClient
 {
@@ -20,11 +20,11 @@ internal sealed class FakeCadGitClient : CadGitClient
     public int PutCalls;
     public int PutBatches;
 
-    /// <summary>từng lần gọi `PutObjectsAsync`, theo thứ tự nhận; `BeforePut` nhận số lần gọi (từ 1).</summary>
+    /// <summary>Từng lần gọi `PutObjectsAsync`, theo thứ tự nhận; `BeforePut` nhận số lần gọi (từ 1).</summary>
     public readonly List<List<WireObject>> Batches = new List<List<WireObject>>();
     public Action<int>? BeforePut;
 
-    /// <summary>mọi mã băm đã hỏi qua `HasObjectsAsync`.</summary>
+    /// <summary>Mọi mã băm đã hỏi qua `HasObjectsAsync`.</summary>
     public readonly List<string> Asked = new List<string>();
 
     public FakeCadGitClient()
@@ -114,7 +114,7 @@ internal sealed class FakeCadGitClient : CadGitClient
         return System.Threading.Tasks.Task.FromResult(new UpdateRefResponse { Ref = @ref, Commit = newHash });
     }
 
-    /// <summary>các layer server coi là "của đội khác"; `CheckFails` giả lập server cũ/mất mạng.</summary>
+    /// <summary>Các layer server coi là "của đội khác"; `CheckFails` giả lập server cũ/mất mạng.</summary>
     public readonly HashSet<string> ForeignOwned = new HashSet<string>();
     public readonly List<IReadOnlyList<string>> CheckCalls = new List<IReadOnlyList<string>>();
     public Exception? CheckFails;
@@ -131,7 +131,7 @@ internal sealed class FakeCadGitClient : CadGitClient
         return System.Threading.Tasks.Task.FromResult<IReadOnlyList<ForeignLayerInfo>>(found);
     }
 
-    /// <summary>số object trả về của từng lần fetch.</summary>
+    /// <summary>Số object trả về của từng lần fetch.</summary>
     public readonly List<int> Fetched = new List<int>();
     public Exception? FetchFails;
 

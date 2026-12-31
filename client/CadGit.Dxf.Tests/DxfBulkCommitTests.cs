@@ -124,7 +124,7 @@ public class DxfBulkCommitTests : DxfTestBase
         watch.Stop();
         Assert.True(commitCode == 0, commitErr);
         var elapsed = watch.Elapsed;
-        // Ghi vào output để báo cáo chép số thật (xunit hiển thị ITestOutputHelper, ở đây dùng Err).
+        // Ghi số đo thật vào output (xunit hiển thị ITestOutputHelper, ở đây dùng Err).
         Console.WriteLine($"commit 10000 object: {elapsed.TotalSeconds:F1} s");
         Assert.True(elapsed < TimeSpan.FromSeconds(30), $"commit 10000 object mat {elapsed.TotalSeconds:F1} s, vuot 30 s");
     }

@@ -7,7 +7,7 @@ const ORDER: DiffKind[] = ['added', 'modifiedNew', 'modifiedOld', 'moved', 'remo
 
 /**
  * Chú giải màu diff: màu + kiểu nét + biểu tượng + nhãn chữ (không chỉ
- * dựa vào màu, quy tắc giao diện §7.3).
+ * dựa vào màu).
  */
 export function DiffLegend({present}: {present: ReadonlySet<DiffKind>}) {
   const t = useT();

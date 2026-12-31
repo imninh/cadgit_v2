@@ -1,7 +1,7 @@
 /**
  * Tính `mergeable` và thực hiện merge pull request trên server.
  *
- * Mọi phép gộp đi qua `core-ts` (`mergeBase`, `mergeSnapshots`, `buildTree`),
+ * Mọi phép gộp đi qua `core-ts` (`mergeBase`, `mergeSnapshots`, `mergeContents`, `buildTree`),
  * mọi lần đẩy ref đi qua `updateRef` (CAS) trong cùng transaction với việc ghi
  * commit — không có đường nào sửa `refs` trực tiếp.
  */
@@ -16,6 +16,7 @@ import {
   mergeSnapshots,
   type CommitGraph,
   type Conflict,
+  type MergedBlob,
   type Snapshot,
 } from '@cadgit/core';
 import type { Pool, PoolClient } from 'pg';
@@ -24,8 +25,11 @@ import { ApiError } from '../http/errors.js';
 import { assertTreeInvariants, computeGeneration, loadTreeClosure, snapshotOf, writeChanges } from '../git/commitIngest.js';
 import { writeEvent } from '../git/events.js';
 import { updateRef } from '../git/refs.js';
-import { storeObject } from '../git/objectStore.js';
-import { toApiError } from '../git/validate.js';
+import { writeGeometries } from '../git/geometry.js';
+import { storeBlobs, storeObject } from '../git/objectStore.js';
+import { parseAndCheck, toApiError, type WireObject } from '../git/validate.js';
+
+import { mergeStoredContents } from './mergeContents.js';
 
 /** Một nhánh đã giải thành commit + cây. */
 export interface BranchHead {
@@ -151,13 +155,15 @@ export interface MergePlan {
   readonly conflicts: readonly Conflict[];
   readonly baseSnapshot: Snapshot;
   readonly mergedSnapshot: Snapshot;
+  /** Blob do gộp nội dung sinh ra, **chưa** có trong kho; `executeMerge` ghi chúng. */
+  readonly blobs: readonly MergedBlob[];
 }
 
 /**
  * Tính `mergeable`, ahead/behind và snapshot kết quả.
  *
  * `ours` = đầu nhánh base, `theirs` = đầu nhánh head, base = merge-base của
- * hai lịch sử (`spec/protocol.md` §6.7–6.8).
+ * hai lịch sử (`spec/protocol.md` §6.7–6.8). Chỉ đọc: không ghi gì vào DB.
  */
 export async function planMerge(
   client: PoolClient,
@@ -191,6 +197,7 @@ export async function planMerge(
         conflicts: [],
         baseSnapshot,
         mergedSnapshot: baseSnapshot,
+        blobs: [],
       };
     }
 
@@ -205,6 +212,7 @@ export async function planMerge(
         conflicts: [],
         baseSnapshot,
         mergedSnapshot: await snapshotAt(client, repoId, head.tree),
+        blobs: [],
       };
     }
 
@@ -216,7 +224,11 @@ export async function planMerge(
         : await snapshotAt(client, repoId, baseTree);
     const oursSnapshot = baseSnapshot;
     const theirsSnapshot = await snapshotAt(client, repoId, head.tree);
-    const result = mergeSnapshots(commonSnapshot, oursSnapshot, theirsSnapshot);
+    const result = await mergeStoredContents(
+      client,
+      repoId,
+      mergeSnapshots(commonSnapshot, oursSnapshot, theirsSnapshot),
+    );
 
     return {
       ahead,
@@ -227,6 +239,7 @@ export async function planMerge(
       conflicts: result.conflicts,
       baseSnapshot: oursSnapshot,
       mergedSnapshot: result.merged,
+      blobs: result.blobs,
     };
   } catch (error) {
     throw toApiError(error);
@@ -288,6 +301,12 @@ export async function executeMerge(
     return { mergeCommit, fastForward: true };
   }
 
+  // Cùng đường với push: kiểm thân, ghi blob, ghi hình dẫn xuất; phải trước cây và commit.
+  const blobs = input.plan.blobs.map((blob): WireObject => ({ ...blob, kind: 'blob' }));
+  for (const blob of blobs) parseAndCheck(blob);
+  await storeBlobs(client, input.repoId, blobs);
+  await writeGeometries(client, input.repoId, blobs);
+
   const built = buildTree(input.plan.mergedSnapshot);
   for (const object of built.objects) {
     await storeObject(client, input.repoId, {
@@ -307,7 +326,7 @@ export async function executeMerge(
     v: 1,
   });
   const mergeCommit = hashObject('commit', commitBody);
-  // Cùng đường kiểm tra như commit từ client (review P7-01 mục 1): thân không hợp lệ thì ném lỗi, không ghi.
+  // Cùng đường kiểm tra như commit từ client: thân không hợp lệ thì ném lỗi, không ghi.
   const parsed = parseCommitBody(commitBody);
   if (parsed.parents.length !== 2) throw new Error('commit merge phai co dung 2 cha');
   await storeObject(client, input.repoId, {

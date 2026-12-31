@@ -21,7 +21,7 @@ using Newtonsoft.Json.Linq;
 namespace CadGit.AutoCAD.SelfTest
 {
     /// <summary>
-    /// đo các lệnh thường dùng trên bản vẽ lớn. Fixture tự dựng (không phải dữ
+    /// Đo các lệnh thường dùng trên bản vẽ lớn. Fixture tự dựng (không phải dữ
     /// liệu thật): 50.000 object gồm Line, Circle, LWPolyline, Text trên 10 layer.
     /// Chỉ dùng kho cục bộ: commit của "người khác" được ghi thẳng vào kho và vào
     /// `origin/main`, như trạng thái sau khi đã tải về, nên không gửi gì lên server.

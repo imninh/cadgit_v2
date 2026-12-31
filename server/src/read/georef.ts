@@ -79,7 +79,7 @@ export function requireGeoref(georef: Georef | null, crs: Crs): Georef | null {
 
 /**
  * Kiểm mã EPSG có trong `spatial_ref_sys`, là hệ phẳng và dùng mét.
- * 4326 (GEOGCS) bị từ chối đúng thông báo của task.
+ * 4326 (GEOGCS) bị từ chối đúng thông báo.
  */
 export async function validateGeoref(pool: Pool, georef: Georef): Promise<void> {
   const result = await pool.query<{ projected: boolean; metric: boolean }>(

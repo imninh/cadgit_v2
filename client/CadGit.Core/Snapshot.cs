@@ -90,13 +90,13 @@ public static class SnapshotValidator
     public static Snapshot Validate(JToken? snapshot)
     {
         if (!(snapshot is JObject root))
-            throw Invalid("snapshot phai la object");
+            throw Invalid("snapshot phải là object");
         var layersToken = root["layers"];
         var objectsToken = root["objects"];
         if (!(layersToken is JObject layersObj))
-            throw Invalid("snapshot.layers phai la object");
+            throw Invalid("snapshot.layers phải là object");
         if (!(objectsToken is JObject objectsObj))
-            throw Invalid("snapshot.objects phai la object");
+            throw Invalid("snapshot.objects phải là object");
 
         var layers = new SortedDictionary<string, LayerInfo>(Utf8StringComparer.Instance);
         foreach (var prop in layersObj.Properties())
@@ -111,7 +111,7 @@ public static class SnapshotValidator
         {
             CheckOid(prop.Name);
             if (!(prop.Value is JObject entry))
-                throw Invalid("object phai la object", prop.Name);
+                throw Invalid("object phải là object", prop.Name);
             var layer = RequireString(entry["layer"], "object.layer");
             var blob = RequireString(entry["blob"], "object.blob");
             CheckObjectState(prop.Name, layer, blob, layers);
@@ -156,7 +156,7 @@ public static class SnapshotValidator
         if (key == expected) return;
         throw new CoreException(
             CoreErrorCode.InvalidSnapshot,
-            "khoa layer phai bang layerKey(ten)",
+            "khóa layer phải bằng layerKey(tên)",
             new Dictionary<string, object?> { ["key"] = key, ["expected"] = expected });
     }
 
@@ -173,7 +173,7 @@ public static class SnapshotValidator
     private static void CheckDescription(string? description, string key)
     {
         if (description != null && description.Length > 255)
-            throw Invalid("description qua 255 ky tu", key);
+            throw Invalid("description quá 255 ký tự", key);
     }
 
     private static void CheckOid(string oid)
@@ -199,12 +199,12 @@ public static class SnapshotValidator
     private static LayerInfo ReadLayerInfo(JToken? token, string key)
     {
         if (!(token is JObject obj))
-            throw Invalid("layer phai la object", key);
+            throw Invalid("layer phải là object", key);
         var name = RequireString(obj["name"], "layer.name");
         if (!Names.IsLayerName(name))
             throw Invalid("tên layer không hợp lệ", key);
         if (!(obj["props"] is JObject propsObj))
-            throw Invalid("layer.props phai la object", key);
+            throw Invalid("layer.props phải là object", key);
         var color = RequireString(propsObj["color"], "layer.props.color");
         var linetype = RequireString(propsObj["linetype"], "layer.props.linetype");
         var lineweight = RequireString(propsObj["lineweight"], "layer.props.lineweight");
@@ -223,7 +223,7 @@ public static class SnapshotValidator
     {
         if (token is JValue v && v.Type == JTokenType.String)
             return v.Value<string>()!;
-        throw Invalid(path + " phai la chuoi");
+        throw Invalid(path + " phải là chuỗi");
     }
 
     private static CoreException Invalid(string message, string? path = null)

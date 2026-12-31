@@ -1,5 +1,5 @@
 /**
- * Số đo P3-16: thời gian và bộ nhớ của các việc trước đây nạp thân blob.
+ * Số đo: thời gian và bộ nhớ của các việc trước đây nạp thân blob.
  *
  * Dữ liệu: `data/osm/hust-2025.json` (OpenStreetMap, ODbL), mỗi way một
  * LWPolyline. Đặt `CADGIT_PERF_OBJECTS=<n>` để đo thêm fixture tự dựng n đoạn
@@ -85,7 +85,7 @@ describe('so do nap blob', () => {
     const result = await watchRows(sample, work);
     const elapsed = performance.now() - started;
     sample();
-    console.log(`[P3-16] ${label}: ${elapsed.toFixed(0)} ms, heapUsed +${((peak - base) / 1048576).toFixed(1)} MB`);
+    console.log(`${label}: ${elapsed.toFixed(0)} ms, heapUsed +${((peak - base) / 1048576).toFixed(1)} MB`);
     return result;
   }
 
@@ -113,7 +113,7 @@ describe('so do nap blob', () => {
     const entries = blobs.map((blob, i): [string, string] => [oidAt(i), blob.hash]);
     const first = commitOf({ authorId: owner.id, layers: [{ name: 'A', objects: entries }], parents: [], message: 'c0' });
     await upload(app, cookie, blobs);
-    console.log(`[P3-16] == ${name}: ${blobs.length} object, 1 commit goc + ${EXTRA_COMMITS} commit sua 1 object`);
+    console.log(`== ${name}: ${blobs.length} object, 1 commit goc + ${EXTRA_COMMITS} commit sua 1 object`);
     await measure('nhan cay va commit goc', () => upload(app, cookie, first.objects));
 
     const commits = [first.commit];
@@ -168,6 +168,6 @@ describe('so do nap blob', () => {
         if (part.complete) return round;
       }
     });
-    console.log(`[P3-16] clone: ${rounds} vong`);
+    console.log(`clone: ${rounds} vong`);
   }, 600000);
 });

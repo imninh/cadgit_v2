@@ -18,9 +18,9 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace CadGit.AutoCAD.Commands
 {
     /// <summary>
-    /// `CG_PULL` đúng 3 pha (task P5-05):
+    /// `CG_PULL` đúng 3 pha:
     /// 1. Tải + tính merge TRÊN LUỒNG NỀN, không đụng bản vẽ (chỉ file
-    ///    `.cadgit` + mạng): `FetchAsync` + `MergeSnapshots` thuần.
+    ///    `.cadgit` + mạng): `FetchAsync` + `SyncService.ComputeMerge`.
     /// 2. Có xung đột/dirty thì HỎI người dùng (modal, chưa áp gì).
     /// 3. Áp bằng `PullAsync` thật (fetch lại rẻ, đã cache) rồi QSAVE.
     /// </summary>
@@ -34,6 +34,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_PULL")) return;
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);
@@ -63,7 +64,7 @@ namespace CadGit.AutoCAD.Commands
             public string Summary { get; set; } = string.Empty;
             public bool HasConflicts { get; set; }
             public int ConflictCount { get; set; }
-            /// <summary>tóm tắt thay đổi theo layer (nhiều dòng), in trước khi áp; rỗng khi không có commit mới.</summary>
+            /// <summary>Tóm tắt thay đổi theo layer (nhiều dòng), in trước khi áp; rỗng khi không có commit mới.</summary>
             public string LayerSummaryText { get; set; } = string.Empty;
             /// <summary>Số object "cần xem lại" thuộc layer đang theo dõi; 0 khi không có hoặc không lấy được.</summary>
             public int ImpactTrackedCount { get; set; }
@@ -80,7 +81,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// đếm cờ "cần xem lại" thuộc layer cục bộ đang theo dõi. Lỗi mạng hay
+        /// Đếm cờ "cần xem lại" thuộc layer cục bộ đang theo dõi. Lỗi mạng hay
         /// server cũ (chưa có API) không làm hỏng pull: chỉ bỏ qua dòng báo.
         /// </summary>
         private static async Task AttachImpactAsync(CadGitClient client, LocalRepo repo, PullPreview preview, CancellationToken ct)
@@ -128,11 +129,7 @@ namespace CadGit.AutoCAD.Commands
                 return new PullPreview { Summary = "Đã mới nhất.", HasConflicts = false, ConflictCount = 0 };
             if (CommitGraph.IsAncestor(head.Hash, remoteHash, hash => ParentsOf(repo, hash)))
                 return new PullPreview { Summary = "Sẽ cập nhật nhanh tới " + remoteHash.Substring(0, 8) + ".", HasConflicts = false, ConflictCount = 0 };
-            string? mergeBase = repo.MergeBase(head.Hash, remoteHash);
-            var merged = Merge.MergeSnapshots(
-                mergeBase == null ? EmptySnapshot() : repo.LoadSnapshot(mergeBase),
-                repo.LoadSnapshot(head.Hash),
-                repo.LoadSnapshot(remoteHash));
+            var merged = SyncService.ComputeMerge(repo, head.Hash, remoteHash);
             return new PullPreview
             {
                 Summary = merged.Conflicts.Count == 0
@@ -173,6 +170,7 @@ namespace CadGit.AutoCAD.Commands
         /// </summary>
         private static void PhaseThree(Document doc, LocalRepo repo)
         {
+            if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_PULL")) return;
             var ed = doc.Editor;
             var settings = PluginSettings.Load();
             var author = RepoServer.AuthorFor(repo) ?? new CommitAuthor(settings.AuthorId, settings.AuthorName);
@@ -193,7 +191,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// Phần "làm" của pha 3 `CG_PULL` (P5-08 tách khỏi hộp thoại): áp bản
+        /// Phần "làm" của pha 3 `CG_PULL` (tách khỏi hộp thoại): áp bản
         /// đã fetch trên luồng chính, trong `LockDocument`, không mạng.
         /// </summary>
         internal static PullResult ApplyPullCore(
@@ -212,10 +210,5 @@ namespace CadGit.AutoCAD.Commands
 
         private static List<string> ParentsOf(LocalRepo repo, string hash) =>
             new List<string>(repo.ReadCommit(hash).Parents);
-
-        private static Snapshot EmptySnapshot() =>
-            new Snapshot(
-                new SortedDictionary<string, LayerInfo>(Utf8StringComparer.Instance),
-                new SortedDictionary<string, SnapshotObject>(Utf8StringComparer.Instance));
     }
 }

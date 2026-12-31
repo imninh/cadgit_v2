@@ -229,12 +229,12 @@ internal static class DtoReader
         {
             var value = token.ToObject<T>();
             if (value == null)
-                throw TreeErrors.BadSchema(what + " rong");
+                throw TreeErrors.BadSchema(what + " rỗng");
             return value;
         }
         catch (Newtonsoft.Json.JsonException ex)
         {
-            throw TreeErrors.BadSchema(what + " sai dang: " + ex.Message);
+            throw TreeErrors.BadSchema(what + " sai dạng: " + ex.Message);
         }
     }
 
@@ -244,12 +244,12 @@ internal static class DtoReader
         {
             var value = token.ToObject<List<T>>();
             if (value == null)
-                throw TreeErrors.BadSchema(what + " rong");
+                throw TreeErrors.BadSchema(what + " rỗng");
             return value;
         }
         catch (Newtonsoft.Json.JsonException ex)
         {
-            throw TreeErrors.BadSchema(what + " sai dang: " + ex.Message);
+            throw TreeErrors.BadSchema(what + " sai dạng: " + ex.Message);
         }
     }
 }

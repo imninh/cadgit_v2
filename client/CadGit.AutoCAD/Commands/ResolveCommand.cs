@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Windows.Forms;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -14,15 +13,14 @@ using CadGit.Core;
 using CadGit.Core.Repo;
 using CadGit.Core.Sync;
 using CadGit.Core.Wt;
-using Newtonsoft.Json.Linq;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace CadGit.AutoCAD.Commands
 {
     /// <summary>
     /// `CG_RESOLVE`: palette xung đột (sửa–sửa, xóa–sửa, sửa–xóa, layer–layer,
-    /// layer-props); chọn dòng tô sáng bản mình (tím) + bóng bản họ + zoom;
-    /// giữ/take/keep-both theo loại; hết thì nhắn merge → commit hai cha. Lựa chọn
+    /// layer-props); chọn dòng thì làm sáng bản của mình + bóng bản gốc (xám) và bản
+    /// của họ (tím) + zoom; giữ/take/keep-both theo loại; hết thì nhắn merge → commit hai cha. Lựa chọn
     /// đã áp được nhớ trong `.cadgit`: mở lại thì điền sẵn, đã giải hết thì hỏi
     /// lời nhắn ngay. "Hủy merge" đưa bản vẽ về HEAD.
     /// </summary>
@@ -36,6 +34,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_RESOLVE")) return;
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 if (!SyncGuard.Check(doc, "trước CG_RESOLVE")) return;
@@ -57,8 +56,15 @@ namespace CadGit.AutoCAD.Commands
             }
         }
 
+        /// <summary>Lúc mở bảng đọc chi tiết tối đa bấy nhiêu mili giây; phần chưa xong hiện dần sau đó.</summary>
+        private const int DetailNowMs = 100;
+
+        /// <summary>Chỉ cho `CG_SELFTEST`: thời gian mở bảng gần nhất.</summary>
+        internal static long LastOpenMsForTest = -1;
+
         public static void OpenPalette(Document doc, LocalRepo repo)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var session = MergeSession.Load(repo);
             if (session == null)
             {
@@ -67,17 +73,23 @@ namespace CadGit.AutoCAD.Commands
             }
             var ui = DocUiRegistry.Get(doc);
             if (ui.Log != null) { ui.Log.Dispose(); ui.Log = null; }
-            // một palette giải xung đột cho mỗi bản vẽ. Trước đây CG_RESOLVE sau
+            // Một palette giải xung đột cho mỗi bản vẽ. Trước đây CG_RESOLVE sau
             // CG_MERGE (hay Áp dụng còn sót) mở thêm palette, palette cũ vẫn hiện danh sách cũ.
             CloseResolvePalette(ui);
             var palette = new ResolvePalette();
             ui.Resolve = palette;
-            var rows = BuildRows(session);
-            var source = new PreviewSource(doc, repo, session);
-            palette.RowSelected += (s, key) => Preview(doc, source, key);
-            palette.PreviewCleared += (s, e) => ui.ResolveOverlay.Clear();
-            palette.ApplyClicked += (s, e) => FromPalette(doc, "Áp dụng", () =>
+            var source = new ConflictSource(repo, session);
+            var rows = source.BuildRows();
+            var handles = new HandleSource(doc, repo);
+            palette.RowSelected += (s, row) =>
             {
+                if (row.Comparison == null) source.ReadDetail(row).ApplyTo(row);
+                PaletteAction.Run(doc, "CG_RESOLVE xem trước", () => Preview(doc, source, handles, row.Key));
+            };
+            palette.PreviewCleared += (s, e) => DocUiRegistry.ClearWhenShown(doc, ui.ResolveOverlay);
+            palette.ApplyClicked += (s, e) => PaletteAction.Run(doc, "CG_RESOLVE Áp dụng", () =>
+            {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_RESOLVE")) return;
                 // Mở lại kho: cấu hình có thể đã đổi từ lúc palette mở.
                 var now = LocalRepo.Open(repo.RepoDir);
                 if (now.ReadMergeHead() != null)
@@ -99,8 +111,9 @@ namespace CadGit.AutoCAD.Commands
                     OpenPalette(doc, now);
                 }
             });
-            palette.AbortClicked += (s, e) => FromPalette(doc, "Hủy merge", () =>
+            palette.AbortClicked += (s, e) => PaletteAction.Run(doc, "CG_RESOLVE Hủy merge", () =>
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_RESOLVE")) return;
                 if (!ConfirmAbort()) return;
                 var now = LocalRepo.Open(repo.RepoDir);
                 if (now.ReadMergeHead() == null)
@@ -122,30 +135,14 @@ namespace CadGit.AutoCAD.Commands
                 if (ui.Resolve == palette)
                 {
                     ui.Resolve = null;
-                    ui.ResolveOverlay.Clear();
+                    DocUiRegistry.ClearWhenShown(doc, ui.ResolveOverlay);
                 }
-                UiThread.Post(palette.Dispose);
+                PaletteAction.DisposeLater(palette);
             };
-            palette.Show(rows);
+            palette.Show(rows, new ConflictDetailLoader(rows, source.ReadDetail, DetailNowMs));
+            LastOpenMsForTest = clock.ElapsedMilliseconds;
             doc.Editor.WriteMessage("\nCòn " + session.Conflicts.Count + " xung đột" +
-                (session.Resolutions.Count > 0 ? " (đã giải " + session.Resolutions.Count + ")" : string.Empty) + ". Chọn dòng để xem, chọn cách giải rồi Áp dụng.\n");
-        }
-
-        /// <summary>
-        /// Chạy phần xử lý nút của palette: ngoài lệnh AutoCAD nên lỗi phải bắt ở đây,
-        /// không để thoát ra luồng giao diện.
-        /// </summary>
-        private static void FromPalette(Document doc, string button, Action action)
-        {
-            try
-            {
-                action();
-            }
-            catch (System.Exception ex)
-            {
-                doc.Editor.WriteMessage("\nLỗi: " + ex.Message + "\n");
-                CadGitLog.Error("CG_RESOLVE " + button + ": " + ex.GetType().Name + ": " + ex.Message);
-            }
+                (session.Resolutions.Count > 0 ? " (đã giải " + session.Resolutions.Count + ")" : string.Empty) + ". Bôi đen một dòng để xem, tick các dòng cần giải, chọn cách giải rồi Áp dụng.\n");
         }
 
         /// <summary>Hỏi trước khi hủy merge (chung cho palette và `CG_CLEANUP`); mặc định là Không.</summary>
@@ -179,41 +176,14 @@ namespace CadGit.AutoCAD.Commands
         /// </summary>
         private static void CloseResolvePalette(DocUi ui)
         {
-            // hình xem trước đi cùng palette. Áp dụng (trước hộp lời nhắn merge,
+            // Hình xem trước đi cùng palette. Áp dụng (trước hộp lời nhắn merge,
             // nên cả khi hủy hộp), mở lại palette đều qua đây.
             ui.ResolveOverlay.Clear();
             var previous = ui.Resolve;
             if (previous == null) return;
             ui.Resolve = null;
             previous.Hide();
-            UiThread.Post(previous.Dispose);
-        }
-
-        private static List<ConflictRow> BuildRows(MergeSession session)
-        {
-            var rows = new List<ConflictRow>();
-            foreach (var conflict in session.Conflicts)
-            {
-                rows.Add(new ConflictRow(
-                    ConflictModel.ChoiceKey(conflict.Oid, conflict.Layer),
-                    ConflictModel.KindText(conflict.Kind),
-                    ConflictModel.Describe(conflict.Oid, conflict.Layer, conflict.Kind),
-                    ConflictModel.ValidChoices(conflict.Kind)));
-            }
-            var pending = new HashSet<string>();
-            foreach (var row in rows) pending.Add(row.Key);
-            foreach (var done in session.Resolutions)
-            {
-                if (pending.Contains(done.Key)) continue;
-                bool isLayer = done.Key.StartsWith("layer:", StringComparison.Ordinal);
-                rows.Add(new ConflictRow(
-                    done.Key,
-                    ConflictModel.KindText(done.Kind),
-                    ConflictModel.Describe(isLayer ? null : done.Key, isLayer ? done.Key.Substring(6) : null, done.Kind),
-                    ConflictModel.ValidChoices(done.Kind),
-                    done.Choice));
-            }
-            return rows;
+            PaletteAction.DisposeLater(previous);
         }
 
         /// <summary>
@@ -230,33 +200,43 @@ namespace CadGit.AutoCAD.Commands
             return choices;
         }
 
-        private static void Preview(Document doc, PreviewSource source, string key)
+        /// <summary>Bản trong bản vẽ được làm sáng; bản gốc là bóng xám, bản của họ là bóng tím.</summary>
+        private static void Preview(Document doc, ConflictSource source, HandleSource handles, string key)
         {
             try
             {
                 var ui = DocUiRegistry.Get(doc);
                 ui.ResolveOverlay.Clear();
-                // Bản của mình trong bản vẽ (tím) + bóng bản của họ.
-                string? handle = source.HandleOf(key);
+                string? handle = handles.HandleOf(key);
+                Newtonsoft.Json.Linq.JObject? @base = null;
+                Newtonsoft.Json.Linq.JObject? theirs = null;
+                try
+                {
+                    (@base, theirs) = source.Ghosts(key);
+                }
+                catch (CoreException ex)
+                {
+                    // Kho thiếu blob thì vẫn xem được bản của mình.
+                    doc.Editor.WriteMessage("\nKhông đọc được bản gốc hoặc bản của họ: " + ex.Message + "\n");
+                }
                 using (doc.LockDocument())
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
-                    if (handle != null)
+                    var ghosts = new GhostFactory(doc.Database, tr);
+                    var shapes = new List<Entity>();
+                    Entity? mine = handle == null ? null
+                        : (Entity)tr.GetObject(doc.Database.GetObjectId(false, new Handle(Convert.ToInt64(handle, 16)), 0), OpenMode.ForRead);
+                    if (mine != null) shapes.Add(mine);
+                    foreach (var (entity, aci) in new[] { (@base, StatusPresentation.TransientAci.OldGhost), (theirs, StatusPresentation.TransientAci.Conflict) })
                     {
-                        var id = doc.Database.GetObjectId(false, new Handle(Convert.ToInt64(handle, 16)), 0);
-                        var entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
-                        CommandHelpers.ZoomToExtents(doc, entity.GeometricExtents);
-                        ui.ResolveOverlay.Highlight(entity);
+                        if (entity == null) continue;
+                        var parts = ghosts.CreateAll(entity);
+                        ui.ResolveOverlay.GhostAll(parts, aci);
+                        shapes.AddRange(parts);
                     }
-                    var theirs = source.TheirsOf(key);
-                    if (theirs != null)
-                    {
-                        var layerTable = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
-                        var ghost = AcadWriter.Create(
-                            (string)theirs["type"]!, (JObject)theirs["geom"]!, (JObject)theirs["props"]!,
-                            doc.Database, tr, layerTable["0"]);
-                        ui.ResolveOverlay.Ghost(ghost, StatusPresentation.TransientAci.Conflict);
-                    }
+                    var extents = GhostFactory.Union(shapes);
+                    if (extents.HasValue) CommandHelpers.ZoomToExtents(doc, extents.Value);
+                    if (mine != null) ui.ResolveOverlay.Highlight(mine);
                     tr.Commit();
                 }
             }
@@ -267,22 +247,19 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// Dữ liệu xem trước của một palette: bảng `oid` → handle dựng lúc mở và cây
-        /// của họ đọc một lần, thay vì quét bản vẽ và đọc cây ở mỗi lần bấm dòng.
+        /// Tìm entity trong bản vẽ theo `oid`: bảng `oid` → handle dựng lúc mở palette,
+        /// thay vì quét bản vẽ ở mỗi lần bấm dòng.
         /// </summary>
-        private sealed class PreviewSource
+        private sealed class HandleSource
         {
             private readonly Document _doc;
             private readonly LocalRepo _repo;
-            private readonly MergeSession _session;
             private IReadOnlyDictionary<string, string> _handles;
-            private Snapshot? _theirs;
 
-            public PreviewSource(Document doc, LocalRepo repo, MergeSession session)
+            public HandleSource(Document doc, LocalRepo repo)
             {
                 _doc = doc;
                 _repo = repo;
-                _session = session;
                 _handles = Scan();
             }
 
@@ -305,26 +282,10 @@ namespace CadGit.AutoCAD.Commands
                     return entity.Oid == oid && _repo.Config.TrackedLayers.Contains(entity.LayerKey);
                 return false;
             }
-
-            /// <summary>Bản của họ, null khi họ đã xóa hoặc kho thiếu dữ liệu.</summary>
-            public JObject? TheirsOf(string key)
-            {
-                if (key.StartsWith("layer:", StringComparison.Ordinal)) return null;
-                try
-                {
-                    _theirs ??= _repo.LoadSnapshot(_session.Theirs);
-                    if (!_theirs.Objects.TryGetValue(key, out SnapshotObject? state) || state == null) return null;
-                    return EntityConverter.FromBlob(_repo.Objects.Get(state.Blob).Body);
-                }
-                catch (System.Exception)
-                {
-                    return null;
-                }
-            }
         }
 
         /// <summary>
-        /// Phần "làm" của nút Áp dụng (P5-14 tách khỏi palette): giải các xung
+        /// Phần "làm" của nút Áp dụng (tách khỏi palette): giải các xung
         /// đột đã chọn và áp kết quả lên bản vẽ. Dùng chung với `CG_SELFTEST`.
         /// </summary>
         internal static void ResolveChoices(Document doc, LocalRepo repo, IReadOnlyDictionary<string, ConflictChoice> choices)
@@ -339,7 +300,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// Phần "làm" sau hộp lời nhắn merge (P5-14 tách khỏi hộp thoại): commit
+        /// Phần "làm" sau hộp lời nhắn merge (tách khỏi hộp thoại): commit
         /// hai cha, xóa `MERGE_HEAD`, ghi điểm đồng bộ. Dùng chung với `CG_SELFTEST`.
         /// </summary>
         internal static string FinishMergeCore(Document doc, LocalRepo repo, string message, CommitAuthor author)

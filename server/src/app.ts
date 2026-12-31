@@ -73,7 +73,7 @@ function shouldCompress(req: Request, res: Response): boolean {
  * Tạo app Express.
  *
  * `register` cho phép gắn route trước khi bật handler 404 (dùng bởi test và
- * bởi các task sau khi thêm route nghiệp vụ).
+ * khi thêm route nghiệp vụ).
  */
 export function createApp(
   config: Config,

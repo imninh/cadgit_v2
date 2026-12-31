@@ -27,7 +27,7 @@ public sealed class WtEntity
     /// <summary>Thuộc tính (màu, linetype, lineweight); có thể vắng.</summary>
     public JObject? Props => _buildProps == null ? _props : _buildProps();
 
-    /// <summary>True khi kiểu không nằm trong 10 kiểu của spec/format.md §6.</summary>
+    /// <summary>True khi entity không ghi được thành object của spec/format.md §6.</summary>
     public bool Unsupported { get; }
 
     /// <summary>Lý do không đọc/chuyển được entity (null khi chỉ là kiểu chưa hỗ trợ).</summary>

@@ -238,7 +238,7 @@ public class ClientTests
     public async Task PutObjects_CommitChaDungTruocCon_DuHashNguoc()
     {
         // Child hash nho hon parent: sap theo bam se dao; client phai topo lai
-        // (spec/protocol.md §3 buoc 5; P4-01 S11 flake).
+        // (spec/protocol.md §3 buoc 5).
         var handler = new FakeHandler();
         handler.EnqueueJson(HttpStatusCode.OK, JObject.Parse("{\"accepted\":2,\"existing\":0}"));
         using var client = new CadGitClient("http://x", "token", handler);

@@ -6,6 +6,8 @@ cadgit là hệ thống quản lý phiên bản cho bản vẽ AutoCAD, làm vi�
 
 Kho này gồm toàn bộ mã nguồn của hệ thống và mã vẽ các hình trong bài báo *cadgit: Object-Level Version Control and Collaboration for AutoCAD Drawings*.
 
+Nhánh `main` là bản mới nhất. Bài báo mô tả bản được gắn nhãn [`et4250e`](https://github.com/imninh/cadgit_v2/tree/et4250e). Từ đó đến nay cadgit có thêm khối (block), gộp riêng hình dạng và từng thuộc tính, và chỉ vẽ lại những ô bản đồ có thay đổi. Mã vẽ hình giống nhau ở cả hai bản.
+
 | Bạn muốn | Xem mục | Cần cài |
 |---|---|---|
 | Vẽ lại các hình trong bài báo | [1](#1-vẽ-lại-các-hình-trong-bài-báo) | Python 3.10 trở lên |
@@ -43,7 +45,7 @@ Các hình "số đo" được vẽ từ kết quả đã đo và lưu trong `da
 Mở Docker Desktop, rồi chạy ở thư mục gốc của kho:
 
 ```sh
-docker compose -f docker-compose.demo.yml up -d
+docker compose -f docker-compose.demo.yml up -d --build
 docker compose -f docker-compose.demo.yml logs seed
 ```
 
@@ -51,10 +53,10 @@ Lần đầu mất vài phút để tải và dựng image. Lệnh thứ hai in 
 
 Nên đăng nhập bằng `quan-ly` rồi xem:
 
-- `mo-than-a/hien-trang`: lịch sử nhiều năm, nhánh và merge. Mở tab Commits, chọn một commit để thấy thay đổi trên bản đồ.
+- `mo-than-a/hien-trang`: lịch sử nhiều năm, nhánh và merge. Mở tab Commit, chọn một commit để thấy thay đổi trên bản đồ.
 - `mo-than-a/du-an`: nhiều đội cùng làm trên các lớp khác nhau.
 
-Đăng nhập bằng `tham-do` để xem `tham-do/pr-thu-p7-02`: các pull request mẫu, trong đó có xung đột.
+Đăng nhập bằng `tham-do` để xem `tham-do/khao-sat-diem`: các pull request mẫu, trong đó có xung đột.
 
 ```sh
 docker compose -f docker-compose.demo.yml down       # tắt, giữ dữ liệu
@@ -74,7 +76,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package-plugin.ps1
 
 Chép thư mục `dist\cadgit.bundle` vào `%APPDATA%\Autodesk\ApplicationPlugins\` rồi mở lại AutoCAD. Plugin chưa ký số nên AutoCAD sẽ hỏi trước khi nạp, và Windows có bật Smart App Control có thể chặn.
 
-Để kết nối, tạo token trên web (menu người dùng, mục Tokens), gõ `CG_CONFIG` để nhập địa chỉ máy chủ và `CG_LOGIN` để nhập token.
+Để kết nối, tạo token trên web (menu người dùng, mục Token), gõ `CG_CONFIG` để nhập địa chỉ máy chủ và `CG_LOGIN` để nhập token.
 
 | Việc | Lệnh trong AutoCAD |
 |---|---|
@@ -121,7 +123,7 @@ Máy chủ chạy ở <http://127.0.0.1:3400>, web ở <http://localhost:5180>. 
 | Kiểm thử | Lệnh |
 |---|---|
 | Lõi TypeScript | `cd core-ts; npm test` |
-| Máy chủ (cần cơ sở dữ liệu đang chạy) | `cd server; npm test` |
+| Máy chủ (cần `db` và `mailpit` đang chạy) | `cd server; npm test` |
 | Web | `cd web; npm test` |
 | Thư viện C# (chạy trong Docker) | `powershell -ExecutionPolicy Bypass -File scripts\test-csharp.ps1` |
 | Từ dòng lệnh C# tới máy chủ thật | `powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1` |
@@ -136,7 +138,7 @@ dòng lệnh cadgit ──────┘                      ▲
                                  web (React, OpenLayers)
 ```
 
-Mỗi đối tượng được đưa về một dạng JSON chuẩn rồi băm SHA-256; hai đối tượng giống nhau luôn có cùng mã băm. Một commit trỏ tới cây các mã băm và tới commit cha. Khi push, chỉ những phần máy chủ chưa có mới được gửi đi. Khi hai người cùng làm, cadgit gộp ba chiều theo từng đối tượng: phần sửa ở các đối tượng khác nhau được gộp tự động, còn khi hai bên sửa khác nhau trên cùng một đối tượng thì người dùng chọn.
+Mỗi đối tượng được đưa về một dạng JSON chuẩn rồi băm SHA-256; hai đối tượng giống nhau luôn có cùng mã băm. Một commit trỏ tới cây các mã băm và tới commit cha. Khi push, chỉ những phần máy chủ chưa có mới được gửi đi. Khi hai người cùng làm, cadgit gộp ba chiều theo từng đối tượng: phần sửa ở các đối tượng khác nhau được gộp tự động, còn trên cùng một đối tượng thì lớp, hình dạng và từng thuộc tính được gộp riêng. Người dùng chỉ phải chọn khi hai bên sửa cùng một phần theo hai cách khác nhau, hoặc khi một bên xóa đối tượng mà bên kia sửa.
 
 Quy tắc này được viết hai lần, bằng C# cho plugin và dòng lệnh, bằng TypeScript cho máy chủ và web. Cả hai cùng được kiểm bằng bộ mẫu trong `spec/vectors/`.
 
@@ -153,8 +155,8 @@ Quy tắc này được viết hai lần, bằng C# cho plugin và dòng lệnh,
 
 ## Giới hạn hiện tại
 
-- Quản lý phiên bản 10 kiểu đối tượng: Line, Point, Circle, Arc, Ellipse, LWPolyline, Polyline 2D và 3D, Text, MText. Các kiểu khác được cảnh báo và giữ nguyên trong bản vẽ.
-- Khi hai bên sửa khác nhau trên cùng một đối tượng, cadgit không trộn từng thuộc tính mà yêu cầu chọn một bản hoặc giữ cả hai.
+- Quản lý phiên bản 11 kiểu đối tượng: Line, Point, Circle, Arc, Ellipse, LWPolyline, Polyline 2D và 3D, Text, MText và khối chèn (BlockReference). Khối lồng nhau, khối động và khối có thuộc tính chưa được hỗ trợ. Các kiểu khác được cảnh báo và giữ nguyên trong bản vẽ.
+- Khi hai bên cùng sửa hình dạng của một đối tượng theo hai cách khác nhau, cadgit không trộn hình mà yêu cầu chọn một bản hoặc giữ cả hai.
 - Máy chủ không nhận force push, nên lịch sử đã đẩy lên không bị ghi đè.
 - Chưa hỗ trợ AutoCAD 2025 trở lên.
 

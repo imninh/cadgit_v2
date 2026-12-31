@@ -13,8 +13,8 @@ using Xunit;
 namespace CadGit.Core.Tests.Sync;
 
 /// <summary>
-/// lời từ chối switch liệt kê đủ object chặn; object của layer vừa
-/// bỏ theo dõi là deleted (plan §4); pull layer mới không bị coi là deleted.
+/// Lời từ chối switch liệt kê đủ object chặn; object của layer vừa
+/// bỏ theo dõi là deleted; pull layer mới không bị coi là deleted.
 /// Dữ liệu là fixture tự dựng (Line trên layer A, B).
 /// </summary>
 public class SwitchUntrackTests : IDisposable

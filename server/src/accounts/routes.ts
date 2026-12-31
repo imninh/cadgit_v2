@@ -68,7 +68,7 @@ export function accountRoutes(pool: Pool, options: RouteOptions): Router {
     anonymousRateLimit(options.anonRateLimitPerMinute),
     async (req: Request, res: Response) => {
     // Hồ sơ công khai: người dùng trước, tổ chức sau (spec: "người dùng
-    // hoặc tổ chức", cho trang hồ sơ `/:owner` ở P6-11).
+    // hoặc tổ chức", cho trang hồ sơ `/:owner`).
     const user = await findUserByLogin(pool, String(req.params.login ?? ''));
     if (user !== undefined) {
       res.json(toAccount(user));

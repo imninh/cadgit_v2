@@ -12,7 +12,7 @@ using Xunit;
 namespace CadGit.E2E.Scenarios;
 
 /// <summary>
-/// 5 kịch bản e2e chạy trên DXF thật (nhãn E2E-Dxf, task P4-02 bước 6):
+/// 5 kịch bản e2e chạy trên DXF thật (nhãn E2E-Dxf):
 /// S01, S02, S03, S09, S10. Mỗi test một repo riêng, không dùng chung trạng thái.
 /// </summary>
 [Collection("e2e")]
@@ -131,7 +131,7 @@ public class DxfScenarios
         var gocHandle = a.Repo.ReadIndex()[VirtualUser.Oid1].Handle;
 
         // COPY: thêm entity cùng oid (handle do netDxf tự gán, khác nhau).
-        // Bản gốc khớp handle trong index nên giữ oid, không cảnh báo (plan §6.1);
+        // Bản gốc khớp handle trong index nên giữ oid, không cảnh báo;
         // bản copy thành New.
         a.WriteEntities(VirtualUser.LayerDoc(),
             VirtualUser.LineEntity("101", "A", VirtualUser.Oid1, 5.0),
@@ -165,7 +165,7 @@ public class DxfScenarios
         await a.PushAsync();
         var gocBlob = a.Repo.LoadSnapshot(a.Repo.Refs.ReadHead().Hash!).Objects[VirtualUser.Oid1].Blob;
 
-        // Mất index (plan §6.1: không xác định được entity gốc).
+        // Mất index (không xác định được entity gốc).
         var indexPath = Path.Combine(Path.GetDirectoryName(a.WtPath)!, "repo.cadgit", "index.json");
         Assert.True(File.Exists(indexPath));
         File.Delete(indexPath);
@@ -183,7 +183,7 @@ public class DxfScenarios
         var copy = Assert.Single(status.Items);
         Assert.Equal(StatusKind.New, copy.Kind);
         Assert.Equal(handles[1], copy.Handle);
-        Assert.EndsWith("giu handle " + handles[0], Assert.Single(status.Warnings));
+        Assert.EndsWith("giữ handle " + handles[0], Assert.Single(status.Warnings));
 
         await a.CommitAllAsync("copy");
         var snap = a.Repo.LoadSnapshot(a.Repo.Refs.ReadHead().Hash!);

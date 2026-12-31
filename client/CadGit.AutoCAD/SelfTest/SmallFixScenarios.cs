@@ -27,7 +27,7 @@ using Presentation = CadGit.AutoCAD.Mapping.StatusPresentation;
 namespace CadGit.AutoCAD.SelfTest
 {
     /// <summary>
-    /// Kịch bản của P5-25 cho suite `commands`. Lỗi được gom
+    /// Kịch bản cho suite `commands`. Lỗi được gom
     /// lại tới cuối kịch bản, để một lần chạy trên mã cũ cho thấy hết các mục hỏng.
     /// </summary>
     internal static class SmallFixScenarios
@@ -63,7 +63,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// B9: trong CG_LOG, "Revert mục đã chọn" chạy được với object đã sửa (khóa của mục status
+        /// Trong CG_LOG, "Revert mục đã chọn" chạy được với object đã sửa (khóa của mục status
         /// là `handle:`); "Diff với bản làm việc" so với commit đang chọn; lỗi trong nút của
         /// CG_LOG và nút "Làm mới" của CG_STATUS thành dòng báo lỗi, không thoát ra luồng giao diện.
         /// </summary>
@@ -141,7 +141,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// đóng palette bằng nút X của khung xóa hình tạm và bỏ palette, kể cả khi bản vẽ khác
+        /// Đóng palette bằng nút X của khung xóa hình tạm và bỏ palette, kể cả khi bản vẽ khác
         /// đang hiện; bấm đúp một dòng của CG_DIFF đưa khung nhìn tới object.
         /// </summary>
         internal static async Task PaletteCloseAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -202,7 +202,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// C2: đổi máy chủ không gửi token cũ sang máy chủ mới; kho nhớ máy chủ của nó và lệnh
+        /// Đổi máy chủ không gửi token cũ sang máy chủ mới; kho nhớ máy chủ của nó và lệnh
         /// mạng đi tới đó, nói rõ khi khác máy chủ đang cấu hình; đăng nhập hỏng không làm mất
         /// token tốt; tệp token kiểu cũ (một token) vẫn dùng được với máy chủ đang cấu hình.
         /// </summary>
@@ -212,7 +212,7 @@ namespace CadGit.AutoCAD.SelfTest
             await CommandScenarios.EnsureLoggedInAsync(ctx, r).ConfigureAwait(false);
             string real = ctx.ServerUrl.TrimEnd('/');
             string remote = ctx.RequireRemote();
-            // Tệp token như bản trước P5-25 ghi: base64 của DPAPI của đúng một token.
+            // Tệp token như bản cũ ghi: base64 của DPAPI của đúng một token.
             byte[] legacy = ProtectedData.Protect(Encoding.UTF8.GetBytes(ctx.Token), null, DataProtectionScope.CurrentUser);
             File.WriteAllBytes(CredentialStore.FilePath(), Encoding.ASCII.GetBytes(Convert.ToBase64String(legacy)));
 
@@ -274,7 +274,7 @@ namespace CadGit.AutoCAD.SelfTest
             ThrowIfAny(failures);
         }
 
-        /// <summary>D1: CG_PUSH, CG_CLONE, CG_FETCH, CG_PULL báo số object trong hộp tiến trình.</summary>
+        /// <summary>CG_PUSH, CG_CLONE, CG_FETCH, CG_PULL báo số object trong hộp tiến trình.</summary>
         internal static async Task ProgressAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
         {
             var failures = new List<string>();
@@ -323,7 +323,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// tắt tự QSAVE ở CG_CONFIG thì CG_COMMIT không QSAVE; bỏ tick dòng layer mới mà vẫn
+        /// Tắt tự QSAVE ở CG_CONFIG thì CG_COMMIT không QSAVE; bỏ tick dòng layer mới mà vẫn
         /// tick object của nó thì hộp Commit nói rõ và chưa đóng.
         /// </summary>
         internal static async Task AutoSaveLayerAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -386,7 +386,7 @@ namespace CadGit.AutoCAD.SelfTest
             ThrowIfAny(failures);
         }
 
-        /// <summary>D3: danh sách của CG_CLONE có kho chỉ được đọc và clone được; CG_INIT vẫn chỉ liệt kê kho được ghi.</summary>
+        /// <summary>Danh sách của CG_CLONE có kho chỉ được đọc và clone được; CG_INIT vẫn chỉ liệt kê kho được ghi.</summary>
         internal static async Task CloneReadonlyAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
         {
             var failures = new List<string>();

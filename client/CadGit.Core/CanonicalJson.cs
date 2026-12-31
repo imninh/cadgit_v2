@@ -84,7 +84,7 @@ public static class CanonicalJson
     /// Từ chối surrogate lẻ: high phải có low theo sau, low không được đứng một mình.
     /// Cặp hợp lệ (kể cả emoji ngoài mặt phẳng cơ bản) được chấp nhận.
     /// </summary>
-    private static void CheckNoLoneSurrogates(string value, string message)
+    internal static void CheckNoLoneSurrogates(string value, string message)
     {
         for (int i = 0; i < value.Length; i++)
         {
@@ -114,15 +114,15 @@ public static class CanonicalJson
                 if (raw is long l)
                 {
                     if (Math.Abs(l) > Numbers.MaxSafeInteger)
-                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "so nguyen vuot 2^53 - 1");
+                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "số nguyên vượt 2^53 - 1");
                 }
                 else if (raw is BigInteger)
                 {
-                    throw new CoreException(CoreErrorCode.NumberOutOfRange, "so nguyen vuot 2^53 - 1");
+                    throw new CoreException(CoreErrorCode.NumberOutOfRange, "số nguyên vượt 2^53 - 1");
                 }
                 else
                 {
-                    throw new CoreException(CoreErrorCode.NumberOutOfRange, "so nguyen vuot 2^53 - 1");
+                    throw new CoreException(CoreErrorCode.NumberOutOfRange, "số nguyên vượt 2^53 - 1");
                 }
                 break;
             case JTokenType.Array:
@@ -163,9 +163,9 @@ public static class CanonicalJson
                     var rawInteger = ((JValue)value).Value;
                     long l;
                     if (rawInteger is long lv) l = lv;
-                    else throw new CoreException(CoreErrorCode.NumberOutOfRange, "so vuot 2^53 - 1");
+                    else throw new CoreException(CoreErrorCode.NumberOutOfRange, "số vượt 2^53 - 1");
                     if (Math.Abs(l) > Numbers.MaxSafeInteger)
-                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "so vuot 2^53 - 1");
+                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "số vượt 2^53 - 1");
                     sb.Append(l.ToString(CultureInfo.InvariantCulture));
                     break;
                 }
@@ -175,11 +175,11 @@ public static class CanonicalJson
                     // không nguyên → not_canonical; nguyên nhưng vượt miền → number_out_of_range.
                     double d = ((JValue)value).Value<double>();
                     if (double.IsNaN(d) || double.IsInfinity(d))
-                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "so phai la so huu han");
+                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "số phải là số hữu hạn");
                     if (d != Math.Truncate(d))
                         throw new CoreException(CoreErrorCode.NotCanonical, "chỉ được ghi số nguyên");
                     if (Math.Abs(d) > Numbers.MaxSafeInteger)
-                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "so vuot 2^53 - 1");
+                        throw new CoreException(CoreErrorCode.NumberOutOfRange, "số vượt 2^53 - 1");
                     long l = (long)d;
                     sb.Append((l == 0 ? 0 : l).ToString(CultureInfo.InvariantCulture));
                     break;

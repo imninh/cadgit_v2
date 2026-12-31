@@ -4,7 +4,7 @@ import type {Change, DiffGeoJSON} from '../api/client';
 import {translate} from '../i18n/LocaleContext';
 
 /**
- * Kiểu tập diff và cách thể hiện (quy tắc giao diện §7.3: không chỉ
+ * Kiểu tập diff và cách thể hiện (không chỉ
  * dựa vào màu — mỗi loại có màu + nét + biểu tượng + nhãn chữ).
  *
  * Màu lấy từ thang Primer đã công bố (bản light), gom một chỗ như ngoại lệ

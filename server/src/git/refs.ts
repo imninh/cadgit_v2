@@ -196,7 +196,7 @@ export async function updateRef(
     update.new,
   ]);
   await writeRefLog(client, repoId, update, update.old, update.new);
-  // chỉ nhánh mặc định mới sinh cờ ảnh hưởng theo không gian.
+  // Chỉ nhánh mặc định mới sinh cờ ảnh hưởng theo không gian.
   if (update.ref === `refs/heads/${defaultBranch}`) {
     await recordImpactSafely(client, repoId, update.old, update.new);
   }
@@ -213,7 +213,7 @@ export async function updateRef(
       ...(update.asSiteAdmin ? { asSiteAdmin: true } : {}),
     },
   });
-  // thông báo theo layer, một lần cho cả khoảng (cũ, mới]; chỉ nhánh mặc định.
+  // Thông báo theo layer, một lần cho cả khoảng (cũ, mới]; chỉ nhánh mặc định.
   if (update.ref === `refs/heads/${defaultBranch}`) {
     await notifyLayerChangesSafely(client, repoId, update.userId, update.old, update.new);
   }

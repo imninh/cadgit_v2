@@ -112,7 +112,7 @@ namespace CadGit.AutoCAD.Commands
                         DocUiRegistry.ClearWhenShown(doc, ui.StatusOverlay);
                     }
                     // Sự kiện chạy từ chính palette: giải phóng sau.
-                    UiThread.Post(palette.Dispose);
+                    PaletteAction.DisposeLater(palette);
                 };
             }
             ui.Status.Show(groups, result.Warnings, unsupportedSummary);

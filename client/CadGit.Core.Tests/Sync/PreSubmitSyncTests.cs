@@ -13,7 +13,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Sync;
 
-/// <summary>tên nhánh đụng nhau trên máy chủ (6), nhánh chỉ có ở origin (9), fetch không tải lại lịch sử (13).</summary>
+/// <summary>Tên nhánh đụng nhau trên máy chủ, nhánh chỉ có ở origin, fetch không tải lại lịch sử.</summary>
 public class PreSubmitSyncTests : WtTestBase
 {
     private readonly FakeCadGitClient _fake = new FakeCadGitClient();
@@ -77,7 +77,6 @@ public class PreSubmitSyncTests : WtTestBase
         return (repo, path);
     }
 
-    // ---------------------------------------------------------------- mục 1
 
     private async Task<(LocalRepo Repo, AttachPoint Point)> Attach(string name, string? commit, string? branch)
     {
@@ -88,7 +87,7 @@ public class PreSubmitSyncTests : WtTestBase
     }
 
     [Fact]
-    public async Task M1_GanLai_BanVeCuHonHaiCommit_StatusSach_PullLayDu()
+    public async Task GanLai_BanVeCuHonHaiCommit_StatusSach_PullLayDu()
     {
         var a = MachineA(3);
         var old = await CommitPush(a, "goc");
@@ -129,7 +128,7 @@ public class PreSubmitSyncTests : WtTestBase
     [InlineData("main")]
     [InlineData("")]
     [InlineData("nhanh da xoa")]
-    public async Task M1_GanLai_BanVeONhanhPhu_TimDungNhanh_DuTenDaLuuCu(string savedBranch)
+    public async Task GanLai_BanVeONhanhPhu_TimDungNhanh_DuTenDaLuuCu(string savedBranch)
     {
         var a = MachineA();
         await CommitPush(a, "goc");
@@ -151,7 +150,7 @@ public class PreSubmitSyncTests : WtTestBase
     }
 
     [Fact]
-    public async Task M1_GanLai_KhongThayCommit_BaoKhongThay_ChuaGanGi()
+    public async Task GanLai_KhongThayCommit_BaoKhongThay_ChuaGanGi()
     {
         var a = MachineA();
         var head = await CommitPush(a, "goc");
@@ -165,10 +164,9 @@ public class PreSubmitSyncTests : WtTestBase
         }
     }
 
-    // ---------------------------------------------------------------- mục 9
 
     [Fact]
-    public async Task M9_ChuyenSangNhanhChiCoOOrigin_TaoNhanhCucBo()
+    public async Task ChuyenSangNhanhChiCoOOrigin_TaoNhanhCucBo()
     {
         var a = MachineA();
         await CommitPush(a, "goc");
@@ -189,7 +187,7 @@ public class PreSubmitSyncTests : WtTestBase
     }
 
     [Fact]
-    public async Task M9_GopNhanhChiCoOOrigin()
+    public async Task GopNhanhChiCoOOrigin()
     {
         var a = MachineA();
         await CommitPush(a, "goc");
@@ -208,7 +206,7 @@ public class PreSubmitSyncTests : WtTestBase
     }
 
     [Fact]
-    public async Task M9_NhanhBanDo_KhongTaoNhanhCucBo()
+    public async Task NhanhBanDo_KhongTaoNhanhCucBo()
     {
         var a = MachineA();
         await CommitPush(a, "goc");
@@ -227,7 +225,7 @@ public class PreSubmitSyncTests : WtTestBase
     }
 
     [Fact]
-    public async Task M9_KhoCuCoTenNhanhMaChuaCoObject_BaoCanFetch()
+    public async Task KhoCuCoTenNhanhMaChuaCoObject_BaoCanFetch()
     {
         var a = MachineA();
         await CommitPush(a, "goc");
@@ -240,12 +238,11 @@ public class PreSubmitSyncTests : WtTestBase
         Assert.Contains("phu", error.Message);
     }
 
-    // ---------------------------------------------------------------- mục 6
 
     [Theory]
     [InlineData("main", "Main")]
     [InlineData("dev", "dev/x")]
-    public async Task M6_MayChuDaCoHaiTenDungDo_FetchVaCloneVanDung_BaoRoHaiTen(string first, string second)
+    public async Task MayChuDaCoHaiTenDungDo_FetchVaCloneVanDung_BaoRoHaiTen(string first, string second)
     {
         var a = MachineA();
         var head = await CommitPush(a, "goc");
@@ -270,7 +267,7 @@ public class PreSubmitSyncTests : WtTestBase
     }
 
     [Fact]
-    public async Task M6_NhanhCuTrenMayChuDaXoa_NhuongChoTenMoi()
+    public async Task NhanhCuTrenMayChuDaXoa_NhuongChoTenMoi()
     {
         var a = MachineA();
         var head = await CommitPush(a, "goc");
@@ -287,10 +284,9 @@ public class PreSubmitSyncTests : WtTestBase
         Assert.Empty(_ui.Warnings);
     }
 
-    // ---------------------------------------------------------------- mục 13
 
     [Fact]
-    public async Task M13_FetchKhiHeadChuaPush_KhongTaiLaiLichSu()
+    public async Task FetchKhiHeadChuaPush_KhongTaiLaiLichSu()
     {
         const int objects = 200;
         var a = MachineA(objects);

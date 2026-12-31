@@ -1,5 +1,5 @@
 import {CheckIcon, CopyIcon} from '@primer/octicons-react';
-import {Box, Button, ButtonGroup, IconButton, Label, Link, Text, Truncate} from '@primer/react';
+import {Box, Button, ButtonGroup, Checkbox, IconButton, Label, Link, Text, Truncate} from '@primer/react';
 import {useState} from 'react';
 import {Link as RouterLink} from 'react-router-dom';
 
@@ -20,10 +20,13 @@ export function CommitRow({
   owner,
   repo,
   commit,
+  selection,
 }: {
   owner: string;
   repo: string;
   commit: CommitSummary;
+  /** Ô chọn để so sánh hai commit (chỉ trang Commits). */
+  selection?: {checked: boolean; disabled: boolean; onToggle: () => void};
 }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
@@ -41,6 +44,19 @@ export function CommitRow({
 
   return (
     <Box sx={{display: 'flex', alignItems: 'center', gap: 2, height: `${ROW_HEIGHT}px`, minWidth: 0}}>
+      {selection !== undefined ? (
+        <Box sx={{flexShrink: 0, display: 'flex'}}>
+          <Checkbox
+            checked={selection.checked}
+            disabled={selection.disabled}
+            onChange={selection.onToggle}
+            aria-label={t('history.commits.select.rowLabel', {
+              hash: commit.hash.slice(0, 8),
+              message: commit.message.split('\n')[0] ?? '',
+            })}
+          />
+        </Box>
+      ) : null}
       <Avatar login={commit.author.login ?? commit.author.name} kind="user" size={20} />
       <Box sx={{minWidth: 0, flexGrow: 1}}>
         <Box sx={{display: 'flex', alignItems: 'center', gap: 2, minWidth: 0}}>
@@ -56,7 +72,7 @@ export function CommitRow({
           ) : null}
           <ForeignLayersLabel layers={commit.foreignLayers} />
         </Box>
-        <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block'}}>
+        <Text sx={{color: 'fg.muted', fontSize: 1, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
           {commit.author.name}
           {pushedByOther ? t('history.commitRow.pushedBy', {login: pushedBy as string}) : null} ·{' '}
           <RelativeTime datetime={commit.time} />
@@ -79,6 +95,7 @@ export function CommitRow({
           {commit.hash.slice(0, 8)}
         </Button>
         <IconButton
+          sx={{display: ['none', 'inline-grid']}}
           size="small"
           variant="invisible"
           icon={copied ? CheckIcon : CopyIcon}
@@ -93,6 +110,7 @@ export function CommitRow({
           size="small"
           variant="invisible"
           aria-label={t('history.commitRow.viewDrawingLabel', {hash: commit.hash.slice(0, 8)})}
+          sx={{display: ['none', 'inline-flex']}}
         >
           {t('history.commitRow.viewDrawing')}
         </Button>

@@ -14,7 +14,6 @@ public static class LicenseText
     public const string Eula =
         "Giấy phép sử dụng cadgit - bản tự cài, CLI, plugin, desktop (bản nháp)\n" +
         "\n" +
-        "Bản nháp để chủ dự án duyệt, chưa qua tư vấn pháp lý, không thay cho tư vấn pháp lý.\n" +
         "Mã nguồn cadgit là mã nguồn đóng (không công bố).\n" +
         "\n" +
         "1. Được phép\n" +

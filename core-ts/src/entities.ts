@@ -14,14 +14,18 @@
 
 import { z } from 'zod';
 
+import { canonicalize, compareCodePoints } from './canonical.js';
 import { CoreError } from './errors.js';
-import { DEFAULT_NORMAL_Q9, MAX_SAFE_INTEGER } from './numbers.js';
+import { DEFAULT_NORMAL_Q9, MAX_SAFE_INTEGER, Q9_SCALE } from './numbers.js';
 import {
+  isBlockName,
   isEntityColor,
   isEntityLineweight,
   isEntityLinetype,
   isFoldedName,
+  isLayerName,
   isLinetypeName,
+  layerKey,
 } from './names.js';
 
 /** Thân blob tối đa 1 MiB (`spec/format.md` §6). */
@@ -32,6 +36,9 @@ export const MAX_CONTENTS_LENGTH = 100000;
 
 /** Số đỉnh tối đa 100.000 (`spec/format.md` §6). */
 export const MAX_VERTICES = 100000;
+
+/** Số phần tối đa của một `BlockReference` (`spec/format.md` §6). */
+export const MAX_BLOCK_PARTS = 2000;
 
 /** Giá trị mặc định của `widthFactor` sau khi lượng tử. */
 export const DEFAULT_WIDTH_FACTOR_Q9 = 1000000000;
@@ -320,8 +327,8 @@ const wtMTextGeom = z.object({
 });
 
 // ---------------------------------------------------------------- entity
-/** Mười kiểu entity được hỗ trợ ở phiên bản 1 (`spec/format.md` §6). */
-export const ENTITY_TYPES = [
+/** Mười kiểu entity đơn: đứng riêng, hoặc làm một phần của `BlockReference` (`spec/format.md` §6). */
+export const SIMPLE_ENTITY_TYPES = [
   'Line',
   'Point',
   'Circle',
@@ -334,11 +341,155 @@ export const ENTITY_TYPES = [
   'MText',
 ] as const;
 
+/** Tên kiểu entity đơn. */
+export type SimpleEntityType = (typeof SIMPLE_ENTITY_TYPES)[number];
+
+/** Các kiểu entity được hỗ trợ (`spec/format.md` §6). */
+export const ENTITY_TYPES = [...SIMPLE_ENTITY_TYPES, 'BlockReference'] as const;
+
 /** Tên kiểu entity. */
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
-/** Thân blob của một entity: `{"geom":…,"props":…,"type":…,"v":1}`. */
-export const blobEntitySchema = z.discriminatedUnion('type', [
+const blobGeoms = {
+  Line: blobLineGeom,
+  Point: blobPointGeom,
+  Circle: blobCircleGeom,
+  Arc: blobArcGeom,
+  Ellipse: blobEllipseGeom,
+  LWPolyline: blobLwPolylineGeom,
+  Polyline2d: blobPolyline2dGeom,
+  Polyline3d: blobPolyline3dGeom,
+  Text: blobTextGeom,
+  MText: blobMTextGeom,
+};
+
+const wtGeoms = {
+  Line: wtLineGeom,
+  Point: wtPointGeom,
+  Circle: wtCircleGeom,
+  Arc: wtArcGeom,
+  Ellipse: wtEllipseGeom,
+  LWPolyline: wtLwPolylineGeom,
+  Polyline2d: wtPolyline2dGeom,
+  Polyline3d: wtPolyline3dGeom,
+  Text: wtTextGeom,
+  MText: wtMTextGeom,
+};
+
+// ---------------------------------------------------------------- khối chèn
+/** Một phần của khối: `[type, layer, geom, props]` (`spec/format.md` §6.1). */
+type PartsOf<Geoms extends Record<SimpleEntityType, unknown>, Props> = {
+  [T in SimpleEntityType]: [T, string, Geoms[T], Props];
+}[SimpleEntityType];
+
+/**
+ * Schema của một phần, chọn theo phần tử 0. Không dùng `z.union`: nó thử lần lượt cả
+ * mười kiểu cho mỗi phần, và khi sai thì báo lỗi của cả mười.
+ */
+function partSchema<Output, Input>(
+  geoms: Record<SimpleEntityType, z.ZodType>,
+  layer: z.ZodType,
+  props: z.ZodType,
+): z.ZodType<Output, Input> {
+  const byType = new Map<unknown, z.ZodType>(
+    SIMPLE_ENTITY_TYPES.map((type) => [type, z.tuple([z.literal(type), layer, geoms[type], props])]),
+  );
+  const schema = z.unknown().transform((value, ctx) => {
+    const tuple = Array.isArray(value) ? byType.get(value[0]) : undefined;
+    if (tuple === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'phan cua khoi phai la [type, layer, geom, props] voi kieu don' });
+      return z.NEVER;
+    }
+    const parsed = tuple.safeParse(value);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({ code: 'custom', message: issue.message, path: [...issue.path] });
+      }
+      return z.NEVER;
+    }
+    return parsed.data;
+  });
+  return schema as unknown as z.ZodType<Output, Input>;
+}
+
+/** Một phần của khối trong blob: số nguyên đã lượng tử, `layer` là KEY. */
+export type BlobPart = PartsOf<{ [T in SimpleEntityType]: z.output<(typeof blobGeoms)[T]> }, BlobProps>;
+
+/** Một phần của khối trong working tree. */
+export type WtPart = PartsOf<{ [T in SimpleEntityType]: z.output<(typeof wtGeoms)[T]> }, WtProps>;
+
+/** Một phần của khối trong working tree, trước khi áp mặc định. */
+export type WtPartInput = PartsOf<
+  { [T in SimpleEntityType]: z.input<(typeof wtGeoms)[T]> },
+  z.input<typeof wtPropsSchema>
+>;
+
+const blobPartSchema = partSchema<BlobPart, BlobPart>(
+  blobGeoms,
+  z.string().refine((value) => isLayerName(value) && layerKey(value) === value, {
+    message: 'layer cua phan phai la KEY hop le',
+  }),
+  blobPropsSchema,
+);
+
+const wtPartSchema = partSchema<WtPart, WtPartInput>(
+  wtGeoms,
+  z.string().refine(isLayerName, { message: 'ten layer cua phan khong hop le' }),
+  wtPropsSchema,
+);
+
+/** Các phần đã theo thứ tự của `spec/format.md` §6.1 chưa (hai phần bằng nhau được phép). */
+function arePartsSorted(parts: readonly BlobPart[]): boolean {
+  let previous: string | undefined;
+  for (const part of parts) {
+    const current = canonicalize(part);
+    if (previous !== undefined && compareCodePoints(previous, current) > 0) return false;
+    previous = current;
+  }
+  return true;
+}
+
+const blobBlockReferenceGeom = z.strictObject({
+  name: z.string().refine(isBlockName, { message: 'ten khoi khong hop le' }),
+  position: blobPoint,
+  rotation: safeInt,
+  scale: blobPoint
+    .optional()
+    .refine((value) => value === undefined || value.every((item) => item !== 0), {
+      message: 'ti le cua khoi phai khac 0',
+    })
+    .refine((value) => value === undefined || value.some((item) => item !== Q9_SCALE), {
+      message: 'scale mac dinh phai duoc bo khoi blob',
+    }),
+  base: blobPoint
+    .optional()
+    .refine((value) => value === undefined || value.some((item) => item !== 0), {
+      message: 'base mac dinh [0,0,0] phai duoc bo khoi blob',
+    }),
+  normal: blobNormal,
+  parts: z
+    .array(blobPartSchema)
+    .min(1)
+    .max(MAX_BLOCK_PARTS)
+    .refine(arePartsSorted, { message: 'cac phan cua khoi phai theo thu tu JSON chuan hoa' }),
+});
+
+// Quá số phần là `entity_too_large`, xem `assertEntityLimits`.
+const wtBlockReferenceGeom = z.object({
+  name: z.string(),
+  position: wtPoint,
+  rotation: realNumber,
+  scale: wtPoint.optional(),
+  base: wtPoint.optional(),
+  normal: wtNormal,
+  parts: z.array(wtPartSchema).min(1),
+});
+
+/**
+ * Thân blob đọc từ kho. Rộng hơn `blobEntitySchema` đúng một chỗ: nhận polyline 0 đỉnh,
+ * vì server bản cũ đã nhận và blob trong kho không sửa được.
+ */
+export const storedBlobEntitySchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('Line'), geom: blobLineGeom, props: blobPropsSchema, v: z.literal(1) }),
   z.strictObject({ type: z.literal('Point'), geom: blobPointGeom, props: blobPropsSchema, v: z.literal(1) }),
   z.strictObject({ type: z.literal('Circle'), geom: blobCircleGeom, props: blobPropsSchema, v: z.literal(1) }),
@@ -349,7 +500,22 @@ export const blobEntitySchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('Polyline3d'), geom: blobPolyline3dGeom, props: blobPropsSchema, v: z.literal(1) }),
   z.strictObject({ type: z.literal('Text'), geom: blobTextGeom, props: blobPropsSchema, v: z.literal(1) }),
   z.strictObject({ type: z.literal('MText'), geom: blobMTextGeom, props: blobPropsSchema, v: z.literal(1) }),
+  z.strictObject({ type: z.literal('BlockReference'), geom: blobBlockReferenceGeom, props: blobPropsSchema, v: z.literal(1) }),
 ]);
+
+/** Không có polyline 0 đỉnh, kể cả trong các phần của khối (`spec/format.md` §6). */
+export function hasVertices(entity: z.output<typeof storedBlobEntitySchema>): boolean {
+  const isDrawable = (geom: object): boolean => !('vertices' in geom && (geom.vertices as unknown[]).length === 0);
+  return entity.type === 'BlockReference'
+    ? entity.geom.parts.every((part) => isDrawable(part[2]))
+    : isDrawable(entity.geom);
+}
+
+/** Thân blob mới của một entity: `{"geom":…,"props":…,"type":…,"v":1}`. */
+export const blobEntitySchema = storedBlobEntitySchema.refine(hasVertices, {
+  message: 'polyline phai co it nhat 1 dinh',
+  path: ['geom', 'vertices'],
+});
 
 /** Entity trong working tree (`spec/format.md` §10, không có `handle`). */
 export const wtEntitySchema = z.discriminatedUnion('type', [
@@ -363,16 +529,28 @@ export const wtEntitySchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('Polyline3d'), geom: wtPolyline3dGeom, props: wtPropsSchema }),
   z.object({ type: z.literal('Text'), geom: wtTextGeom, props: wtPropsSchema }),
   z.object({ type: z.literal('MText'), geom: wtMTextGeom, props: wtPropsSchema }),
+  z.object({ type: z.literal('BlockReference'), geom: wtBlockReferenceGeom, props: wtPropsSchema }),
 ]);
 
 /** Thân blob đã lượng tử. */
-export type BlobEntity = z.output<typeof blobEntitySchema>;
+export type BlobEntity = z.output<typeof storedBlobEntitySchema>;
 
 /** Entity dạng working tree, sau khi đã áp mặc định. */
 export type WtEntity = z.output<typeof wtEntitySchema>;
 
 /** Entity dạng working tree, trước khi áp mặc định. */
 export type WtEntityInput = z.input<typeof wtEntitySchema>;
+
+/** Thân blob của một kiểu đơn. */
+export type SimpleBlobEntity = Exclude<BlobEntity, { type: 'BlockReference' }>;
+
+/** Entity kiểu đơn dạng working tree. */
+export type SimpleWtEntity = Exclude<WtEntity, { type: 'BlockReference' }>;
+
+/** Một phần của khối, viết như một blob đứng riêng (không kèm layer). */
+export function partToBlobEntity([type, , geom, props]: BlobPart): SimpleBlobEntity {
+  return { type, geom, props, v: 1 } as SimpleBlobEntity;
+}
 
 /** Thuộc tính của entity trong working tree. */
 export type WtProps = z.output<typeof wtPropsSchema>;
@@ -385,13 +563,8 @@ function tooLarge(message: string, details: Readonly<Record<string, unknown>> = 
   return new CoreError('entity_too_large', message, details);
 }
 
-/**
- * Kiểm tra giới hạn kích thước của `spec/format.md` §6.
- *
- * Vượt giới hạn thì từ chối entity với lỗi `entity_too_large`.
- */
-export function assertEntityLimits(entity: WtEntity): void {
-  const geom = entity.geom as { contents?: unknown; vertices?: unknown };
+function assertGeomLimits(value: SimpleWtEntity['geom']): void {
+  const geom = value as { contents?: unknown; vertices?: unknown };
 
   if (typeof geom.contents === 'string' && geom.contents.length > MAX_CONTENTS_LENGTH) {
     throw tooLarge('contents qua gioi han', {
@@ -406,6 +579,25 @@ export function assertEntityLimits(entity: WtEntity): void {
       actual: geom.vertices.length,
     });
   }
+}
+
+/**
+ * Kiểm tra giới hạn kích thước của `spec/format.md` §6.
+ *
+ * Vượt giới hạn thì từ chối entity với lỗi `entity_too_large`. Mỗi phần của khối
+ * theo giới hạn của kiểu đó.
+ */
+export function assertEntityLimits(entity: WtEntity): void {
+  if (entity.type !== 'BlockReference') {
+    assertGeomLimits(entity.geom);
+    return;
+  }
+
+  const { parts } = entity.geom;
+  if (parts.length > MAX_BLOCK_PARTS) {
+    throw tooLarge('so phan cua khoi qua gioi han', { limit: MAX_BLOCK_PARTS, actual: parts.length });
+  }
+  for (const part of parts) assertGeomLimits(part[2]);
 }
 
 /** Kiểm tra giới hạn kích thước của thân blob đã ghi (1 MiB). */

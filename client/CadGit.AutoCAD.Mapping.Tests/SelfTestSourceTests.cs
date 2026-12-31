@@ -6,7 +6,7 @@ using Xunit;
 namespace CadGit.AutoCAD.Mapping.Tests
 {
     /// <summary>
-    /// Chống tái phát cho P5-08: `CG_SELFTEST` phải được đăng ký như mọi lệnh
+    /// Chống tái phát: `CG_SELFTEST` phải được đăng ký như mọi lệnh
     /// khác, và bộ dò `Diagnostics` chỉ được ghi nhận — không được đánh dấu
     /// Handled cho ngoại lệ của AutoCAD.
     /// </summary>
@@ -81,11 +81,26 @@ namespace CadGit.AutoCAD.Mapping.Tests
         }
 
         [Fact]
+        public void AsyncRunnerBaoLoiKhongNemTiep()
+        {
+            // `Finish` bắt lỗi thì ghi log trước, rồi ghi dòng lệnh bằng hàm không ném
+            // (bản vẽ vừa đóng thì chính WriteMessage ném eNotApplicable).
+            string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
+            string text = File.ReadAllText(Path.Combine(pluginDir, "AsyncRunner.cs"));
+            int say = text.IndexOf("Lỗi không lường trước", StringComparison.Ordinal);
+            int at = text.LastIndexOf("catch (Exception ex)", say, StringComparison.Ordinal);
+            string block = text.Substring(at, say - at);
+            Assert.Contains("CadGitLog.Error(title", block);
+            Assert.Contains("CommandHelpers.TryWriteMessage(", block);
+            Assert.DoesNotContain("editor", block);
+        }
+
+        [Fact]
         public void SuiteSingleCoDu13KichBanKhopScript()
         {
-            // đủ 13 kịch bản của task, đúng id mà script tự kiểm dùng
+            // Đủ 13 kịch bản, đúng id mà script tự kiểm dùng
             // để tạo bản vẽ và kho (test chạy trong container chỉ có client/ và
-            // spec/, nên danh sách của script đối chiếu bằng tay khi review).
+            // spec/, nên danh sách của script đối chiếu bằng tay).
             string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
             string scenarios = File.ReadAllText(Path.Combine(pluginDir, "SelfTest", "SingleDocScenarios.cs"));
             string command = File.ReadAllText(Path.Combine(pluginDir, "Commands", "SelfTestCommand.cs"));
@@ -95,10 +110,12 @@ namespace CadGit.AutoCAD.Mapping.Tests
                 "status-kinds", "commit-partial", "revert", "pline2d-bulge", "pline2d-fit",
                 "mtext-ucs", "text-tilted", "status-10000",
                 "text-aligned-clone",
+                "text-mirrored",
                 "update-and-move-layer", "attach-sync", "unreadable-entity", "merge-keeps-dirty",
                 "locked-layer", "layer-props-back", "missing-resource-once",
                 "attach-behind", "layer-missing-linetype", "copy-missing-resource",
                 "large-drawing",
+                "block-placement", "block-roundtrip", "block-unsupported",
             };
             foreach (string id in ids)
             {
@@ -112,7 +129,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
         [Fact]
         public void SuiteMultiCoDu17KichBanVaKhongHoiNguoiDung()
         {
-            // đủ 17 kịch bản của task; câu hỏi "Áp lại HEAD" được thay bằng
+            // Đủ 17 kịch bản; câu hỏi "Áp lại HEAD" được thay bằng
             // câu trả lời truyền sẵn và luôn được gỡ khi suite kết thúc.
             string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");
             string scenarios = File.ReadAllText(Path.Combine(pluginDir, "SelfTest", "MultiDocScenarios.cs"));
@@ -125,6 +142,8 @@ namespace CadGit.AutoCAD.Mapping.Tests
                 "foreign-layer", "impact-count",
                 "large-merge",
                 "other-window", "closed-window",
+                "content-merge", "content-merge-abort",
+                "block-pull",
             };
             foreach (string id in ids)
             {
@@ -173,6 +192,8 @@ namespace CadGit.AutoCAD.Mapping.Tests
                 "log-actions", "palette-close", "server-token",
                 "progress", "autosave-layer", "clone-readonly",
                 "origin-branch",
+                "resolve-table", "resolve-2000", "commit-diff", "resolve-other-drawing", "close-drawings",
+                "block-overlay", "block-editing",
             };
             foreach (string id in ids)
             {
@@ -187,7 +208,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
         [Fact]
         public void CgtRunChiDanhChoSelfTest_KhongLoRaNguoiDung()
         {
-            // lệnh nội bộ để self-test chạy phần "làm" như lệnh thật (nhóm
+            // Lệnh nội bộ để self-test chạy phần "làm" như lệnh thật (nhóm
             // UNDO riêng). Chỉ chạy khi có CADGIT_SELFTEST; không nằm trong
             // CADGIT, palette hay PackageContents.
             string pluginDir = Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD");

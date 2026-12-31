@@ -67,7 +67,7 @@ internal static class DxfConvert
         if (color.IsByBlock) return "byblock";
         if (color.UseTrueColor) return $"rgb:{color.R},{color.G},{color.B}";
         if (color.Index >= 1 && color.Index <= 255) return "aci:" + color.Index;
-        throw DxfErrors.BadSchema("mau ACI ngoai khoang 1-255: " + color.Index);
+        throw DxfErrors.BadSchema("màu ACI ngoài khoảng 1-255: " + color.Index);
     }
 
     public static AciColor ColorFromSpec(string value)
@@ -235,9 +235,9 @@ internal static class DxfConvert
 
     // ---------------------------------------------------------------- entity
 
-    private static double Rad(double degrees) => degrees * Math.PI / 180.0;
+    public static double Rad(double degrees) => degrees * Math.PI / 180.0;
 
-    private static double Deg(double radians) => radians * 180.0 / Math.PI;
+    public static double Deg(double radians) => radians * 180.0 / Math.PI;
 
     /// <summary>
     /// netDxf giữ đầu cung ellipse bằng góc cực (độ, đo từ trục lớn), còn kho và nhóm 41, 42 của DXF
@@ -251,27 +251,27 @@ internal static class DxfConvert
 
     private static double Turn(double radians) => radians < 0.0 ? radians + 2.0 * Math.PI : radians;
 
-    private static JArray Pt(Vector3 p) => new JArray(p.X, p.Y, p.Z);
+    public static JArray Pt(Vector3 p) => new JArray(p.X, p.Y, p.Z);
 
-    private static Vector3 ToVector3(JToken token, string what)
+    public static Vector3 ToVector3(JToken token, string what)
     {
         var array = token as JArray;
         if (array == null || array.Count != 3)
-            throw DxfErrors.BadSchema(what + " phai la mang 3 so");
+            throw DxfErrors.BadSchema(what + " phải là mảng 3 số");
         return new Vector3(ToDouble(array[0], what), ToDouble(array[1], what), ToDouble(array[2], what));
     }
 
-    private static double ToDouble(JToken token, string what)
+    public static double ToDouble(JToken token, string what)
     {
         if (token is JValue value && (value.Type == JTokenType.Float || value.Type == JTokenType.Integer))
             return value.Value<double>();
-        throw DxfErrors.BadSchema(what + " phai la so");
+        throw DxfErrors.BadSchema(what + " phải là số");
     }
 
     // Các hàm `*Of`, `*Geom` dưới đây chép giá trị ngay lúc gọi và trả hàm dựng JSON: `WtEntity`
     // giữ hàm đó thay cho cả cây JSON, và entity bị sửa sau đó không làm đổi ảnh chụp.
 
-    private static Func<JObject> PropsOf(EntityObject entity)
+    public static Func<JObject> PropsOf(EntityObject entity)
     {
         var color = ColorToSpec(entity.Color);
         var linetype = LinetypeToSpec(entity.Linetype);
@@ -284,7 +284,7 @@ internal static class DxfConvert
         };
     }
 
-    private static void ApplyProps(DxfDocument doc, EntityObject entity, JObject props)
+    public static void ApplyProps(DxfDocument doc, EntityObject entity, JObject props)
     {
         entity.Color = ColorFromSpec(RequireString(props, "color"));
         entity.Linetype = LinetypeFromSpec(doc, RequireString(props, "linetype"), true);
@@ -295,7 +295,7 @@ internal static class DxfConvert
     {
         if (obj[name] is JValue value && value.Type == JTokenType.String)
             return (string)value.Value!;
-        throw DxfErrors.BadSchema("thieu truong chuoi: " + name);
+        throw DxfErrors.BadSchema("thiếu trường chuỗi: " + name);
     }
 
     private static JObject? NormalOf(Vector3 normal)
@@ -304,20 +304,33 @@ internal static class DxfConvert
         return new JObject { ["normal"] = new JArray(normal.X, normal.Y, normal.Z) };
     }
 
-    private static Vector3 ReadNormal(JToken? token)
+    public static Vector3 ReadNormal(JToken? token)
     {
         if (token == null) return new Vector3(0, 0, 1);
         var array = token as JArray;
         if (array == null || array.Count != 3)
-            throw DxfErrors.BadSchema("normal phai la mang 3 so");
+            throw DxfErrors.BadSchema("normal phải là mảng 3 số");
         return new Vector3(ToDouble(array[0], "normal"), ToDouble(array[1], "normal"), ToDouble(array[2], "normal"));
     }
 
-    /// <summary>Đọc entity thành `WtEntity`. Kiểu không nằm trong 10 kiểu spec → `unsupported`.</summary>
-    public static WtEntity ToWtEntity(EntityObject entity, string layerKey)
+    /// <summary>
+    /// Đọc entity thành `WtEntity`: khối chèn qua `blocks` (của bản vẽ chứa entity), còn lại
+    /// theo `ReadSimple`. Kiểu ngoài spec/format.md §6 → `unsupported`.
+    /// </summary>
+    public static WtEntity ToWtEntity(EntityObject entity, string layerKey, DxfBlocks blocks)
     {
         string? oid = ReadOid(entity.XData);
         var props = PropsOf(entity);
+        if (entity is Insert insert) return blocks.Read(insert, layerKey, oid, props);
+        var (type, geom) = ReadSimple(entity);
+        return geom != null
+            ? new WtEntity(entity.Handle, layerKey, oid, type, geom, props)
+            : new WtEntity(entity.Handle, layerKey, oid, type, null, props(), true);
+    }
+
+    /// <summary>Kiểu và hàm dựng `geom` của mười kiểu đơn; `Geom` null khi không ghi được.</summary>
+    public static (string Type, Func<JObject>? Geom) ReadSimple(EntityObject entity)
+    {
         string type;
         Func<JObject>? geom;
         bool supported = true;
@@ -385,7 +398,7 @@ internal static class DxfConvert
             case Text text:
                 if (text.Alignment != TextAlignment.BaselineLeft)
                 {
-                    // netDxf Text không có điểm căn lề thứ hai (D37 quy tắc 3).
+                    // netDxf Text không có điểm căn lề thứ hai.
                     type = "Text";
                     geom = null;
                     supported = false;
@@ -407,9 +420,7 @@ internal static class DxfConvert
                 supported = false;
                 break;
         }
-        return supported && geom != null
-            ? new WtEntity(entity.Handle, layerKey, oid, type, geom, props)
-            : new WtEntity(entity.Handle, layerKey, oid, type, null, props(), true);
+        return (type, supported ? geom : null);
     }
 
     private static void AddNormal(JObject geom, Vector3 normal)
@@ -418,7 +429,7 @@ internal static class DxfConvert
         if (token != null) geom["normal"] = token["normal"];
     }
 
-    private static JObject WithNormal(JObject geom, Vector3 normal)
+    public static JObject WithNormal(JObject geom, Vector3 normal)
     {
         AddNormal(geom, normal);
         return geom;
@@ -640,10 +651,10 @@ internal static class DxfConvert
         // netDxf luu truong truc day du (duong kinh): nhan doi ban truc.
         double length = 2.0 * Math.Sqrt(major.X * major.X + major.Y * major.Y);
         if (length <= 0.0)
-            throw DxfErrors.BadSchema("majorAxis phai co do dai duong");
+            throw DxfErrors.BadSchema("majorAxis phải có độ dài dương");
         double ratio = ToDouble(geom["radiusRatio"]!, "radiusRatio");
         if (ratio <= 0.0)
-            throw DxfErrors.BadSchema("radiusRatio phai duong");
+            throw DxfErrors.BadSchema("radiusRatio phải dương");
         var ellipse = new Ellipse(ToVector3(geom["center"]!, "center"), length, length * ratio);
         ellipse.Rotation = Deg(Math.Atan2(major.Y, major.X));
         if (geom["closed"] != null)
@@ -666,10 +677,10 @@ internal static class DxfConvert
         // netDxf luu truong truc day du (duong kinh), nhu NewEllipse.
         double length = 2.0 * Math.Sqrt(major.X * major.X + major.Y * major.Y);
         if (length <= 0.0)
-            throw DxfErrors.BadSchema("majorAxis phai co do dai duong");
+            throw DxfErrors.BadSchema("majorAxis phải có độ dài dương");
         double ratio = ToDouble(geom["radiusRatio"]!, "radiusRatio");
         if (ratio <= 0.0)
-            throw DxfErrors.BadSchema("radiusRatio phai duong");
+            throw DxfErrors.BadSchema("radiusRatio phải dương");
         ellipse.Center = ToVector3(geom["center"]!, "center");
         ellipse.SetAxis(length, length * ratio);
         ellipse.Rotation = Deg(Math.Atan2(major.Y, major.X));
@@ -689,7 +700,7 @@ internal static class DxfConvert
     {
         var source = geom["vertices"] as JArray;
         if (source == null)
-            throw DxfErrors.BadSchema("vertices phai la mang");
+            throw DxfErrors.BadSchema("vertices phải là mảng");
         var vertexes = new List<Polyline2DVertex>();
         foreach (var item in source)
         {
@@ -729,7 +740,7 @@ internal static class DxfConvert
     {
         var source = geom["vertices"] as JArray;
         if (source == null)
-            throw DxfErrors.BadSchema("vertices phai la mang");
+            throw DxfErrors.BadSchema("vertices phải là mảng");
         var points = new List<Vector3>();
         foreach (var item in source)
             points.Add(ToVector3(item, "vertex"));
@@ -812,7 +823,7 @@ internal static class DxfConvert
         if (geom["width"] != null) mtext.RectangleWidth = ToDouble(geom["width"]!, "width");
         int attachment = ToInt(geom["attachment"], 1);
         if (attachment < 1 || attachment > 9)
-            throw DxfErrors.BadSchema("attachment phai tu 1 den 9");
+            throw DxfErrors.BadSchema("attachment phải từ 1 đến 9");
         mtext.AttachmentPoint = (MTextAttachmentPoint)attachment;
         ApplyNormal(mtext, geom["normal"]);
         return mtext;
@@ -828,7 +839,7 @@ internal static class DxfConvert
         mtext.RectangleWidth = geom["width"] != null ? ToDouble(geom["width"]!, "width") : 0.0;
         int attachment = ToInt(geom["attachment"], 1);
         if (attachment < 1 || attachment > 9)
-            throw DxfErrors.BadSchema("attachment phai tu 1 den 9");
+            throw DxfErrors.BadSchema("attachment phải từ 1 đến 9");
         mtext.AttachmentPoint = (MTextAttachmentPoint)attachment;
     }
 

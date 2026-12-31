@@ -83,7 +83,7 @@ describe('chiều cao, góc, điểm neo', () => {
     expect(display?.anchor).toBe(anchor);
     const feature = blobToFeature('o', 'A', body);
     // Neo khác mặc định thì điểm là alignPoint; mặc định (kể cả Aligned, Fit) thì là position.
-    expect(feature?.geometry.coordinates).toEqual(anchor === undefined ? [1, 2] : [30, 40]);
+    expect(feature?.geometry).toEqual({ type: 'Point', coordinates: anchor === undefined ? [1, 2] : [30, 40] });
     expect(feature?.properties).toMatchObject({ ...display });
   });
 

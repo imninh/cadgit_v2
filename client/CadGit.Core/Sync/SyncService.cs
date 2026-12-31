@@ -9,12 +9,11 @@ namespace CadGit.Core.Sync;
 
 /// <summary>
 /// Toàn bộ luồng cộng tác (clone, fetch, pull, push, merge, resolve, switch,
-/// branch, commit, revert) gom một chỗ để CLI và plugin AutoCAD dùng chung
-///.
+/// branch, commit, revert) gom một chỗ để CLI và plugin AutoCAD dùng chung.
 ///
 /// Mọi thay đổi working tree đi qua `ApplyPlanner`; điểm đồng bộ của bản vẽ
-/// (`WriteSyncCommit`) và `sync.json` được ghi sau cùng (bẫy plan §6.9:
-/// hỏng giữa chừng thì lần `status` sau phát hiện lệch).
+/// (`WriteSyncCommit`) và `sync.json` được ghi sau cùng
+/// (hỏng giữa chừng thì lần `status` sau phát hiện lệch).
 /// </summary>
 public sealed class SyncService
 {
@@ -253,7 +252,7 @@ public sealed class SyncService
         var needed = unsent.Objects;
         timings["collect"] = clock.ElapsedMilliseconds;
         clock.Restart();
-        // chỉ cảnh báo trước khi gửi; người dùng chọn tiếp thì làm bình thường.
+        // Chỉ cảnh báo trước khi gửi; người dùng chọn tiếp thì làm bình thường.
         if (_ui is IForeignLayerPrompt prompt && unsent.Commits.Count > 0)
         {
             var touched = new SortedSet<string>(StringComparer.Ordinal);
@@ -494,7 +493,7 @@ public sealed class SyncService
         var session = RequireMerge(repo);
         var progress = MergeSession.ProgressOf(repo, session.Head, session.Theirs)
             ?? new MergeProgress { Head = session.Head, Theirs = session.Theirs };
-        var merged = MergeOf(repo, session);
+        var merged = MergeOf(repo, session, progress.Resolutions);
         var chosen = new HashSet<string>();
         var recorded = new Dictionary<string, MergeResolution>();
         foreach (var resolution in progress.Resolutions)
@@ -542,7 +541,7 @@ public sealed class SyncService
         var session = RequireMerge(repo);
         if (session.Conflicts.Count > 0)
             throw TreeErrors.InvalidSnapshot("còn " + session.Conflicts.Count + " xung đột chưa giải: " + MergeSession.KeyOf(session.Conflicts[0]));
-        var (target, _) = ApplyResolutions(MergeOf(repo, session), session.Resolutions);
+        var (target, _) = ApplyResolutions(MergeOf(repo, session, session.Resolutions), session.Resolutions);
         var status = StatusService.Compute(repo, wt);
         var plan = PlanMergeStep(repo, wt, status, target, TouchedKeys(repo, session.Head, target), new HashSet<string>());
         var commit = repo.WriteCommitObject(target, new List<string> { session.Theirs }, author, message, Reflog.NowUtc());
@@ -561,7 +560,7 @@ public sealed class SyncService
         var session = RequireMerge(repo);
         var head = repo.LoadSnapshot(session.Head);
         var progress = MergeSession.ProgressOf(repo, session.Head, session.Theirs);
-        var merged = MergeOf(repo, session);
+        var merged = MergeOf(repo, session, session.Resolutions);
         var touched = TouchedKeys(repo, session.Head, merged.Merged);
         foreach (var conflict in merged.Conflicts) touched.Add(MergeSession.KeyOf(conflict));
         foreach (var resolution in session.Resolutions)
@@ -586,15 +585,97 @@ public sealed class SyncService
     private static void RejectWhileMerging(LocalRepo repo)
     {
         if (repo.ReadMergeHead() != null)
-            throw TreeErrors.InvalidSnapshot("đang có merge dở: chạy CG_RESOLVE (dòng lệnh: cadgit resolve) để hoàn tất, hoặc hủy merge trong AutoCAD trước");
+            throw TreeErrors.InvalidSnapshot("đang có merge dở: chạy CG_RESOLVE (dòng lệnh: cadgit resolve) để hoàn tất, hoặc hủy merge (dòng lệnh: cadgit resolve --abort) trước");
     }
 
-    private static MergeResult MergeOf(LocalRepo repo, MergeSession session)
+    /// <summary>
+    /// Gộp hai commit của kho: ba chiều theo object rồi gộp nội dung (spec/protocol.md §6.2–§6.10).
+    /// Nơi duy nhất tính merge ở client; chỉ đọc kho, không ghi `Blobs` (xem trước dùng được).
+    /// </summary>
+    public static MergeResult ComputeMerge(LocalRepo repo, string headHash, string theirsHash) =>
+        ComputeMerge(repo, headHash, theirsHash, new List<MergeResolution>());
+
+    /// <summary>
+    /// Xung đột đã có lựa chọn trong `answered` thì không gộp nội dung nữa: merge dở do bản cũ tạo
+    /// ra có thể đã giải object mà nay tự gộp được, lựa chọn đó của người dùng vẫn có hiệu lực.
+    /// </summary>
+    private static MergeResult ComputeMerge(
+        LocalRepo repo, string headHash, string theirsHash, IReadOnlyList<MergeResolution> answered)
     {
-        // Hai lịch sử không liên quan: `Base` là gốc của cây rỗng, không phải commit.
-        var baseSnapshot = repo.Objects.Get(session.Base).Kind == ObjectKind.Commit
-            ? repo.LoadSnapshot(session.Base) : EmptySnapshot();
-        return Merge.MergeSnapshots(baseSnapshot, repo.LoadSnapshot(session.Head), repo.LoadSnapshot(session.Theirs));
+        var mergeBase = repo.MergeBase(headHash, theirsHash);
+        var plain = Merge.MergeSnapshots(
+            mergeBase == null ? EmptySnapshot() : repo.LoadSnapshot(mergeBase),
+            repo.LoadSnapshot(headHash), repo.LoadSnapshot(theirsHash));
+        if (plain.Conflicts.Count == 0) return plain;
+
+        var answeredKeys = new HashSet<string>();
+        foreach (var resolution in answered) answeredKeys.Add(resolution.Key);
+        var open = new List<Conflict>();
+        foreach (var conflict in plain.Conflicts)
+        {
+            if (!answeredKeys.Contains(MergeSession.KeyOf(conflict))) open.Add(conflict);
+        }
+        var result = Merge.MergeContents(new MergeResult(plain.Merged, open), BlobReader(repo, open));
+        if (open.Count == plain.Conflicts.Count) return result;
+
+        var left = new HashSet<Conflict>(result.Conflicts);
+        var conflicts = new List<Conflict>();
+        foreach (var conflict in plain.Conflicts)
+        {
+            if (left.Contains(conflict) || answeredKeys.Contains(MergeSession.KeyOf(conflict))) conflicts.Add(conflict);
+        }
+        return new MergeResult(result.Merged, conflicts, result.Blobs);
+    }
+
+    private static MergeResult MergeOf(LocalRepo repo, MergeSession session, IReadOnlyList<MergeResolution> answered) =>
+        StoreMerged(repo, ComputeMerge(repo, session.Head, session.Theirs, answered));
+
+    /// <summary>Ghi blob mới vào kho; bắt buộc trước khi lập kế hoạch áp hay tạo commit từ `result`.</summary>
+    private static MergeResult StoreMerged(LocalRepo repo, MergeResult result)
+    {
+        foreach (var blob in result.Blobs) repo.Objects.PutBuilt(blob.Hash, ObjectKind.Blob, blob.Body);
+        return result;
+    }
+
+    /// <summary>Bỏ khỏi danh sách của merge dở do bản cũ ghi những xung đột nay tự gộp được.</summary>
+    internal static List<Conflict> WithoutMergeable(LocalRepo repo, List<Conflict> conflicts)
+    {
+        var read = BlobReader(repo, conflicts);
+        return conflicts.FindAll(conflict => Merge.TryMergeContent(conflict, read) == null);
+    }
+
+    /// <summary>
+    /// Đọc blob của các xung đột theo nhóm, song song (`ObjectStore.GetMany`), vì bước gộp nội dung
+    /// hỏi lần lượt đúng theo thứ tự `conflicts`.
+    /// </summary>
+    private static Func<string, string?> BlobReader(LocalRepo repo, IReadOnlyList<Conflict> conflicts)
+    {
+        const int group = 300;
+        var hashes = new List<string>();
+        foreach (var conflict in conflicts)
+        {
+            if (conflict.Kind == ConflictKind.EditEdit && conflict.Base is ObjectState b
+                && conflict.Ours is ObjectState o && conflict.Theirs is ObjectState t)
+                hashes.AddRange(new[] { b.Blob, o.Blob, t.Blob });
+        }
+        var next = 0;
+        var loaded = new Dictionary<string, StoredObject>();
+        return hash =>
+        {
+            StoredObject? stored;
+            while (!loaded.TryGetValue(hash, out stored) && next < hashes.Count)
+            {
+                var slice = hashes.GetRange(next, Math.Min(group, hashes.Count - next));
+                next += slice.Count;
+                var objects = repo.Objects.GetMany(slice);
+                loaded.Clear();
+                for (int i = 0; i < slice.Count; i++) loaded[slice[i]] = objects[i];
+            }
+            stored ??= repo.Objects.Get(hash);
+            if (stored.Kind != ObjectKind.Blob)
+                throw TreeErrors.WrongKind(hash, "blob", stored.Kind.ToString().ToLowerInvariant());
+            return stored.Body;
+        };
     }
 
     private static (Snapshot Target, List<Conflict> Remaining) ApplyResolutions(
@@ -626,6 +707,9 @@ public sealed class SyncService
         var differsFromHead = new HashSet<string>();
         foreach (var item in status.Items)
         {
+            // Mục conflicted có mặt cả khi bản vẽ vẫn như HEAD. Merge dở của bản cũ có thể ghi là xung
+            // đột một object nay tự gộp: coi nó là sửa tay thì bản gộp không bao giờ vào bản vẽ.
+            if (item.Kind == StatusKind.Conflicted && item.Layer == item.OldLayer && item.Blob == item.OldBlob) continue;
             if (item.Oid != null) differsFromHead.Add(item.Oid);
             else if (item.Kind == StatusKind.LayerModified) differsFromHead.Add("layer:" + item.Layer);
         }
@@ -799,7 +883,7 @@ public sealed class SyncService
     }
 
     /// <summary>
-    /// Gán `oid` cho object mới ngay trong bản vẽ (plan §6.6), nếu không lần
+    /// Gán `oid` cho object mới ngay trong bản vẽ, nếu không lần
     /// status sau vẫn thấy `new` và commit sau sẽ trùng lặp. Một lần ghi duy
     /// nhất (`AssignOids`); từ điển `(layer, blob) → hàng đợi oid` thay cho
     /// vòng quét O(n²); object đã có đúng `oid` thì bỏ qua.
@@ -882,11 +966,9 @@ public sealed class SyncService
     private PullResult MergeInto(
         LocalRepo repo, IWorkingTree wt, CommitAuthor author, string message, string headHash, string theirsHash)
     {
-        var mergeBase = repo.MergeBase(headHash, theirsHash);
-        var baseSnapshot = mergeBase == null ? EmptySnapshot() : repo.LoadSnapshot(mergeBase);
-        var result = Merge.MergeSnapshots(baseSnapshot, repo.LoadSnapshot(headHash), repo.LoadSnapshot(theirsHash));
+        var result = StoreMerged(repo, ComputeMerge(repo, headHash, theirsHash));
 
-        // Kiểm việc dở TRƯỚC khi tạo commit hay ghi MERGE_HEAD (plan §6.8).
+        // Kiểm việc dở TRƯỚC khi tạo commit hay ghi MERGE_HEAD.
         var status = StatusService.Compute(repo, wt);
         var touched = TouchedKeys(repo, headHash, result.Merged);
         // Object xung đột giữ bản của mình nên không khác HEAD, nhưng bước giải sẽ ghi lên nó.
@@ -922,7 +1004,7 @@ public sealed class SyncService
         }
         TrackNewLayers(repo, headHash, result.Merged);
         return new PullResult(PullOutcome.Conflicts, headHash,
-            new MergeSession(mergeBase ?? EmptyRoot(repo), headHash, theirsHash, new List<Conflict>(result.Conflicts)));
+            new MergeSession(repo.MergeBase(headHash, theirsHash) ?? EmptyRoot(repo), headHash, theirsHash, new List<Conflict>(result.Conflicts)));
     }
 
     private void ApplyAndSync(
@@ -960,7 +1042,7 @@ public sealed class SyncService
         /// </summary>
         KeepUnsupported,
 
-        /// <summary>Giữ mọi việc dở không liên quan (gộp ba chiều, plan §6.8).</summary>
+        /// <summary>Giữ mọi việc dở không liên quan (gộp ba chiều).</summary>
         KeepAll,
     }
 
@@ -1043,8 +1125,8 @@ public sealed class SyncService
     /// <summary>
     /// Theo dõi các layer mà cây đích mang tới lần đầu (chưa có trong cây
     /// `previousHead`), như clone theo dõi mọi layer của HEAD. Cần vì status
-    /// coi object của HEAD không còn thấy trên layer được theo dõi là deleted
-    ///: không có bước này, pull về layer mới của người khác thì commit
+    /// coi object của HEAD không còn thấy trên layer được theo dõi là deleted:
+    /// không có bước này, pull về layer mới của người khác thì commit
     /// sau sẽ xóa object của họ. Layer đã có trong `previousHead` mà không được
     /// theo dõi là layer người dùng đã CG_UNTRACK, nên giữ nguyên.
     /// </summary>

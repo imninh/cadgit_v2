@@ -271,7 +271,7 @@ describe('fetch', () => {
     expect(count, `so truy van: ${count}`).toBeLessThanOrEqual(40);
   }, 60000);
 
-  it('quyen: repo private an danh 404; nguoi ngoai 404 (P3-13 doi 401 thanh 404)', async () => {
+  it('quyen: repo private an danh 404; nguoi ngoai 404 (doi 401 thanh 404)', async () => {
     const anonymous = await request(app)
       .post('/api/v1/repos/chu/repo/git/fetch')
       .send({ want: [], have: [] });

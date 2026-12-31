@@ -8,7 +8,7 @@ import {useT} from '../i18n';
 
 /**
  * Xác thực email (`/verify-email?token=…`): dùng mã một lần rồi XÓA KHỎI
- * THANH ĐỊA CHỈ (`history.replaceState`, bẫy P6-08 — không để mã lọt vào
+ * THANH ĐỊA CHỈ (`history.replaceState`, không để mã lọt vào
  * log hay công cụ phân tích).
  */
 export function VerifyEmailPage() {

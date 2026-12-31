@@ -86,7 +86,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// tóm tắt theo layer của những gì remote mang tới, dạng nhiều dòng; rỗng khi không có commit mới.
+        /// Tóm tắt theo layer của những gì remote mang tới, dạng nhiều dòng; rỗng khi không có commit mới.
         /// Chỉ đọc file `.cadgit` (an toàn trên luồng nền). Lỗi ở đây không được làm hỏng fetch/pull.
         /// </summary>
         internal static string SummaryText(LocalRepo repo)
@@ -187,7 +187,7 @@ namespace CadGit.AutoCAD.Commands
             }
 
             /// <summary>
-            /// hỏi tiếp hay dừng trên luồng chính, trước khi gửi gì lên server
+            /// Hỏi tiếp hay dừng trên luồng chính, trước khi gửi gì lên server
             /// (không giữ transaction). Chỉ cảnh báo: chọn tiếp thì push bình thường.
             /// </summary>
             public System.Threading.Tasks.Task<bool> ConfirmForeignLayersAsync(

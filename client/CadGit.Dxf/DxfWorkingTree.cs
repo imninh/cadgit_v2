@@ -15,7 +15,7 @@ namespace CadGit.Dxf;
 
 /// <summary>
 /// Bản cài `IWorkingTree` bằng file DXF thật (không cần AutoCAD), dùng netDxf
-/// 2023.11.10 (plan §6.16). "Handle" là handle DXF; `oid` trong XData ứng dụng
+/// 2023.11.10. "Handle" là handle DXF; `oid` trong XData ứng dụng
 /// `CADGIT`; điểm đồng bộ trong XData `CADGIT` của layer `0`.
 ///
 /// Mọi lần ghi đều qua rào `lossy_write`: ghi ra file tạm, đếm thô từng loại
@@ -26,12 +26,14 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
 {
     private readonly string _path;
     private readonly List<string> _written = new List<string>();
+    private readonly DxfBlocks _blocks;
     private DxfDocument _doc;
 
-    private DxfWorkingTree(string path, DxfDocument doc)
+    private DxfWorkingTree(string path, DxfDocument doc, DxfBlocks blocks)
     {
         _path = path;
         _doc = doc;
+        _blocks = blocks;
     }
 
     /// <summary>Không giữ handle file (đọc/ghi xong là xong); có để dùng với `using`.</summary>
@@ -45,7 +47,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
         var doc = new DxfDocument(DxfVersion.AutoCad2007);
         doc.DrawingVariables.InsUnits = DxfConvert.UnitsFromSpec(units);
         SavePlain(doc, path);
-        return new DxfWorkingTree(path, doc);
+        return new DxfWorkingTree(path, doc, DxfBlocks.ForNew(doc));
     }
 
     /// <summary>Mở file DXF có sẵn (kiểm tra nghiêm ngặt).</summary>
@@ -64,7 +66,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
         if (doc == null)
             throw new CoreException(CoreErrorCode.BadObject, "file DXF không đọc được",
                 new Dictionary<string, object?> { ["reason"] = "bad_schema" });
-        var tree = new DxfWorkingTree(path, doc);
+        var tree = new DxfWorkingTree(path, doc, DxfBlocks.ForFile(doc, path));
         // Kiểm tra sớm để lỗi lộ ngay khi mở, giống JsonWorkingTree.Validate.
         tree.ListLayers();
         return tree;
@@ -113,7 +115,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
             if (!InModelSpace(entity)) continue;
             string key = Names.LayerKey(entity.Layer.Name);
             if (!tracked.Contains(key)) continue;
-            result.Add(DxfConvert.ToWtEntity(entity, key));
+            result.Add(DxfConvert.ToWtEntity(entity, key, _blocks));
         }
         return result;
     }
@@ -130,7 +132,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
         foreach (var handle in handles)
         {
             if (_doc.GetObjectByHandle(handle) is EntityObject entity && InModelSpace(entity))
-                result.Add(DxfConvert.ToWtEntity(entity, Names.LayerKey(entity.Layer.Name)));
+                result.Add(DxfConvert.ToWtEntity(entity, Names.LayerKey(entity.Layer.Name), _blocks));
         }
         return result;
     }
@@ -184,8 +186,12 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
     ///
     /// - `--layers A,B`: chỉ chép các layer đó (so theo KEY, không phân biệt
     ///   hoa ASCII); để trống thì chép mọi layer có object chép được.
+    /// - INSERT hỗ trợ được chép thành một `BlockReference`; layer của từng
+    ///   phần khối cũng được tạo, với thuộc tính của nguồn, nhưng không tính là
+    ///   layer đã chép vì không có object nào nằm trên đó.
     /// - `--explode-blocks`: tách INSERT thành hình học con (giữ layer của
-    ///   INSERT khi object con ở layer `0`).
+    ///   INSERT khi object con ở layer `0`). MINSERT và INSERT tỉ lệ 0 thì bỏ qua và đếm
+    ///   (netDxf chỉ tách ra một bản, tỉ lệ 1).
     /// - XData `oid` cũ của nguồn không chép theo: commit đầu sẽ cấp oid mới.
     /// - Bản vẽ đích phải mới tạo (chưa có object và chưa có layer riêng):
     ///   từ chối khi đã có nội dung.
@@ -213,11 +219,12 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
             : new HashSet<string>(options.Layers.Select(Names.LayerKey));
         var copiedLayers = new SortedSet<string>(StringComparer.Ordinal);
         var skipped = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var sourceBlocks = DxfBlocks.ForFile(source, sourcePath);
         int copied = 0;
         foreach (var entity in source.Entities.All)
         {
             if (entity.Owner == null || entity.Owner.Name != "*Model_Space") continue;
-            copied += ImportEntity(entity, options.ExplodeBlocks, layerFilter, copiedLayers, skipped, 0);
+            copied += ImportEntity(entity, sourceBlocks, options.ExplodeBlocks, layerFilter, copiedLayers, skipped, 0);
         }
         SaveGuarded(new Dictionary<(string Section, string Type), int>());
         return new DxfImportResult(copied, copiedLayers.ToList(), skipped);
@@ -225,30 +232,49 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
 
     private int ImportEntity(
         EntityObject entity,
+        DxfBlocks sourceBlocks,
         bool explodeBlocks,
         HashSet<string>? layerFilter,
         SortedSet<string> copiedLayers,
         SortedDictionary<string, int> skipped,
-        int depth)
+        int depth,
+        Insert? origin = null)
     {
-        if (entity is Insert insert)
+        if (explodeBlocks && entity is Insert insert)
         {
-            if (!explodeBlocks) { Skip(skipped, "INSERT"); return 0; }
+            // Bản nổ ra từ khối không còn handle: tra MINSERT, tỉ lệ 0 theo INSERT gốc trong tệp.
+            var inFile = origin ?? insert;
+            string? lost = sourceBlocks.IsGrid(inFile) ? DxfSections.GridInsert
+                : sourceBlocks.HasZeroScale(inFile) ? "INSERT" : null;
+            if (lost != null)
+            {
+                if (layerFilter == null || layerFilter.Contains(Names.LayerKey(inFile.Layer.Name))
+                    || inFile.Block.Entities.Any(part => layerFilter.Contains(Names.LayerKey(part.Layer.Name))))
+                    Skip(skipped, lost);
+                return 0;
+            }
+            // `Explode` giữ thứ tự định nghĩa, mỗi INSERT lồng ra đúng một INSERT.
+            var nested = new Queue<Insert>(inFile.Block.Entities.OfType<Insert>());
             int total = 0;
             foreach (var child in insert.Explode())
-                total += ImportExploded(child, insert, explodeBlocks, layerFilter, copiedLayers, skipped, depth);
+                total += ImportExploded(child, insert, child is Insert ? nested.Dequeue() : null,
+                    sourceBlocks, explodeBlocks, layerFilter, copiedLayers, skipped, depth);
             return total;
         }
         string key = Names.LayerKey(entity.Layer.Name);
         if (layerFilter != null && !layerFilter.Contains(key)) return 0;
-        var wire = DxfConvert.ToWtEntity(entity, key);
+        var wire = DxfConvert.ToWtEntity(entity, key, sourceBlocks);
         if (wire.Unsupported || !(wire.Geom is JObject geom) || wire.Type == null || !(wire.Props is JObject props))
         {
             Skip(skipped, DxfTypeName(entity));
             return 0;
         }
         var layer = EnsureLayer(entity.Layer);
-        var created = DxfConvert.CreateEntity(_doc, layer, wire.Type, geom, props);
+        if (entity is Insert reference)
+        {
+            foreach (var part in reference.Block.Entities) EnsureLayer(part.Layer);
+        }
+        var created = NewEntity(layer, wire.Type, geom, props);
         _doc.Entities.Add(created);
         copiedLayers.Add(key);
         return 1;
@@ -257,6 +283,8 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
     private int ImportExploded(
         EntityObject child,
         Insert parent,
+        Insert? origin,
+        DxfBlocks sourceBlocks,
         bool explodeBlocks,
         HashSet<string>? layerFilter,
         SortedSet<string> copiedLayers,
@@ -265,12 +293,12 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
     {
         if (depth >= 8) { Skip(skipped, "INSERT"); return 0; }
         if (child is Insert)
-            return ImportEntity(child, explodeBlocks, layerFilter, copiedLayers, skipped, depth + 1);
+            return ImportEntity(child, sourceBlocks, explodeBlocks, layerFilter, copiedLayers, skipped, depth + 1, origin);
         string childKey = string.Equals(child.Layer.Name, "0", StringComparison.OrdinalIgnoreCase)
             ? Names.LayerKey(parent.Layer.Name)
             : Names.LayerKey(child.Layer.Name);
         if (layerFilter != null && !layerFilter.Contains(childKey)) return 0;
-        var wire = DxfConvert.ToWtEntity(child, childKey);
+        var wire = DxfConvert.ToWtEntity(child, childKey, sourceBlocks);
         if (wire.Unsupported || !(wire.Geom is JObject childGeom) || wire.Type == null || !(wire.Props is JObject childProps))
         {
             Skip(skipped, DxfTypeName(child));
@@ -300,6 +328,15 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
                 return true;
         }
         return false;
+    }
+
+    private EntityObject NewEntity(Layer layer, string type, JObject geom, JObject props)
+    {
+        if (type != Entities.BlockReference) return DxfConvert.CreateEntity(_doc, layer, type, geom, props);
+        var insert = _blocks.Create(geom);
+        insert.Layer = layer;
+        DxfConvert.ApplyProps(_doc, insert, props);
+        return insert;
     }
 
     private Layer EnsureLayer(netDxf.Tables.Layer sourceLayer)
@@ -424,10 +461,23 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
         var layer = FindLayer(op.Info!.Name);
         if (layer == null)
             throw new CoreException(CoreErrorCode.InvalidSnapshot, "layer không tồn tại: " + op.Key);
+        Rename(layer, op.Info!.Name);
         layer.Color = DxfConvert.ColorFromSpec(op.Info!.Props.Color);
         layer.Linetype = DxfConvert.LinetypeFromSpec(_doc, op.Info!.Props.Linetype, false);
         layer.Lineweight = DxfConvert.LineweightFromSpec(op.Info!.Props.Lineweight, false);
         layer.Description = op.Info!.Props.Description ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Đổi chữ hoa/thường của tên layer: layer của phần khối được tạo theo KEY, tên thật tới sau
+    /// khi chính layer đó được theo dõi. netDxf lặng lẽ bỏ qua tên chỉ khác chữ hoa/thường nên
+    /// phải đi qua một tên tạm. Layer `0` không đổi tên được.
+    /// </summary>
+    private void Rename(Layer layer, string name)
+    {
+        if (layer.IsReserved || string.Equals(layer.Name, name, StringComparison.Ordinal)) return;
+        layer.Name = "cadgit-" + Guid.NewGuid().ToString("N");
+        layer.Name = name;
     }
 
     // ---------------------------------------------------------------- entity
@@ -454,7 +504,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
     private void ApplyCreate(WtOperation op)
     {
         var layer = RequireLayer(op.Layer!);
-        var entity = DxfConvert.CreateEntity(_doc, layer, op.Type!, (JObject)op.Geom!, (JObject)op.Props!);
+        var entity = NewEntity(layer, op.Type!, (JObject)op.Geom!, op.Props!);
         _doc.Entities.Add(entity);
         _written.Add(entity.Handle);
         if (op.Oid != null)
@@ -467,7 +517,17 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
         if (entity == null)
             throw new CoreException(CoreErrorCode.InvalidSnapshot, "không tìm thấy entity có handle: " + op.Handle);
         int vertices = VertexRecords(entity);
-        DxfConvert.UpdateEntity(_doc, entity, op.Type!, (JObject)op.Geom!, (JObject)op.Props!);
+        if (entity is Insert insert && op.Type == Entities.BlockReference)
+        {
+            entity = _blocks.Update(insert, (JObject)op.Geom!);
+            DxfConvert.ApplyProps(_doc, entity, op.Props!);
+        }
+        else
+        {
+            DxfConvert.UpdateEntity(_doc, entity, op.Type!, (JObject)op.Geom!, op.Props!);
+        }
+        // Một thao tác sửa có thể kèm đổi layer (WtOperation.Layer là layer đích).
+        entity.Layer = RequireLayer(op.Layer!);
         Allow(allowed, "VERTEX", vertices - VertexRecords(entity));
         _written.Add(entity.Handle);
         if (op.Oid != null)
@@ -498,7 +558,19 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
             throw new CoreException(CoreErrorCode.InvalidSnapshot, "không tìm thấy entity để xóa");
         string dxfType = DxfTypeName(entity);
         int vertices = VertexRecords(entity);
-        _doc.Entities.Remove(entity);
+        if (entity is Insert insert)
+        {
+            if (_blocks.IsGrid(insert)) Allow(allowed, DxfSections.GridInsert, 1);
+            if (_blocks.HasZeroScale(insert)) Allow(allowed, DxfSections.ZeroScaleInsert, 1);
+            Allow(allowed, "ATTRIB", insert.Attributes.Count);
+            if (insert.Attributes.Count > 0) Allow(allowed, "SEQEND", 1);
+        }
+        // netDxf từ chối xóa entity còn nằm trong nhóm.
+        foreach (var group in _doc.Groups.Where(group => group.Entities.Contains(entity)).ToList())
+            group.Entities.Remove(entity);
+        string handle = entity.Handle;
+        if (!_doc.Entities.Remove(entity))
+            throw new CoreException(CoreErrorCode.InvalidSnapshot, "không xóa được entity có handle: " + handle);
         Allow(allowed, dxfType, 1);
         Allow(allowed, "VERTEX", vertices);
         if (vertices > 0) Allow(allowed, "SEQEND", 1);
@@ -598,7 +670,7 @@ public sealed class DxfWorkingTree : IWorkingTree, IReadsBackEntities, IDisposab
 /// <summary>
 /// Đếm thô từng loại entity/object trong text DXF, độc lập với netDxf:
 /// trong các section ENTITIES, BLOCKS, OBJECTS, mỗi cặp dòng `0` + tên là một
-/// occurrence của loại đó. Dùng để phát hiện ghi mất dữ liệu (D37 quy tắc 2).
+/// occurrence của loại đó. Dùng để phát hiện ghi mất dữ liệu.
 /// </summary>
 internal static class DxfSections
 {
@@ -616,29 +688,79 @@ internal static class DxfSections
         return CountTypes(reader);
     }
 
+    /// <summary>
+    /// Loại riêng cho INSERT chèn theo lưới, đếm thêm ngoài `INSERT`: netDxf bỏ số hàng, cột khi
+    /// ghi, nên rào phải thấy nó mất chứ không coi là vẫn còn đủ INSERT.
+    /// </summary>
+    public const string GridInsert = "MINSERT";
+
+    /// <summary>Như `GridInsert`, cho INSERT có tỉ lệ 0: netDxf nạp 0 thành 1 rồi ghi 1.</summary>
+    public const string ZeroScaleInsert = "INSERT_SCALE_0";
+
+    /// <summary>Nhóm 41, 42, 43 (tỉ lệ) mà netDxf coi là 0.</summary>
+    public static bool IsZeroScaleCode(string code, string value)
+        => (code == "41" || code == "42" || code == "43")
+            && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var scale) && Math.Abs(scale) <= 1e-12;
+
+    /// <summary>Nhóm 70 (số cột) hay 71 (số hàng) lớn hơn 1 của một INSERT.</summary>
+    public static bool IsGridCode(string code, string value)
+        => (code == "70" || code == "71")
+            && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count > 1;
+
     public static Dictionary<(string Section, string Type), long> CountTypes(TextReader reader)
     {
         var counts = new Dictionary<(string Section, string Type), long>();
+        bool grid = false, zeroScale = false;
+        foreach (var (section, record, code, value) in Records(reader))
+        {
+            if (code == "0")
+            {
+                grid = zeroScale = false;
+                Count(counts, (section, value));
+            }
+            else if (!grid && record == "INSERT" && IsGridCode(code, value))
+            {
+                grid = true;
+                Count(counts, (section, GridInsert));
+            }
+            else if (!zeroScale && record == "INSERT" && IsZeroScaleCode(code, value))
+            {
+                zeroScale = true;
+                Count(counts, (section, ZeroScaleInsert));
+            }
+        }
+        return counts;
+    }
+
+    private static void Count(Dictionary<(string Section, string Type), long> counts, (string Section, string Type) key)
+        => counts[key] = counts.TryGetValue(key, out var n) ? n + 1 : 1;
+
+    /// <summary>
+    /// Mọi cặp nhóm của ba section theo dõi, kèm loại bản ghi đang đứng. Cặp mở bản ghi có
+    /// `Code` là `0` và `Value` là loại đó.
+    /// </summary>
+    public static IEnumerable<(string Section, string Record, string Code, string Value)> Records(TextReader reader)
+    {
         string? section = null;
+        string record = string.Empty;
         bool expectSectionName = false;
-        string? code = null;
+        string? pending = null;
         foreach (var rawLine in Lines(reader))
         {
-            string line = rawLine.Trim();
-            if (code == null)
+            string value = rawLine.Trim();
+            if (pending == null)
             {
-                code = line;
+                pending = value;
                 continue;
             }
-            string value = line;
-            string currentCode = code;
-            code = null;
-            if (currentCode == "0" && value == "SECTION")
+            string code = pending;
+            pending = null;
+            if (code == "0" && value == "SECTION")
             {
                 expectSectionName = true;
                 continue;
             }
-            if (currentCode == "0" && value == "ENDSEC")
+            if (code == "0" && value == "ENDSEC")
             {
                 section = null;
                 expectSectionName = false;
@@ -647,16 +769,14 @@ internal static class DxfSections
             if (expectSectionName)
             {
                 expectSectionName = false;
-                section = currentCode == "2" && TrackedSections.Contains(value) ? value : null;
+                section = code == "2" && TrackedSections.Contains(value) ? value : null;
+                record = string.Empty;
                 continue;
             }
-            if (currentCode == "0" && section != null)
-            {
-                var key = (section, value);
-                counts[key] = counts.TryGetValue(key, out var n) ? n + 1 : 1;
-            }
+            if (section == null) continue;
+            if (code == "0") record = value;
+            yield return (section, record, code, value);
         }
-        return counts;
     }
 
     /// <summary>

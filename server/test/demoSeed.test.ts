@@ -14,7 +14,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { seedDemo, type DemoAccount } from '../src/demo/demoData.js';
-import { DEMO_REPOS } from '../src/demo/demoTables.js';
+import { DEMO_REPOS, renameDemoRepoRow } from '../src/demo/demoTables.js';
 
 import { createTestApp, resetDb, testPool } from './helpers.js';
 
@@ -50,6 +50,18 @@ describe('du lieu demo', () => {
     expect(text).not.toMatch(/"table":"(sessions|access_tokens|email_tokens|identities)"/);
   });
 
+  it('tep va buoc xuat khong mang ma cong viec noi bo trong ten kho hay loi nhan', () => {
+    const text = gunzipSync(readFileSync(DATA_FILE)).toString('utf8');
+    expect(text).not.toMatch(/\bp\d-\d\d/i);
+    expect(text).toContain('"name":"khao-sat-diem"');
+
+    const renamed = renameDemoRepoRow('{"id":3,"name":"pr-thu-p7-02","description":"Kho thử P7-02","georef":null}');
+    expect(JSON.parse(renamed)).toMatchObject({ id: 3, name: 'khao-sat-diem', georef: null });
+    expect(renamed).not.toMatch(/p7-02/i);
+    const other = '{"id":1,"name":"hien-trang","description":"x"}';
+    expect(renameDemoRepoRow(other)).toBe(other);
+  });
+
   it('khong luu duoc mat khau thi khong nap gi', async () => {
     await expect(
       seedDemo(pool, DATA_FILE, () => {
@@ -68,6 +80,8 @@ describe('du lieu demo', () => {
     expect(new Set(saved.map((account) => account.password)).size).toBe(saved.length);
     const first = await counts();
     expect(first.repos).toBe(DEMO_REPOS.length);
+    const names = await pool.query<{ name: string }>('SELECT name::text AS name FROM repos');
+    expect(names.rows.map((row) => row.name)).toContain('khao-sat-diem');
 
     const again = await seedDemo(pool, DATA_FILE, () => {
       throw new Error('khong duoc goi');

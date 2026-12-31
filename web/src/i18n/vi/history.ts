@@ -75,6 +75,14 @@ export const history = {
     loadingMore: 'Đang tải…',
     loadMore: 'Tải thêm',
     end: 'Hết lịch sử ({count} commit).',
+    select: {
+      rowLabel: 'Chọn commit {hash} để so sánh: {message}',
+      barLabel: 'So sánh commit đã chọn',
+      one: 'Chọn thêm một commit để so sánh.',
+      two: 'Đã chọn 2 commit',
+      compare: 'So sánh',
+      clear: 'Bỏ chọn',
+    },
   },
   commit: {
     loading: 'Đang tải commit…',
@@ -107,6 +115,9 @@ export const history = {
     ahead: '{head} đi trước {base} {ahead} commit',
     behind: '{head} đi sau {base} {behind} commit',
     identical: 'hai vế giống hệt nhau',
+    olderTitle: '{head} cũ hơn {base}',
+    olderDescription: '{head} đã nằm trong lịch sử của {base} nên so theo chiều này không có gì. Đổi chiều để xem thay đổi từ {head} đến {base}.',
+    divergedNote: 'Hai vế đã rẽ nhánh: bản đồ chỉ vẽ thay đổi của {head} kể từ tổ tiên chung, không vẽ thay đổi của {base}.',
   },
   branches: {
     barsLabel: 'Đi sau {behind} commit, đi trước {ahead} commit',

@@ -24,7 +24,7 @@ import {FIELD_MESSAGE_KEYS, fieldErrorText} from './fieldErrors';
 import {en} from './en';
 import {vi as viDictionary} from './vi';
 
-/** mọi mã lỗi và câu lỗi theo trường của máy chủ đều có chữ English. */
+/** Mọi mã lỗi và câu lỗi theo trường của máy chủ đều có chữ English. */
 const VIETNAMESE = /[\u00C0-\u1EF9]/;
 
 interface Catalog {

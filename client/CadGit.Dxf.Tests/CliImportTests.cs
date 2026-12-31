@@ -84,6 +84,42 @@ public class CliImportTests : DxfTestBase
     }
 
     [Fact]
+    public void ImportKhoi_MoiLanChenMotObject_KhongHoTroThiDem()
+    {
+        var source = Path.Combine(WorkDir, "nguon.dxf");
+        var doc = new netDxf.DxfDocument();
+        doc.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Meters;
+        var tree = new netDxf.Blocks.Block("Cay");
+        tree.Entities.Add(new netDxf.Entities.Line(new netDxf.Vector3(0, 0, 0), new netDxf.Vector3(3, 0, 0)));
+        tree.Entities.Add(new netDxf.Entities.Line(new netDxf.Vector3(0, 0, 0), new netDxf.Vector3(0, 4, 0)));
+        doc.Entities.Add(new netDxf.Entities.Insert(tree, new netDxf.Vector3(1, 0, 0)));
+        doc.Entities.Add(new netDxf.Entities.Insert(tree, new netDxf.Vector3(2, 0, 0)));
+        var nested = new netDxf.Blocks.Block("Cum");
+        nested.Entities.Add(new netDxf.Entities.Insert(tree));
+        doc.Entities.Add(new netDxf.Entities.Insert(nested));
+        Assert.True(doc.Save(source));
+
+        foreach (var (flag, copied, skipped) in new[] { ("", 2, true), ("--explode-blocks", 6, false) })
+        {
+            var dest = Path.Combine(WorkDir, "ban-ve" + flag + ".dxf");
+            var repoDir = Path.Combine(WorkDir, "ve" + flag + ".cadgit");
+            var args = new System.Collections.Generic.List<string> { "--wt", "dxf:" + dest, "--repo", repoDir, "import", source };
+            if (flag != "") args.Add(flag);
+            var (code, output, err) = Run(args.ToArray());
+            Assert.True(code == 0, err);
+            Assert.Contains("Đã nhập " + copied + " object", output);
+            Assert.Equal(skipped, output.Contains("bỏ qua 1 INSERT"));
+
+            FakeLogin();
+            var (commitCode, _, commitErr) = Run("--wt", "dxf:" + dest, "--repo", repoDir, "commit", "-m", "nhap");
+            Assert.True(commitCode == 0, commitErr);
+            var (_, statusOut, _) = Run("--wt", "dxf:" + dest, "--repo", repoDir, "status");
+            Assert.DoesNotContain("new", statusOut);
+            Assert.DoesNotContain("modified", statusOut);
+        }
+    }
+
+    [Fact]
     public void ImportSaiDonVi_BaoLoiRoRang()
     {
         var source = CopyFixture("acad-mini.dxf", WorkDir, "nguon.dxf");

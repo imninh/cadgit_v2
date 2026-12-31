@@ -46,7 +46,11 @@ namespace CadGit.AutoCAD.Mapping.Presentation
             return new[] { ConflictChoice.KeepOurs, ConflictChoice.TakeTheirs };
         }
 
-        public static string Describe(string? oid, string? layer, string kind)
+        /// <summary>
+        /// Câu mô tả khi chưa đọc blob. `oursLayer`, `theirsLayer` là tên layer hai bên của
+        /// object, chỉ dùng cho `layer-layer`.
+        /// </summary>
+        public static string Describe(string? oid, string? layer, string kind, string? oursLayer = null, string? theirsLayer = null)
         {
             string what = oid != null ? "object " + StatusPresentation.OidShort(oid) : "layer " + (layer ?? "?");
             switch (kind)
@@ -55,11 +59,25 @@ namespace CadGit.AutoCAD.Mapping.Presentation
                 case ConflictKind.DeleteEdit: return what + " bên xóa, bên sửa";
                 case ConflictKind.EditDelete: return what + " bên sửa, bên xóa";
                 case ConflictKind.EditEdit: return what + " sửa ở cả hai bên";
-                case ConflictKind.LayerLayer: return "layer " + (layer ?? "?") + " thêm ở cả hai bên khác nhau";
+                case ConflictKind.LayerLayer: return LayerLayerText(oursLayer, theirsLayer);
                 case ConflictKind.LayerProps: return "thuộc tính layer " + (layer ?? "?") + " đổi ở cả hai bên";
                 default: return what + " " + kind;
             }
         }
+
+        public static string LayerLayerText(string? oursLayer, string? theirsLayer)
+        {
+            const string text = "object được chuyển sang hai layer khác nhau";
+            return oursLayer == null || theirsLayer == null
+                ? text
+                : text + ": của tôi " + oursLayer + ", của họ " + theirsLayer;
+        }
+
+        /// <summary>Cột "Kiểu": kiểu entity kèm `oid` rút gọn, hoặc "Layer" với khóa `layer:KEY`.</summary>
+        public static string EntityText(string key, string? type) =>
+            key.StartsWith("layer:", System.StringComparison.Ordinal)
+                ? "Layer"
+                : (type ?? "object") + " " + StatusPresentation.OidShort(key);
 
         /// <summary>Khóa lựa chọn cho `ResolveAsync` (`oid` hoặc `layer:KEY`).</summary>
         public static string ChoiceKey(string? oid, string? layer) =>

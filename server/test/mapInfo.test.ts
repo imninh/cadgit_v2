@@ -1,4 +1,4 @@
-/** P6-23 — `map-info` và `identify`. Fixture tự dựng, không phải dữ liệu thật. */
+/** `map-info` và `identify`. Fixture tự dựng, không phải dữ liệu thật. */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace CadGit.E2E.Perf;
 
-/// <summary>Bài đo T3 (push 1 thay đổi trong repo 10.000 object, mục tiêu &lt; 50 KB)
+/// <summary>Bài đo push 1 thay đổi trong repo 10.000 object (mục tiêu &lt; 50 KB)
 /// và clone repo 10.000 object (mục tiêu &lt; 30 giây).</summary>
 [Collection("e2e")]
 [Trait("Category", "Perf")]
@@ -99,8 +99,8 @@ public class PerfTests
         foreach (var pair in snapshot.Objects) bodies[pair.Value.Blob] = a.Repo.Objects.Get(pair.Value.Blob).Body;
         long bytes = 0;
         foreach (var hash in missing) bytes += System.Text.Encoding.UTF8.GetByteCount(bodies[hash]);
-        Console.WriteLine($"T3: sua 1 object trong 10000 -> gui {bytes} byte, {missing.Count} object (nguong 50000 byte)");
-        Assert.True(bytes < 50 * 1024, $"T3 vuot nguong: {bytes} byte");
+        Console.WriteLine($"Push: sua 1 object trong 10000 -> gui {bytes} byte, {missing.Count} object (nguong 50000 byte)");
+        Assert.True(bytes < 50 * 1024, $"Push vuot nguong: {bytes} byte");
     }
 
     [Fact]

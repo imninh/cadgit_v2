@@ -1,5 +1,5 @@
 /**
- * cảnh báo ảnh hưởng theo không gian. DB thật (cadgit_test), không mock.
+ * Cảnh báo ảnh hưởng theo không gian. DB thật (cadgit_test), không mock.
  *
  * Mọi bản vẽ là FIXTURE do test tự dựng (xem `impactFixtures.ts`). Đơn vị của
  * kho là mét; `distance` của quy tắc tính theo đơn vị bản vẽ.
@@ -562,7 +562,7 @@ describe('do precision va recall tren bo ca dung san (fixture)', () => {
     const precision = tp / (tp + fp);
     const recall = tp / (tp + fn);
     console.log(
-      `[P7-07 FIXTURE] khu=${SITES.length} cap(dich)=${tp + fp + fn + tn} TP=${tp} FP=${fp} FN=${fn} TN=${tn} ` +
+      `khu=${SITES.length} cap(dich)=${tp + fp + fn + tn} TP=${tp} FP=${fp} FN=${fn} TN=${tn} ` +
         `precision=${(precision * 100).toFixed(1)}% recall=${(recall * 100).toFixed(1)}% ` +
         `push+tinh co=${pushMs.toFixed(0)}ms`,
     );

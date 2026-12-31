@@ -9,7 +9,7 @@ using Xunit;
 namespace CadGit.Dxf.Tests;
 
 /// <summary>
-/// fixture `acad-ocs.dxf` do AutoCAD 2024 dựng bằng
+/// Fixture `acad-ocs.dxf` do AutoCAD 2024 dựng bằng
 /// script AutoCAD từ bản vẽ trống của `cadgit init` (không dùng
 /// nội dung mẫu của Autodesk). Mỗi kiểu có một entity pháp tuyến (0;0;−1) và
 /// một entity pháp tuyến nghiêng (0,6;0;0,8); đường DXF phải đổi tâm về WCS

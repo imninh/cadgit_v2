@@ -13,7 +13,7 @@ namespace CadGit.AutoCAD
     /// Mọi lệnh là `void` đồng bộ, bọc try/catch ở mức lệnh, báo vào dòng
     /// lệnh (không `async void`: ngoại lệ làm sập AutoCAD).
     /// Hộp thoại mở bằng `ShowModalDialog` (modal ngắn, không giữ
-    /// transaction nào — bẫy gisgit); việc mạng đi đường `AsyncRunner`
+    /// transaction nào); việc mạng đi đường `AsyncRunner`
     /// (luôn bất đồng bộ trên luồng UI).
     /// </summary>
     public class PluginCommands
@@ -127,7 +127,7 @@ namespace CadGit.AutoCAD
         }
 
         /// <summary>
-        /// Phần "làm" của `CG_CONFIG` (P5-08 tách khỏi hộp thoại): lưu URL và
+        /// Phần "làm" của `CG_CONFIG` (tách khỏi hộp thoại): lưu URL và
         /// tùy chọn tự QSAVE sau khi health đã trả lời. Dùng chung với
         /// `CG_SELFTEST`.
         /// </summary>

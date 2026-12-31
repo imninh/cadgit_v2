@@ -11,18 +11,17 @@ using Newtonsoft.Json.Linq;
 namespace CadGit.AutoCAD.Wt
 {
     /// <summary>
-    /// `IWorkingTree` trên bản vẽ AutoCAD thật (plan §6.16).
+    /// `IWorkingTree` trên bản vẽ AutoCAD thật.
     ///
     /// - Mọi đọc mở `ForRead`; mọi ghi mở `ForWrite` trong transaction do
     ///   chính các hàm này mở (caller giữ `DocumentLock`).
     /// - `ApplyOperations` áp TẤT CẢ trong MỘT transaction rồi commit;
     ///   `WriteSyncCommit` ghi NOD trong transaction riêng ngay sau đó, cùng
-    ///   lệnh gọi nên cùng nhóm UNDO (lệch khỏi chữ "cùng transaction" của
-    ///   plan §6.9 vì `IWorkingTree` không truyền transaction qua hai cuộc
-    ///   gọi — xem báo cáo P5-02).
-    /// - Kiểu ngoài 10 kiểu format §6 → `Unsupported=true` (không version).
+    ///   lệnh gọi nên cùng nhóm UNDO (không cùng transaction vì
+    ///   `IWorkingTree` không truyền transaction qua hai cuộc gọi).
+    /// - Kiểu ngoài bảng format §6 → `Unsupported=true` (không version).
     /// - COPY trùng `oid`: `FindDuplicateOids` liệt kê để tầng trên xử lý
-    ///   theo plan §6.1 (handle khớp index giữ oid, còn lại oid mới).
+    ///   (handle khớp index giữ oid, còn lại oid mới).
     /// </summary>
     public sealed class AcadWorkingTree : IWorkingTree, IReadsBackEntities
     {
@@ -77,6 +76,7 @@ namespace CadGit.AutoCAD.Wt
             {
                 var modelId = SymbolUtilityServices.GetBlockModelSpaceId(_db);
                 var model = (BlockTableRecord)tr.GetObject(modelId, OpenMode.ForRead);
+                var blocks = new AcadBlocks(tr);
                 foreach (ObjectId id in model)
                 {
                     var obj = tr.GetObject(id, OpenMode.ForRead);
@@ -84,7 +84,7 @@ namespace CadGit.AutoCAD.Wt
                     string layerName = AcadReader.LayerNameOf(entity, tr);
                     string layerKey = PropMapping.LayerKey(layerName);
                     if (!tracked.Contains(layerKey)) continue;
-                    result.Add(ReadOne(entity, layerKey, tr));
+                    result.Add(ReadOne(entity, layerKey, tr, blocks));
                 }
                 tr.Commit();
             }
@@ -99,23 +99,24 @@ namespace CadGit.AutoCAD.Wt
             var result = new List<WtEntity>(handles.Count);
             using (var tr = _db.TransactionManager.StartTransaction())
             {
+                var blocks = new AcadBlocks(tr);
                 foreach (string handle in handles)
                 {
                     if (!_db.TryGetObjectId(new Handle(Convert.ToInt64(handle, 16)), out ObjectId id) || id.IsErased) continue;
                     if (!(tr.GetObject(id, OpenMode.ForRead) is Entity entity)) continue;
-                    result.Add(ReadOne(entity, PropMapping.LayerKey(AcadReader.LayerNameOf(entity, tr)), tr));
+                    result.Add(ReadOne(entity, PropMapping.LayerKey(AcadReader.LayerNameOf(entity, tr)), tr, blocks));
                 }
                 tr.Commit();
             }
             return result;
         }
 
-        private static WtEntity ReadOne(Entity entity, string layerKey, Transaction tr)
+        private static WtEntity ReadOne(Entity entity, string layerKey, Transaction tr, AcadBlocks blocks)
         {
             ReadEntity read;
             try
             {
-                read = AcadReader.Read(entity, tr);
+                read = AcadReader.Read(entity, tr, blocks);
             }
             catch (Exception ex) when (ex is Autodesk.AutoCAD.Runtime.Exception || ex is MappingException)
             {
@@ -127,7 +128,14 @@ namespace CadGit.AutoCAD.Wt
                     entity.Handle.ToString(), layerKey, OidXData.ReadOid(entity, tr),
                     EntityTypeNames.ToWtType(entity.GetType().Name), null, null, true, ex.Message);
             }
-            var (geom, props) = WithOriginalResources(read);
+            if (read.BuildGeom != null)
+            {
+                // Mỗi khối chèn chép đủ nội dung khối: giữ sẵn geom cho cả bản vẽ thì tốn RAM.
+                JObject blockProps = AcadReader.OriginalProps(read);
+                return new WtEntity(read.Handle, read.LayerKey, read.Oid, read.Type,
+                    read.BuildGeom, () => (JObject)blockProps.DeepClone());
+            }
+            var (geom, props) = AcadReader.WithOriginalResources(read);
             return new WtEntity(
                 read.Handle, read.LayerKey, read.Oid, read.Type,
                 geom, props, read.Unsupported, read.UnsupportedReason);
@@ -187,8 +195,10 @@ namespace CadGit.AutoCAD.Wt
             {
                 var modelId = SymbolUtilityServices.GetBlockModelSpaceId(_db);
                 var model = (BlockTableRecord)tr.GetObject(modelId, OpenMode.ForWrite);
+                _resources.Blocks = new AcadBlockWriter(_db, tr, layer => RequireLayer(tr, layer), _resources);
                 foreach (var op in ops)
                     ApplyOne(model, tr, op);
+                _resources.Blocks.RestoreNames();
                 tr.Commit();
             }
         }
@@ -231,7 +241,7 @@ namespace CadGit.AutoCAD.Wt
             }
         }
 
-        /// <summary>Nhóm handle theo `oid` (nhóm &gt;1 là COPY trùng, plan §6.1).</summary>
+        /// <summary>Nhóm handle theo `oid` (nhóm &gt;1 là COPY trùng).</summary>
         public IReadOnlyList<IReadOnlyList<string>> FindDuplicateOids(IReadOnlyCollection<string> trackedLayerKeys)
         {
             var byOid = new Dictionary<string, List<string>>();
@@ -271,48 +281,12 @@ namespace CadGit.AutoCAD.Wt
         // ---------------------------------------------------------------- nội bộ
 
         /// <summary>
-        /// entity còn dùng tài nguyên thay thế (`Continuous`,
-        /// `Standard`) mà XData giữ tên gốc thì đọc ra tên gốc, để blob không đổi
-        /// và status không báo sửa giả. Người dùng đổi sang tài nguyên khác thì tên
-        /// thực tế thắng.
-        /// </summary>
-        private static (JObject? Geom, JObject Props) WithOriginalResources(ReadEntity read)
-        {
-            JObject props = read.Props;
-            JObject? geom = read.Geom;
-            if (read.OrigLinetype != null && (string?)props["linetype"] == "continuous")
-            {
-                props = (JObject)props.DeepClone();
-                props["linetype"] = read.OrigLinetype;
-            }
-            if (read.OrigStyle != null && geom != null && (string?)geom["style"] == "standard")
-            {
-                geom = (JObject)geom.DeepClone();
-                geom["style"] = read.OrigStyle;
-            }
-            return (geom, props);
-        }
-
-        /// <summary>
         /// Ghi `oid`, kèm tên linetype/text style gốc khi bản vẽ thiếu tài nguyên
-        /// đó và `AcadWriter` đã thay bằng tài nguyên mặc định (plan §6.9).
+        /// đó và `AcadWriter` đã thay bằng tài nguyên mặc định.
         /// </summary>
-        private static void WriteOidAndResources(Entity entity, Transaction tr, string oid, WtOperation op)
+        private static void WriteOidAndResources(Entity entity, Transaction tr, string oid, JObject geom, JObject? props)
         {
-            string? linetype = null;
-            string? style = null;
-            if (op.Props?["linetype"] is JValue lt && lt.Type == JTokenType.String
-                && (string)lt.Value! != "bylayer" && (string)lt.Value! != "byblock")
-            {
-                var record = (LinetypeTableRecord)tr.GetObject(entity.LinetypeId, OpenMode.ForRead);
-                if (PropMapping.FoldName(record.Name) != (string)lt.Value!) linetype = (string)lt.Value!;
-            }
-            ObjectId styleId = entity is DBText text ? text.TextStyleId : entity is MText mtext ? mtext.TextStyleId : ObjectId.Null;
-            if (!styleId.IsNull && op.Geom is JObject geom && geom["style"] is JValue sv && sv.Type == JTokenType.String)
-            {
-                var record = (TextStyleTableRecord)tr.GetObject(styleId, OpenMode.ForRead);
-                if (PropMapping.FoldName(record.Name) != (string)sv.Value!) style = (string)sv.Value!;
-            }
+            var (linetype, style) = AcadWriter.SubstitutedResources(entity, tr, geom, props);
             OidXData.WriteOidWithResources(entity, tr, oid, linetype, style);
         }
 
@@ -407,14 +381,16 @@ namespace CadGit.AutoCAD.Wt
         private void CreateEntity(BlockTableRecord model, Transaction tr, WtOperation op)
         {
             var layerId = RequireLayer(tr, op.Layer!);
-            var entity = AcadWriter.Create(op.Type!, (JObject)op.Geom!, op.Props ?? new JObject(), _db, tr, layerId, _resources);
+            // Geom của khối chèn dựng lại ở mỗi lần đọc: chỉ đọc một lần.
+            var geom = (JObject)op.Geom!;
+            var entity = AcadWriter.Create(op.Type!, geom, op.Props ?? new JObject(), _db, tr, layerId, _resources);
             var id = model.AppendEntity(entity);
             tr.AddNewlyCreatedDBObject(entity, true);
             _written.Add(entity.Handle.ToString());
             if (!string.IsNullOrEmpty(op.Oid))
             {
                 var created = (Entity)tr.GetObject(id, OpenMode.ForRead);
-                WriteOidAndResources(created, tr, op.Oid!, op);
+                WriteOidAndResources(created, tr, op.Oid!, geom, op.Props);
             }
         }
 
@@ -422,19 +398,20 @@ namespace CadGit.AutoCAD.Wt
         {
             var id = _db.GetObjectId(false, new Handle(Convert.ToInt64(op.Handle!, 16)), 0);
             var entity = (Entity)OidXData.OpenForWrite(tr, id);
-            bool sameType = AcadWriter.UpdateInPlace(entity, op.Type!, (JObject)op.Geom!, op.Props ?? new JObject(), _db, tr, _resources);
+            var geom = (JObject)op.Geom!;
+            bool sameType = AcadWriter.UpdateInPlace(entity, op.Type!, geom, op.Props ?? new JObject(), _db, tr, _resources);
             if (!sameType)
             {
                 var layerId = RequireLayer(tr, op.Layer!);
                 entity.Erase();
-                var created = AcadWriter.Create(op.Type!, (JObject)op.Geom!, op.Props ?? new JObject(), _db, tr, layerId, _resources);
+                var created = AcadWriter.Create(op.Type!, geom, op.Props ?? new JObject(), _db, tr, layerId, _resources);
                 var newId = model.AppendEntity(created);
                 tr.AddNewlyCreatedDBObject(created, true);
                 _written.Add(created.Handle.ToString());
                 if (!string.IsNullOrEmpty(op.Oid))
                 {
                     var obj = (Entity)tr.GetObject(newId, OpenMode.ForRead);
-                    WriteOidAndResources(obj, tr, op.Oid!, op);
+                    WriteOidAndResources(obj, tr, op.Oid!, geom, op.Props);
                 }
             }
             else
@@ -442,7 +419,7 @@ namespace CadGit.AutoCAD.Wt
                 // Một thao tác Update mang cả layer đích (object vừa sửa vừa đổi layer).
                 entity.LayerId = RequireLayer(tr, op.Layer!);
                 if (!string.IsNullOrEmpty(op.Oid))
-                    WriteOidAndResources(entity, tr, op.Oid!, op);
+                    WriteOidAndResources(entity, tr, op.Oid!, geom, op.Props);
             }
         }
 

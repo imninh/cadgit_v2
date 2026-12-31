@@ -1,5 +1,5 @@
 /**
- * Cache snapshot theo **hash root** — P3-09.
+ * Cache snapshot theo **hash root**.
  *
  * Cây bất biến theo nội dung nên cache theo hash root là đúng: cùng một root
  * luôn cho cùng một snapshot, không cần vô hiệu hóa.
@@ -37,7 +37,8 @@ export const DEFAULT_CACHE_SIZE = 256;
 /**
  * Tổng số object (cộng layer) tối đa của mọi snapshot trong cache. Mỗi object
  * giữ một `oid`, một mã băm và một object JS, ước khoảng 300 byte: 1.000.000
- * object là khoảng 300 MB.
+ * object là khoảng 300 MB. Bảng hộp bao đi kèm snapshot (`tileIndex.ts`) thêm
+ * khoảng 48 byte mỗi object cho mỗi hệ ô, tối đa hai hệ.
  */
 export const DEFAULT_CACHE_OBJECTS = 1_000_000;
 

@@ -13,8 +13,8 @@ using Xunit;
 namespace CadGit.Core.Tests.Sync;
 
 /// <summary>
-/// merge có xung đột luôn hoàn tất được hoặc hủy được sạch
-///. Dữ liệu là fixture tự dựng (Line trên layer A, B).
+/// Merge có xung đột luôn hoàn tất được hoặc hủy được sạch.
+/// Dữ liệu là fixture tự dựng (Line trên layer A, B).
 /// </summary>
 public class MergeStateTests : IDisposable
 {
@@ -203,10 +203,9 @@ public class MergeStateTests : IDisposable
             Assert.False(side.HasFile(name), "còn tệp " + name);
     }
 
-    // ---------------------------------------------------------------- A2
 
     [Fact]
-    public async Task A2_BanVeCoInsert_HoanTatMergeDuoc()
+    public async Task BanVeCoInsert_HoanTatMergeDuoc()
     {
         var b = await Merging(Insert("1AA"));
         var ours = b.Head;
@@ -224,10 +223,9 @@ public class MergeStateTests : IDisposable
         RequireNoMergeState(b);
     }
 
-    // ---------------------------------------------------------------- A3
 
     [Fact]
-    public async Task A3_GiaiTungPhan_CongDon_QuaTungLanMoLai()
+    public async Task GiaiTungPhan_CongDon_QuaTungLanMoLai()
     {
         var b = await Merging();
         await Resolve(b, (Oid1, ConflictChoice.TakeTheirs));
@@ -246,7 +244,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task A3_HuyLoiNhan_ApDungLaiKhongChonGi_GiuLuaChonCu()
+    public async Task HuyLoiNhan_ApDungLaiKhongChonGi_GiuLuaChonCu()
     {
         var b = await Merging();
         await Resolve(b, (Oid1, ConflictChoice.TakeTheirs), (Oid2, ConflictChoice.TakeTheirs));
@@ -260,7 +258,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task A3_GiuCaHai_LanApSauKhongSinhOidMoi()
+    public async Task GiuCaHai_LanApSauKhongSinhOidMoi()
     {
         var b = await Merging();
         var first = await Resolve(b, (Oid1, ConflictChoice.KeepBoth));
@@ -279,7 +277,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task A3_DoiTuGiuCaHaiSangGiuCuaToi_BoObjectThem()
+    public async Task DoiTuGiuCaHaiSangGiuCuaToi_BoObjectThem()
     {
         var b = await Merging();
         await Resolve(b, (Oid1, ConflictChoice.KeepBoth), (Oid2, ConflictChoice.KeepOurs));
@@ -293,7 +291,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task A3_SuaTayTrongLucMerge_KhongBiGhiDe_VaVanLaViecDoSauMerge()
+    public async Task SuaTayTrongLucMerge_KhongBiGhiDe_VaVanLaViecDoSauMerge()
     {
         var b = await Merging();
         await Resolve(b, (Oid1, ConflictChoice.TakeTheirs));
@@ -317,7 +315,7 @@ public class MergeStateTests : IDisposable
 
     /// <summary>U sau Áp dụng đưa bản vẽ về bản của mình, còn lựa chọn vẫn lưu ở `.cadgit`.</summary>
     [Fact]
-    public async Task A3_UndoSauApDung_CommitMergeVanDungLuaChon_BanVeKhop()
+    public async Task UndoSauApDung_CommitMergeVanDungLuaChon_BanVeKhop()
     {
         var b = await Merging();
         await Resolve(b, (Oid1, ConflictChoice.TakeTheirs), (Oid2, ConflictChoice.KeepOurs));
@@ -365,7 +363,6 @@ public class MergeStateTests : IDisposable
         Assert.Equal(BlobAt(5), b.Repo.LoadSnapshot(await Finish(b)).Objects[Oid1].Blob);
     }
 
-    // ---------------------------------------------------------------- A7
 
     [Theory]
     [InlineData("commit")]
@@ -373,7 +370,7 @@ public class MergeStateTests : IDisposable
     [InlineData("pull")]
     [InlineData("pull-apply")]
     [InlineData("merge")]
-    public async Task A7_DangMergeDo_LenhKhacTuChoi_GiuNguyenTrangThai(string command)
+    public async Task DangMergeDo_LenhKhacTuChoi_GiuNguyenTrangThai(string command)
     {
         var b = await TwoConflicts();
         await _service.BranchAsync(b.Repo, "phu");
@@ -404,7 +401,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task A7_HuyMerge_VeHead_XoaTrangThai_GiuViecDoKhongLienQuan()
+    public async Task HuyMerge_VeHead_XoaTrangThai_GiuViecDoKhongLienQuan()
     {
         var b = await TwoConflicts(Line("1BB", null, 9), Insert("1AA"));
         MoveEnd(b, Oid3, 77);
@@ -434,7 +431,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task A7_HuyMerge_LayerMoiCuaHo_ThoiTheoDoi_StatusSach()
+    public async Task HuyMerge_LayerMoiCuaHo_ThoiTheoDoi_StatusSach()
     {
         var a = NewSide("a");
         Draw(a, Line("101", Oid1, 5));
@@ -461,7 +458,6 @@ public class MergeStateTests : IDisposable
         Assert.Equal(1, b.Count);
     }
 
-    // ---------------------------------------------------------------- B4
 
     /// <summary>Bản vẽ từ chối thao tác áp, như AutoCAD gặp entity không ghi được (layer khóa).</summary>
     private sealed class RefusingWt : IWorkingTree
@@ -479,7 +475,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task B4_GopSach_ApLoi_HeadGiuNguyen_ThuLaiDuoc()
+    public async Task GopSach_ApLoi_HeadGiuNguyen_ThuLaiDuoc()
     {
         var b = await TwoConflicts();
         // Trả Oid1, Oid2 về gốc và chỉ sửa Oid3: không còn xung đột, vẫn phải gộp ba chiều.
@@ -496,7 +492,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task B4_GopCoXungDot_ApLoi_KhongDeLaiMergeDo()
+    public async Task GopCoXungDot_ApLoi_KhongDeLaiMergeDo()
     {
         var b = await TwoConflicts();
 
@@ -507,7 +503,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task B4_HoanTatMerge_ApLoi_HeadVaMergeHeadGiuNguyen_ThuLaiDuoc()
+    public async Task HoanTatMerge_ApLoi_HeadVaMergeHeadGiuNguyen_ThuLaiDuoc()
     {
         var b = await Merging();
         await Resolve(b, (Oid1, ConflictChoice.TakeTheirs), (Oid2, ConflictChoice.KeepOurs));
@@ -523,7 +519,7 @@ public class MergeStateTests : IDisposable
     }
 
     [Fact]
-    public async Task B4_DiemDongBoLechHead_DuHaiDiemDongBoGiongNhau_PhaiBaoLech()
+    public async Task DiemDongBoLechHead_DuHaiDiemDongBoGiongNhau_PhaiBaoLech()
     {
         var a = NewSide("a");
         Assert.True(a.Repo.IsSyncedWith(null));
@@ -539,10 +535,9 @@ public class MergeStateTests : IDisposable
         Assert.False(a.Repo.IsSyncedWith(second));
     }
 
-    // ---------------------------------------------------------------- C3
 
     [Fact]
-    public async Task C3_ConXungDotThuocTinhLayer_HoanTatBiTuChoi()
+    public async Task ConXungDotThuocTinhLayer_HoanTatBiTuChoi()
     {
         Dictionary<string, string> Colors(string b) => new Dictionary<string, string> { ["A"] = "aci:7", ["B"] = b };
         var a = NewSide("a");

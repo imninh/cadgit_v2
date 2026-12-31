@@ -42,6 +42,7 @@ export const repo = {
     basePlaceholder: 'main hoặc mã băm',
     headPlaceholder: 'sua-nha-x hoặc mã băm',
     compare: 'So sánh',
+    swap: 'Đổi chiều',
   },
   foreign: {
     labelTitle: 'Commit này sửa label đã được gán cho người hoặc đội khác',
@@ -117,7 +118,7 @@ export const repo = {
     viewingVector: 'Đang xem: vector',
     viewingVectorLoading: 'Đang xem: vector (đang tải…)',
     viewingVectorCustom: 'Đang xem: vector (do tùy chỉnh hiển thị)',
-    hint: 'Đang xem ảnh: bấm một object để xem thông tin, bấm nền trống hoặc phím Esc để bỏ chọn. Phóng gần hơn để rê chuột xem object.',
+    hint: 'Đang xem ảnh: bấm một object để xem thông tin, bấm nền trống hoặc phím Esc để bỏ chọn. Rê chuột xem được object ở chỗ thưa; chỗ dày thì phóng gần hơn.',
     flagsHidden: 'Object cần xem lại chỉ được đánh dấu trên bản đồ khi phóng gần hơn.',
     identifying: 'Đang tìm object ở chỗ vừa bấm…',
     tooMany: 'Chỗ này có quá nhiều object. Hãy phóng gần hơn rồi bấm lại.',

@@ -25,7 +25,7 @@ const COLLAPSED_LIMIT = 10;
  * theo layer, tên (nút lọc riêng layer đó), commit gần nhất, thời gian tương
  * đối, số object, ô bật/tắt có nhãn truy cập được.
  *
- * bản vẽ thật có thể 70 layer, nên mặc định chỉ hiện 10 layer nhiều
+ * Bản vẽ thật có thể 70 layer, nên mặc định chỉ hiện 10 layer nhiều
  * object nhất (giảm dần, hòa thì theo tên) và có dòng "Xem tất cả N layer".
  * Lọc ở thanh công cụ vẫn lọc trên toàn bộ danh sách trước khi cắt.
  */

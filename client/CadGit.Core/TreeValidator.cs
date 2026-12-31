@@ -16,7 +16,7 @@ public static class TreeValidator
             var previous = values[i - 1];
             var current = values[i];
             if (previous == current)
-                throw TreeErrors.TreeInvariant(what + " co phan tu trung.");
+                throw TreeErrors.TreeInvariant(what + " có phần tử trùng.");
             if (Names.CompareCodePoints(previous, current) > 0)
                 throw TreeErrors.TreeInvariant(what + " không sắp xếp theo byte.");
         }
@@ -86,7 +86,7 @@ public static class TreeValidator
                     }
                     // Bất biến 1: một oid chỉ xuất hiện tối đa một lần trong cả cây.
                     if (!seenOids.Add(objectEntry.Key))
-                        throw TreeErrors.TreeInvariant("oid xuat hien o hai lan trong cay");
+                        throw TreeErrors.TreeInvariant("oid xuất hiện ở hai lần trong cây");
                     // Bất biến 5: tham chiếu bucket phải trỏ tới một blob.
                     var blob = load(objectEntry.Value);
                     if (blob == null) throw TreeErrors.MissingObject(objectEntry.Value);
@@ -139,7 +139,7 @@ public static class TreeValidator
                             new Dictionary<string, object?> { ["oid"] = objectEntry.Key, ["bucket"] = bucket.Key, ["what"] = what });
                     }
                     if (target.ContainsKey(objectEntry.Key))
-                        throw TreeErrors.TreeInvariant("oid xuat hien o hai lan trong cay");
+                        throw TreeErrors.TreeInvariant("oid xuất hiện ở hai lần trong cây");
                     target[objectEntry.Key] = layerEntry.Key;
                 }
             }
@@ -190,8 +190,8 @@ public static class TreeValidator
 
         var parentOids = new Dictionary<string, string>();
         var nextOids = new Dictionary<string, string>();
-        CollectOids(parentChanged, parentOids, "cay cha", load);
-        CollectOids(nextChanged, nextOids, "cay moi", load);
+        CollectOids(parentChanged, parentOids, "cây cha", load);
+        CollectOids(nextChanged, nextOids, "cây mới", load);
 
         // Quy tắc protocol §3 bước 6c: oid mới xuất hiện ở một layer phải chưa có
         // trong cây cha, trừ khi cùng commit gỡ nó khỏi layer cũ (trường hợp move).

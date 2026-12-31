@@ -33,6 +33,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_COMMIT")) return;
                 if (!CommandHelpers.IsSaved(doc))
                 {
                     ed.WriteMessage("\nHãy Save As bản vẽ trước.\n");
@@ -170,6 +171,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_COMMIT")) return;
                 SyncGuard.Ensure(doc);
                 if (!SyncGuard.Check(doc, "trước CG_COMMIT")) return;
                 var author = RepoServer.AuthorFor(repo);
@@ -191,8 +193,8 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// Phần "làm" của `CG_COMMIT` sau khi đã chọn mục + lời nhắn (P5-08
-        /// tách khỏi hộp thoại): commit cục bộ rồi QSAVE. Dùng chung với
+        /// Phần "làm" của `CG_COMMIT` sau khi đã chọn mục + lời nhắn (tách
+        /// khỏi hộp thoại): commit cục bộ rồi QSAVE. Dùng chung với
         /// `CG_SELFTEST`.
         /// </summary>
         internal static string CommitSelected(

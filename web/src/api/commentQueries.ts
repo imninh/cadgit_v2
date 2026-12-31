@@ -6,7 +6,7 @@ import type {components} from './schema';
 /**
  * Bình luận, theo dõi và thông báo. Kiểu lấy từ `schema.d.ts` sinh từ
  * `spec/openapi.yaml` (trước đây viết tay, khớp nên đổi sang kiểu sinh ra).
- * `data` của thông báo phụ thuộc `kind`; loại lạ vẫn hiện được (P7-06 sẽ thêm loại mới).
+ * `data` của thông báo phụ thuộc `kind`; loại lạ vẫn hiện được (để thêm loại mới về sau).
  */
 
 export type UserRefLike = components['schemas']['UserRef'];

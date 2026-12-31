@@ -30,6 +30,7 @@ function coords(feature: Feature): Position[] {
   const geometry = feature.geometry;
   if (geometry.type === 'Point') return [geometry.coordinates];
   if (geometry.type === 'LineString') return [...geometry.coordinates];
+  if (geometry.type === 'GeometryCollection') throw new Error('khoi chen khong co mot duong duy nhat');
   return [...(geometry.coordinates[0] ?? [])];
 }
 

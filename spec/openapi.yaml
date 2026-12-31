@@ -4,14 +4,12 @@ info:
   version: 1.0.0
   description: |
     Hợp đồng HTTP của cadgit. Là **ranh giới** giữa phía server/web và phía plugin AutoCAD/CLI.
-    Ý nghĩa và quy tắc của giao thức Git nằm ở `spec/protocol.md`; định dạng object ở `spec/format.md`;
-    mô hình quyền ở tài liệu thiết kế mục 6.14.
+    Ý nghĩa và quy tắc của giao thức Git nằm ở `spec/protocol.md`; định dạng object ở `spec/format.md`.
 
     Quy ước chung:
     - Mọi route trừ `/health` và `/auth/login` yêu cầu đăng nhập: cookie phiên (web) hoặc `Authorization: Bearer <token>` (plugin, CLI).
     - Repo `private` mà người gọi không có quyền Read trả `404`, không phải `403`.
     - Lỗi luôn có dạng `{error:{code,message,details}}` (xem `spec/protocol.md` mục 10).
-    - Phần đánh dấu `x-phase: P7` thuộc giai đoạn sau MVP; `x-phase: P6-xx` là route đã có đặc tả, chờ task đó cài (test hợp đồng bỏ qua cho tới khi task xóa dấu).
 servers:
   - url: http://localhost:3400/api/v1
 security:
@@ -26,7 +24,7 @@ tags:
   - { name: repos, description: 'Kho bản vẽ' }
   - { name: git, description: 'Thao tác Git (object, ref, fetch)' }
   - { name: read, description: 'API đọc (nhánh, commit, compare, bản đồ)' }
-  - { name: pulls, description: 'Pull request (P7)' }
+  - { name: pulls, description: 'Pull request' }
   - { name: notifications, description: 'Theo dõi kho và thông báo' }
   - { name: impact, description: 'Cảnh báo ảnh hưởng theo không gian' }
 
@@ -1274,7 +1272,7 @@ paths:
               schema: { $ref: '#/components/schemas/DiffGeoJSON' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`)'
+          description: '`georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (`details.changeCount`, `details.max`)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1309,7 +1307,7 @@ paths:
                   - $ref: '#/components/schemas/DiffGeoJSON'
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`)'
+          description: '`georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (`details.changeCount`, `details.max`)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1379,7 +1377,7 @@ paths:
               schema: { $ref: '#/components/schemas/FeatureCollection' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`georef_missing`, hoặc `too_many_objects` khi yêu cầu khớp hơn 50.000 object (P6-22; dùng `/tiles`; `details.objectCount`, `details.max`)'
+          description: '`georef_missing`, hoặc `too_many_objects` khi yêu cầu khớp hơn 50.000 object (hãy dùng `/tiles`; lỗi kèm `details.objectCount`, `details.max`)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1402,6 +1400,8 @@ paths:
         Mỗi tile có một lớp MVT tên `objects`, extent 4096, thuộc tính của feature: `oid`, `layer` (KEY), `kind`;
         thêm `color`, `linetype`, `lineweight` (chuỗi, cùng cách ghi với thuộc tính cùng tên của `/features`) **chỉ khi** object không dùng giá trị bylayer.
         Text và MText có thêm `text`, `height`, `rotation`, `anchor` như ở `Feature.properties`; `text` cắt còn 200 ký tự.
+        Hình không phải điểm mà nhỏ hơn một điểm ảnh thì bị bỏ. Với `small=point`, hình đó thành một điểm ở tâm hộp bao: web dùng để dò object trên ô ảnh, nơi hình nhỏ vẫn hiện thành chấm.
+        Một BlockReference cho nhiều feature có cùng `oid`, mỗi phần một feature.
         Tile rỗng trả 204.
       security:
         - {}
@@ -1411,6 +1411,7 @@ paths:
         - { name: ref, in: query, schema: { type: string } }
         - { name: layers, in: query, schema: { type: string }, description: 'Các KEY cách nhau bằng dấu phẩy' }
         - { name: crs, in: query, schema: { type: string, enum: [model, 'EPSG:3857'], default: model } }
+        - { name: small, in: query, schema: { type: string, enum: [drop, point], default: drop }, description: 'Cách xử lý hình nhỏ hơn một điểm ảnh' }
         - { name: k, in: query, schema: { type: string, maxLength: 64 }, description: 'Giá trị cacheKey của /map-info; server không dùng, chỉ để URL đổi khi cách vẽ đổi' }
       responses:
         '200':
@@ -1481,6 +1482,8 @@ paths:
         Object nhỏ hơn một điểm ảnh vẫn được vẽ thành một chấm. Text và MText được vẽ thành một chấm tại điểm đặt; mặt chữ chưa được vẽ.
         Nền của hình kín được tô trong và nằm dưới mọi nét; hình diện tích lớn vẽ trước.
         Quyền được kiểm trước khi đọc cache. Khi `ref` là mã băm commit, phản hồi có `Cache-Control: private, max-age=31536000, immutable`.
+        Máy chủ dùng lại ảnh đã vẽ khi các object của ô (blob, layer) và thuộc tính của các layer có trong ô không đổi:
+        sau một commit, chỉ ô chứa object đổi, ở cả chỗ cũ và chỗ mới, được vẽ lại.
         Ô trống trả 204.
       security:
         - {}
@@ -1495,10 +1498,71 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            Cadgit-Object-Count:
+              description: 'Số object của ô, bằng objectCount của /raster/{z}/{x}/{y}/objects với cùng tham số'
+              schema: { type: integer, minimum: 0 }
           content:
             image/png:
               schema: { type: string, format: binary }
-        '204': { description: Ô không có object nào }
+        '204':
+          description: Ô không có gì để vẽ
+          headers:
+            Cadgit-Object-Count:
+              description: 'Như ở phản hồi 200; lớn hơn 0 khi chỉ hộp bao của object chạm ô'
+              schema: { type: integer, minimum: 0 }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/GeorefMissing' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /repos/{owner}/{repo}/raster/{z}/{x}/{y}/objects:
+    parameters:
+      - { $ref: '#/components/parameters/Owner' }
+      - { $ref: '#/components/parameters/Repo' }
+      - { name: z, in: path, required: true, schema: { type: integer, minimum: 0, maximum: 24 } }
+      - { name: x, in: path, required: true, schema: { type: integer } }
+      - { name: y, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getReposOwnerRepoRasterObjects
+      tags: [read]
+      summary: 'Danh sách id của các object nằm trong một ô ảnh'
+      description: |
+        Cùng lưới ô và cùng nghĩa của `ref`, `layers`, `crs` với `/raster`.
+        Một object thuộc ô khi hộp bao của nó chạm ô, tính cả vùng đệm 8 điểm ảnh quanh ô; một object có thể thuộc nhiều ô.
+        Object không có hình hiển thị thì không thuộc ô nào.
+        Thứ tự cố định: KEY của layer rồi oid. Ô dày thì đọc nhiều trang bằng `offset`; `objectCount` là tổng số của ô.
+        Muốn có id kèm hình của ô thì dùng `/tiles/{z}/{x}/{y}` với `small=point`.
+        Danh sách là dữ liệu suy ra, không tham gia mã băm. Ô trống trả 200 với danh sách rỗng.
+      security:
+        - {}
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - { name: ref, in: query, schema: { type: string } }
+        - { name: layers, in: query, schema: { type: string }, description: 'Các KEY cách nhau bằng dấu phẩy' }
+        - { name: crs, in: query, schema: { type: string, enum: [model, 'EPSG:3857'], default: model } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 5000, default: 1000 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [objectCount, objects]
+                properties:
+                  objectCount: { type: integer, description: 'Tổng số object của ô, không phụ thuộc offset và limit' }
+                  objects:
+                    type: array
+                    maxItems: 5000
+                    items:
+                      type: object
+                      required: [oid, layer, kind]
+                      properties:
+                        oid: { type: string }
+                        layer: { type: string, description: KEY của layer }
+                        kind: { type: string }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/GeorefMissing' }
         '422': { $ref: '#/components/responses/Invalid' }
@@ -1544,6 +1608,7 @@ paths:
         object chỉ trúng phần nền của hình kín xếp sau, hình diện tích nhỏ trước.
         Lọc theo snapshot của ref trước rồi mới xếp theo khoảng cách. Khi số ứng viên trong hộp dung sai vượt 2.000,
         trả `tooMany: true` và danh sách rỗng: web nhắc người dùng phóng gần hơn.
+        Web gọi route này khi bấm vào ô ảnh mà chưa có sẵn hình và id của ô, hoặc ô quá dày.
       security:
         - {}
         - bearerAuth: []
@@ -1988,7 +2053,7 @@ paths:
     post:
       operationId: postReposOwnerRepoImpactFlagsResolveGroup
       tags: [impact]
-      summary: 'Đánh dấu đã xem mọi cờ đang mở có cùng object nguồn và commit nguồn (cần Write; P7-08). Không có cờ nào khớp thì trả resolved = 0'
+      summary: 'Đánh dấu đã xem mọi cờ đang mở có cùng object nguồn và commit nguồn (cần Write). Không có cờ nào khớp thì trả resolved = 0'
       requestBody:
         required: true
         content:
@@ -2462,7 +2527,7 @@ components:
     Units:
       type: string
       enum: [mm, cm, m, km, in, ft]
-      description: Đơn vị bản vẽ, chốt lúc tạo repo và không đổi được (plan D15)
+      description: Đơn vị bản vẽ, chốt lúc tạo repo và không đổi được
     Repo:
       type: object
       required: [id, owner, name, visibility, defaultBranch, units]
@@ -2525,7 +2590,7 @@ components:
         foreignLayers:
           type: array
           items: { type: string }
-          description: 'P7-05: layerKey các layer commit này sửa ngoài quyền sở hữu (rỗng nếu không có). Chỉ cảnh báo, không chặn push hay merge. Phản ánh quy tắc lúc nạp commit; đổi quy tắc sau đó không sửa cờ'
+          description: 'Danh sách `layerKey` của các layer mà commit này sửa ngoài quyền sở hữu (rỗng nếu không có). Chỉ cảnh báo, không chặn push hay merge. Phản ánh quy tắc lúc nạp commit; đổi quy tắc sau đó không sửa cờ'
     LayerOwnerRule:
       type: object
       required: [pattern, owners]
@@ -2639,10 +2704,10 @@ components:
           type: object
           additionalProperties: true
           description: >-
-            Gồm asSiteAdmin: true khi site admin làm hộ. Với `push`: `old`, `new` (hash), và từ P6-12
+            Gồm asSiteAdmin: true khi site admin làm hộ. Với `push`: `old`, `new` (hash), và
             `commitCount` (số commit mới nằm giữa old và new, đếm tối đa 100, vượt thì ghi 100 và
-            `commitCountCapped: true`) cùng `headMessage` (lời nhắn của commit `new`). Sự kiện ghi
-            trước P6-12 không có hai trường này; web phải hiện được cả hai trường hợp.
+            `commitCountCapped: true`) cùng `headMessage` (lời nhắn của commit `new`). Sự kiện
+            cũ không có hai trường này; web phải hiện được cả hai trường hợp.
             Với `permission_change`: tài khoản hoặc team được đổi và mức quyền mới, theo đúng dữ liệu server đang ghi.
     FeedEvent:
       allOf:
@@ -2755,7 +2820,7 @@ components:
       required: [type, geometry, properties]
       properties:
         type: { type: string, enum: [Feature] }
-        geometry: { type: object, additionalProperties: true, description: 'GeoJSON, tọa độ [x,y] theo đơn vị bản vẽ, KHÔNG phải kinh/vĩ độ' }
+        geometry: { type: object, additionalProperties: true, description: 'GeoJSON, tọa độ [x,y] theo đơn vị bản vẽ, KHÔNG phải kinh/vĩ độ. Là Point, LineString hoặc Polygon; với BlockReference là GeometryCollection gồm các hình đó' }
         properties:
           type: object
           required: [oid, layer, type]
@@ -2764,7 +2829,7 @@ components:
             layer: { type: string }
             type: { type: string }
             blob: { $ref: '#/components/schemas/Hash' }
-            closed: { type: boolean, description: 'Chỉ có, và luôn là true, với đường khép kín; không có ở điểm' }
+            closed: { type: boolean, description: 'Chỉ có, và luôn là true, với đường khép kín hoặc khối có ít nhất một phần khép kín; không có ở điểm' }
             text: { type: string, description: 'Chỉ Text và MText: nội dung để đọc, đã bỏ mã định dạng; MText nhiều dòng ngăn bằng ký tự xuống dòng' }
             height: { type: number, description: 'Chỉ Text và MText: chiều cao chữ theo đơn vị bản vẽ, với mọi crs' }
             rotation: { type: number, description: 'Chỉ Text và MText: góc xoay trong bản vẽ, độ, ngược chiều kim đồng hồ, với mọi crs' }
@@ -2800,7 +2865,7 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Change' }
           description: 'Thay đổi giữa merge-base và head, tối đa 500 dòng đầu (chỉ có trong chi tiết PR); các dòng sau lấy bằng /compare'
-        totalChanges: { type: integer, description: 'Tổng số thay đổi (chỉ có trong chi tiết PR, P6-22)' }
+        totalChanges: { type: integer, description: 'Tổng số thay đổi (chỉ có trong chi tiết PR)' }
         conflicts:
           type: array
           maxItems: 50

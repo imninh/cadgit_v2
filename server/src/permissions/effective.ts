@@ -1,5 +1,5 @@
 /**
- * Quyền thực tế trên một repo — tài liệu thiết kế
+ * Quyền thực tế trên một repo.
  *
  * Quyền thực tế là **mức cao nhất** trong sáu nguồn:
  *  1. chủ repo (repo thuộc tài khoản người dùng) → `admin`;
@@ -207,7 +207,7 @@ export async function listEffectivePermissions(
   const result = await pool.query<SourceRow>(SOURCES_SQL, [userId]);
   const grouped = groupByRepo(result.rows);
   if (isSiteAdmin) {
-    // Site admin co Admin tren MOI repo (plan §6.14).
+    // Site admin co Admin tren MOI repo.
     const all = await pool.query<{ id: string }>('SELECT id FROM repos');
     for (const row of all.rows) {
       grouped.set(Number(row.id), { permission: 'admin', sources: [SOURCE_SITE_ADMIN], sourceDetails: [] });

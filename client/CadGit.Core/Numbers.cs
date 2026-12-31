@@ -20,7 +20,7 @@ public static class Numbers
     public static long RoundHalfEven(double v)
     {
         if (double.IsNaN(v) || double.IsInfinity(v))
-            throw new CoreException(CoreErrorCode.NumberOutOfRange, "gia tri phai la so huu han", new Dictionary<string, object?> { ["value"] = v.ToString(CultureInfo.InvariantCulture) });
+            throw new CoreException(CoreErrorCode.NumberOutOfRange, "giá trị phải là số hữu hạn", new Dictionary<string, object?> { ["value"] = v.ToString(CultureInfo.InvariantCulture) });
 
         if (Math.Abs(v) >= ExactLimit)
             throw new CoreException(CoreErrorCode.NumberOutOfRange, "giá trị vượt 2^52, không làm tròn chính xác được", new Dictionary<string, object?> { ["value"] = v.ToString(CultureInfo.InvariantCulture) });
@@ -52,7 +52,7 @@ public static class Numbers
     private static long CheckInRange(long r, string fn)
     {
         if (Math.Abs(r) > MaxSafeInteger)
-            throw new CoreException(CoreErrorCode.NumberOutOfRange, $"ket qua {fn} vuot 2^53 - 1", new Dictionary<string, object?> { ["value"] = r.ToString(CultureInfo.InvariantCulture) });
+            throw new CoreException(CoreErrorCode.NumberOutOfRange, $"kết quả {fn} vượt 2^53 - 1", new Dictionary<string, object?> { ["value"] = r.ToString(CultureInfo.InvariantCulture) });
         return r;
     }
 
@@ -72,7 +72,7 @@ public static class Numbers
     public static long Angle(double a)
     {
         if (double.IsNaN(a) || double.IsInfinity(a))
-            throw new CoreException(CoreErrorCode.NumberOutOfRange, "gia tri phai la so huu han", new Dictionary<string, object?> { ["value"] = a.ToString(CultureInfo.InvariantCulture) });
+            throw new CoreException(CoreErrorCode.NumberOutOfRange, "giá trị phải là số hữu hạn", new Dictionary<string, object?> { ["value"] = a.ToString(CultureInfo.InvariantCulture) });
 
         double a1 = a - TwoPi * Math.Floor(a / TwoPi);
         long n = Q9(a1);
@@ -83,7 +83,7 @@ public static class Numbers
     public static long[] NormalVector(double[] normal)
     {
         if (normal is null || normal.Length != 3)
-            throw new CoreException(CoreErrorCode.BadSchema, "vecto phap tuyen phai co dung 3 thanh phan", new Dictionary<string, object?> { ["length"] = normal?.Length ?? 0 });
+            throw new CoreException(CoreErrorCode.BadSchema, "vectơ pháp tuyến phải có đúng 3 thành phần", new Dictionary<string, object?> { ["length"] = normal?.Length ?? 0 });
 
         return new[] { Q9(normal[0]), Q9(normal[1]), Q9(normal[2]) };
     }

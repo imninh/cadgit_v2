@@ -1,6 +1,6 @@
 # spec/protocol.md — Giao thức đồng bộ, gộp và so sánh (phiên bản 1)
 
-> Đọc kèm: `spec/format.md` (định dạng object), `spec/openapi.yaml` (hình dạng HTTP), tài liệu thiết kế
+> Đọc kèm: `spec/format.md` (định dạng object), `spec/openapi.yaml` (hình dạng HTTP).
 > Phần HTTP (đường dẫn, tham số, mã trạng thái) nằm ở `openapi.yaml`. File này nói **ý nghĩa** và **quy tắc**.
 
 ---
@@ -65,14 +65,14 @@ Object đã nhận nhưng ref không được cập nhật (ví dụ push bị 4
 |---|---|---|---|---|
 | `null` | hash | **Tạo** nhánh | ref chưa tồn tại, commit tồn tại | `409 ref_exists` |
 | hash | hash | **Cập nhật** | ref hiện tại **đúng bằng** `old`, và `new` là con cháu của `old` | `409 non_fast_forward` |
-| hash | `null` | **Xóa** nhánh | ref hiện tại đúng bằng `old`; không phải nhánh mặc định; không bị bảo vệ (P7) | `409 non_fast_forward` (sai old), `409 default_branch`, `403 protected_branch` |
+| hash | `null` | **Xóa** nhánh | ref hiện tại đúng bằng `old`; không phải nhánh mặc định; không bị bảo vệ | `409 non_fast_forward` (sai old), `409 default_branch`, `403 protected_branch` |
 
 Quy tắc:
 
 - Toàn bộ kiểm tra và ghi nằm trong **một transaction**, khóa dòng ref (`SELECT … FOR UPDATE`; tạo mới dùng `INSERT … ON CONFLICT DO NOTHING` rồi kiểm tra số dòng). Hai push đồng thời vào cùng ref: đúng một cái thành công, cái còn lại nhận `409`.
 - `non_fast_forward` được trả khi `old` khác ref hiện tại **hoặc** `new` không phải con cháu của `old`. Phản hồi kèm `details.current` (hash hiện tại) để client biết cần pull. Client KHÔNG ĐƯỢC tự thử lại bằng cách đặt `old = current`.
 - "Con cháu": `new` đi ngược theo cha tới được `old`. Dùng `generation` để cắt tỉa: không duyệt commit có `generation` nhỏ hơn của `old`.
-- Thành công ghi một dòng `ref_log` (ref, old, new, user, thời điểm) và một sự kiện `push` (hoặc `branch_create`/`branch_delete`) vào `events`. Nếu người gọi là site admin mà không có quyền Write theo nguồn nào khác, sự kiện ghi thêm `asSiteAdmin: true` (plan §6.14, kịch bản S19).
+- Thành công ghi một dòng `ref_log` (ref, old, new, user, thời điểm) và một sự kiện `push` (hoặc `branch_create`/`branch_delete`) vào `events`. Nếu người gọi là site admin mà không có quyền Write theo nguồn nào khác, sự kiện ghi thêm `asSiteAdmin: true` (kịch bản S19).
 - **Không có force push.** Không có tham số nào cho phép bỏ qua kiểm tra fast-forward.
 
 ---
@@ -95,6 +95,8 @@ Phản hồi:
 ```
 
 `complete = false` nghĩa là còn commit của `C_new` chưa gửi. Client lưu object, rồi gọi lại với `have` = các `have` cũ cộng **commit cuối cùng đã nhận** (`commits[-1]`), `want` giữ nguyên, cho tới khi `complete = true`. Object thừa (gửi lại những gì client đã có) là vô hại.
+
+Client bản cũ không biết một kiểu entity thì dừng lúc lập kế hoạch áp, trước khi đụng bản vẽ và trước khi dời HEAD; clone dở bị xóa. Vì vậy thêm kiểu entity mới không cần đổi giao thức, nhưng PHẢI nâng cấp máy chủ trước client: máy chủ cũ từ chối blob kiểu mới (`bad_object`, `bad_schema`).
 
 `want` chứa hash server không có → `404 unknown_commit`. Fetch repo rỗng (không có ref nào, `want` rỗng) → `{"objects":[],"commits":[],"complete":true}`.
 
@@ -199,12 +201,41 @@ Hash trong vector là chuỗi hex 64 ký tự bất kỳ (không cần là hash 
 
 | Lựa chọn | Hiệu lực trong snapshot kết quả |
 |---|---|
-| `keep-ours` | giữ trạng thái của ours (đã có trong `merged`) |
-| `take-theirs` | thay bằng trạng thái của theirs (có thể là xóa object) |
+| `keep-ours` | giữ trạng thái của ours (đã có trong `merged`); riêng `edit-edit` xem quy tắc layer bên dưới |
+| `take-theirs` | thay bằng trạng thái của theirs (có thể là xóa object); riêng `edit-edit` xem quy tắc layer bên dưới |
 | `keep-both` | giữ ours; thêm trạng thái của theirs thành **object mới** với `oid` mới do client sinh (chỉ áp dụng cho `edit-edit`, `add-add`, `layer-layer`; với `delete-edit`/`edit-delete` thì đổi thành giữ phiên bản còn tồn tại) |
 | (`layer-props`) | `keep-ours` hoặc `take-theirs` |
 
 Hàm `resolve(merged, conflict, choice, newOid?) → snapshot` là hàm thuần, có vector kiểm tra.
+
+**Layer khi giải `edit-edit`** (26/12/2026). Lựa chọn của người dùng nói về **nội dung**, nên thành phần `layer` không xung đột thì vẫn gộp theo 6.2, không bị mất theo lựa chọn. Gọi `L` là kết quả 6.2 của thành phần `layer` tính từ `conflict.base`, `conflict.ours`, `conflict.theirs`:
+
+- `L` không xung đột: `keep-ours` ghi `(L, blob của ours)`; `take-theirs` ghi `(L, blob của theirs)`; `keep-both` ghi `(L, blob của ours)` cho `oid` cũ và `(L, blob của theirs)` cho `newOid`.
+- `L` xung đột (hai bên chuyển sang hai layer khác nhau): mỗi bản đi cùng layer của bên đó, như bảng trên.
+
+`merged` của 6.5 không đổi: trước khi giải, object xung đột vẫn ở nguyên trạng thái của ours. Các loại xung đột khác không đổi. Vector: `spec/vectors/resolve/edit-edit-layer.json`.
+
+### 6.10 Gộp nội dung của object sửa ở cả hai bên
+
+(26/12/2026.) Bước này chạy **sau** 6.5 và **trước** khi báo xung đột cho người dùng, ở cả client (pull, merge, xem trước, giải xung đột) và server (kiểm tra và merge pull request). Hàm thuần:
+
+`mergeContents({merged, conflicts}, readBlob) → {merged, conflicts, blobs}`
+
+Chỉ xét xung đột `edit-edit` có đủ `base`, `ours`, `theirs` và thành phần `layer` **không** xung đột (tính như 6.9; gọi kết quả là `L`). Mọi xung đột khác giữ nguyên. Với mỗi xung đột được xét, đọc ba thân blob rồi:
+
+1. `type` của ba blob không cùng một giá trị → giữ xung đột.
+2. `geom` là **một** giá trị duy nhất, so bằng JSON chuẩn hóa của nó, gộp theo 6.2. Không tách nhỏ trong `geom`: đổi điểm đầu ở một bên và điểm cuối ở bên kia vẫn là xung đột, vì ghép hai nửa có thể ra hình mà không ai vẽ.
+3. `props.color`, `props.linetype`, `props.lineweight` là ba giá trị độc lập, mỗi giá trị gộp theo 6.2.
+4. Có ít nhất một giá trị xung đột → giữ nguyên xung đột `edit-edit` như cũ (không gộp dở).
+5. Không giá trị nào xung đột → blob mới `{geom, props, type, v}` dạng chuẩn hóa, mã băm theo `spec/format.md` §5. Bỏ xung đột khỏi `conflicts`; `merged.objects[oid] = {layer: L, blob: mã mới}`.
+
+Với `BlockReference`, `geom` (tên, phép đặt và mọi phần) vẫn là **một** giá trị, `props` là ba giá trị như mọi kiểu. Một bên sửa nội dung khối, bên kia dời chính lần chèn đó thì là xung đột. Sửa một định nghĩa làm mọi lần chèn của nó thành `modified`. Lần chèn mới ở bên kia vẫn mang nội dung cũ của khối.
+
+`blobs` là danh sách `{hash, body}` của các blob mới, bỏ blob mà mã băm trùng với `base`, `ours` hoặc `theirs` của chính object đó, không lặp, sắp tăng theo `hash`. Người gọi PHẢI ghi `blobs` vào kho **trước khi** tạo cây hay commit; server ghi cả hình dẫn xuất (`blob_geom`) như blob nhận từ push. `conflicts` giữ thứ tự của 6.5. `readBlob` không thấy blob thì ném lỗi, không coi là xung đột.
+
+Không đổi định dạng object, cây hay commit: client bản cũ vẫn đọc được commit merge do client mới tạo, chỉ là client cũ báo xung đột ở chỗ client mới gộp được.
+
+Vector: `spec/vectors/merge-content/canonical.json`, mảng `{"name","bodies":{hash:body},"base","ours","theirs","expected":{"merged","conflicts","blobs"}}`. Kết quả mong đợi là của cả chuỗi `mergeContents(merge(base, ours, theirs), hash → bodies[hash])`; mã băm trong đó là mã thật của blob.
 
 ---
 
@@ -229,7 +260,7 @@ layerChanges: [{"layer": KEY, "change": "add"|"modify", "old": info|null, "new":
 
 (Quy tắc này nằm ở đặc tả vì nó quyết định hành vi chứ không chỉ giao diện.)
 
-**status.** Quét working tree trên các layer được theo dõi, chuẩn hóa từng entity thành blob, tính hash, so với snapshot của **HEAD**. Bảng trạng thái ở plan §6.5. Không gọi mạng.
+**status.** Quét working tree trên các layer được theo dõi, chuẩn hóa từng entity thành blob, tính hash, so với snapshot của **HEAD**. Không gọi mạng.
 
 **commit.** Người dùng chọn một tập thay đổi trong danh sách `status`. Snapshot mới = snapshot HEAD **áp thêm đúng các thay đổi được chọn**. Thay đổi không chọn giữ nguyên trong bản vẽ và vẫn hiện trong lần `status` sau. Các quy tắc:
 
@@ -238,7 +269,7 @@ layerChanges: [{"layer": KEY, "change": "add"|"modify", "old": info|null, "new":
 - Object `moved` được chọn đổi layer trong snapshot.
 - `layer-modified` được chọn cập nhật `props` của layer.
 - Commit có cha là HEAD hiện tại (hoặc hai cha nếu đang hoàn tất merge). Nếu cây mới giống hệt cây HEAD thì từ chối với "không có gì để commit".
-- Không được phép commit khi `sync.json` và điểm đồng bộ trong bản vẽ lệch nhau (plan §6.9, kịch bản S14).
+- Không được phép commit khi `sync.json` và điểm đồng bộ trong bản vẽ lệch nhau (kịch bản S14).
 
 ---
 
@@ -259,7 +290,7 @@ Mọi lỗi API có dạng `{"error":{"code":"…","message":"…","details":{�
 | 400 | `bad_request` | tham số hoặc thân yêu cầu sai dạng |
 | 401 | `unauthenticated` | chưa đăng nhập hoặc token sai/hết hạn/bị thu hồi |
 | 403 | `forbidden` | đủ quyền xem nhưng không đủ quyền cho việc này (kèm `details.required`) |
-| 403 | `protected_branch` | (P7) nhánh bị bảo vệ |
+| 403 | `protected_branch` | nhánh bị bảo vệ |
 | 404 | `not_found` | không tồn tại **hoặc** repo private mà người gọi không có quyền Read |
 | 404 | `unknown_commit` | `want` chứa commit không có |
 | 409 | `non_fast_forward` | push không phải fast-forward (kèm `details.current`) |
@@ -279,4 +310,4 @@ Mọi lỗi API có dạng `{"error":{"code":"…","message":"…","details":{�
 
 Dữ liệu sai schema ở phía client (`core-ts`, `CadGit.Core`) dùng **cùng mã `bad_object` với `details.reason`** như bảng trên (thiếu trường, sai kiểu, ngoài miền → `bad_schema`), không có mã client riêng (chốt 22/10/2026). Blob có thân quá 1 MiB là `entity_too_large` (format.md §6); server PHẢI kiểm giới hạn này giống client.
 
-Phía client: `dirty_conflict`, `sync_mismatch`, `lossy_write` (ghi working tree DXF sẽ làm mất entity/object hoặc không biểu diễn đúng được, D37), `not_canonical`, `number_out_of_range`, `entity_too_large`, `invalid_snapshot`, `units_mismatch` là mã lỗi của `CadGit.Core`/`core-ts`, không phải mã HTTP.
+Phía client: `dirty_conflict`, `sync_mismatch`, `lossy_write` (ghi working tree DXF sẽ làm mất entity/object hoặc không biểu diễn đúng được), `not_canonical`, `number_out_of_range`, `entity_too_large`, `invalid_snapshot`, `units_mismatch` là mã lỗi của `CadGit.Core`/`core-ts`, không phải mã HTTP.

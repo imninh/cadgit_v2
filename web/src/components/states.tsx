@@ -14,10 +14,7 @@ export function LoadingState({label}: {label: string}) {
   );
 }
 
-export interface EmptyAction {
-  label: string;
-  href: string;
-}
+export type EmptyAction = {label: string} & ({href: string} | {onClick: () => void});
 
 /** Trạng thái rỗng: tiêu đề + mô tả + hành động chính nếu có (không nút giả). */
 export function EmptyState({
@@ -49,11 +46,15 @@ export function EmptyState({
         {title}
       </Heading>
       {description !== undefined ? <Text sx={{color: 'fg.muted'}}>{description}</Text> : null}
-      {action !== undefined ? (
+      {action === undefined ? null : 'href' in action ? (
         <Button as="a" href={action.href} variant="primary">
           {action.label}
         </Button>
-      ) : null}
+      ) : (
+        <Button onClick={action.onClick} variant="primary">
+          {action.label}
+        </Button>
+      )}
     </Box>
   );
 }

@@ -44,7 +44,7 @@ public sealed class CliConfig
     public static string ConfigPath() => Path.Combine(HomeDir(), "config.json");
 
     /// <summary>
-    /// Đọc cấu hình. Bản trước P5-27 ghi thêm token dạng thường (khóa `Token`): vẫn dùng được, và tệp
+    /// Đọc cấu hình. Bản cũ ghi thêm token dạng thường (khóa `Token`): vẫn dùng được, và tệp
     /// được ghi lại ngay không còn token đó. Ghi lại hỏng thì chỉ cảnh báo ra `warn`.
     /// </summary>
     public static CliConfig Load(TextWriter? warn = null) => Load(DefaultProtector, warn);

@@ -57,6 +57,13 @@ export function countVertices(geometry: unknown): number {
   );
 }
 
+/** Số đỉnh của một hình GeoJSON; khối chèn thì cộng mọi phần. */
+export function geometryVertices(geometry: unknown): number {
+  const {coordinates, geometries} = geometry as {coordinates?: unknown; geometries?: readonly unknown[]};
+  if (geometries !== undefined) return geometries.reduce<number>((sum, part) => sum + geometryVertices(part), 0);
+  return countVertices(coordinates);
+}
+
 function featureSummary(feature: DisplayFeature | undefined): {
   type: string | null;
   layer: string | null;
@@ -67,7 +74,7 @@ function featureSummary(feature: DisplayFeature | undefined): {
   return {
     type: typeof props.type === 'string' ? props.type : null,
     layer: typeof props.layer === 'string' ? props.layer : null,
-    vertices: feature.geometry !== undefined ? countVertices((feature.geometry as {coordinates?: unknown}).coordinates) : null,
+    vertices: feature.geometry !== undefined ? geometryVertices(feature.geometry) : null,
   };
 }
 

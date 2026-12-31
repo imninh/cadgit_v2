@@ -90,9 +90,9 @@ export function DrawingTab({
   const isHash = /^[0-9a-f]{64}$/i.test(resolvedBranch);
   const hashDetailQuery = useCommitDetail(owner, repo.name, resolvedBranch, isHash && ready, 1);
   const layersQuery = useLayers(owner, repo.name, resolvedBranch, ready && (hasBranches || isHash));
-  // số object lấy từ bảng layer; trên ngưỡng (hoặc ?tiles=1) thì vẽ bằng
+  // Số object lấy từ bảng layer; trên ngưỡng (hoặc ?tiles=1) thì vẽ bằng
   // vector tile, không tải toàn bộ GeoJSON.
-  // chỉ gọi /features khi bảng layer đã cho biết bản vẽ dưới ngưỡng, vì
+  // Chỉ gọi /features khi bảng layer đã cho biết bản vẽ dưới ngưỡng, vì
   // gọi rồi hủy thì máy chủ vẫn làm hết việc.
   const location = useLocation();
   const forcedTiles = forcedTileMode(location.search);
@@ -102,9 +102,9 @@ export function DrawingTab({
   const geoJsonMode = layersQuery.isSuccess && !tileMode;
   const featuresQuery = useFeatures(owner, repo.name, resolvedBranch, geoJsonMode);
   const statsQuery = useStats(owner, repo.name, resolvedBranch, ready);
-  // cờ "Cần xem lại" của nhánh đang xem (server chỉ ghi cờ cho nhánh mặc định).
+  // Cờ "Cần xem lại" của nhánh đang xem (server chỉ ghi cờ cho nhánh mặc định).
   const flagsQuery = useImpactFlags(owner, repo.name, resolvedBranch, 'open', ready && (hasBranches || isHash));
-  // tùy chỉnh hiển thị của người xem, lưu ở trình duyệt theo kho.
+  // Tùy chỉnh hiển thị của người xem, lưu ở trình duyệt theo kho.
   const [display, changeDisplay] = useDisplaySettings(owner, repo.name);
   const [showFlagged, setShowFlagged] = useState(true);
   const [flagLayer, setFlagLayer] = useState('');
@@ -116,7 +116,7 @@ export function DrawingTab({
   const [focus, setFocus] = useState<{oid: string; layer: string | null; signal: number} | null>(null);
   const [layerFilter, setLayerFilter] = useState('');
   const [fitKey, setFitKey] = useState(0);
-  // danh sách object theo layer ở chế độ tile (chỉ tải khi mở layer).
+  // Danh sách object theo layer ở chế độ tile (chỉ tải khi mở layer).
   const [lazyRows, setLazyRows] = useState<ReadonlyMap<string, LazyLayerState>>(() => new Map());
   const [oidMissing, setOidMissing] = useState<string | null>(null);
   const handledOidRef = useRef<string | null>(null);
@@ -201,7 +201,7 @@ export function DrawingTab({
     [layers, dark],
   );
 
-  // P6-18a, chế độ tile: dòng object của các layer đã mở (để tìm theo phần đầu oid).
+  // Chế độ tile: dòng object của các layer đã mở (để tìm theo phần đầu oid).
   const tileRows = useMemo(
     () => [...lazyRows.values()].flatMap(entry => (entry.status === 'ready' ? entry.rows : [])),
     [lazyRows],

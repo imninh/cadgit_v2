@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -89,10 +91,13 @@ public class CanonicalVectorTests
 
     public static IEnumerable<object[]> EntitiesCases() => EntitiesFrom("entities.json");
 
+    public static IEnumerable<object[]> BlockEntitiesCases() => EntitiesFrom("block-entities.json");
+
     public static IEnumerable<object[]> EntitiesFuzzCases() => EntitiesFrom("entities-fuzz.json");
 
     [Theory]
     [MemberData(nameof(EntitiesCases))]
+    [MemberData(nameof(BlockEntitiesCases))]
     [MemberData(nameof(EntitiesFuzzCases))]
     public void EntitiesVector_Case(string inputJson, string expectedBody, string expectedHash)
     {
@@ -121,10 +126,13 @@ public class CanonicalVectorTests
 
     public static IEnumerable<object[]> BodiesHashes() => BodiesHashesFrom("entities.json");
 
+    public static IEnumerable<object[]> BlockBodiesHashes() => BodiesHashesFrom("block-entities.json");
+
     public static IEnumerable<object[]> FuzzBodiesHashes() => BodiesHashesFrom("entities-fuzz.json");
 
     [Theory]
     [MemberData(nameof(BodiesHashes))]
+    [MemberData(nameof(BlockBodiesHashes))]
     [MemberData(nameof(FuzzBodiesHashes))]
     public void EntitiesVector_Roundtrip(string expectedBody, string expectedHash)
     {
@@ -134,15 +142,30 @@ public class CanonicalVectorTests
         Assert.Equal(expectedHash, hash);
     }
 
+    // Newtonsoft đổi surrogate lẻ thành U+FFFD ngay khi đọc JSON, nên ca `\ud800` của tệp vector
+    // đi qua bước đọc bằng một ký tự thay thế rồi được trả lại đúng trước khi gọi Core.
+    private const char LoneSurrogateMark = '\ue000';
+    private static readonly Regex LoneSurrogate = new(@"(?<!\\)\\ud800(?!\\ud[c-f])");
+
+    private static JToken RestoreLoneSurrogates(JToken root)
+    {
+        foreach (var value in root.SelectTokens("$..*").OfType<JValue>().Where(v => v.Type == JTokenType.String).ToList())
+            value.Value = ((string)value.Value!).Replace(LoneSurrogateMark, '\ud800');
+        return root;
+    }
+
     private static IEnumerable<object[]> RejectsFrom(params string[] files)
     {
         foreach (var file in files)
         {
             var path = Path.Combine(VectorsRoot, "canonical", file);
-            var arr = (JArray)ParseSafe(File.ReadAllText(path));
+            var text = File.ReadAllText(path);
+            Assert.DoesNotContain(LoneSurrogateMark, text);
+            var arr = (JArray)ParseSafe(LoneSurrogate.Replace(text, "\\ue000"));
             foreach (var item in arr)
             {
-                var token = item["in"]!;
+                // block-rejects.json ghi thân blob ở `body`; hai tệp cũ ghi thành chuỗi ở `in`.
+                var token = item["body"] ?? item["in"]!;
                 yield return new object[]
                 {
                     token.Type == JTokenType.String,
@@ -155,10 +178,13 @@ public class CanonicalVectorTests
 
     public static IEnumerable<object[]> RejectsCases() => RejectsFrom("rejects.json");
 
+    public static IEnumerable<object[]> BlockRejectsCases() => RejectsFrom("block-rejects.json");
+
     public static IEnumerable<object[]> FuzzRejectsCases() => RejectsFrom("rejects-fuzz.json");
 
     [Theory]
     [MemberData(nameof(RejectsCases))]
+    [MemberData(nameof(BlockRejectsCases))]
     [MemberData(nameof(FuzzRejectsCases))]
     public void RejectsVector_Case(bool isBody, string input, string expectedError)
     {
@@ -170,7 +196,7 @@ public class CanonicalVectorTests
             }
             else
             {
-                EntityConverter.ToBlob((JObject)ParseSafe(input));
+                EntityConverter.ToBlob((JObject)RestoreLoneSurrogates(ParseSafe(input)));
             }
         });
         Assert.Equal(expectedError, ex.Code);

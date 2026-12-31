@@ -285,7 +285,7 @@ public class CoreScenarios
     [Fact]
     public async Task S21_PushNhanhMoi_KhongCoObjectMoi_CliExit0()
     {
-        // nhánh mới trỏ vào commit đã có trên server. Trước khi sửa,
+        // Nhánh mới trỏ vào commit đã có trên server. Trước khi sửa,
         // CLI sập KeyNotFoundException ở bước tính timings SAU khi ref đã đổi.
         using var a = await _fx.CreateVirtualUserAsync("s21a", "s21");
         await a.CreateRepoAsync("s21");

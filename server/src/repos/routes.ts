@@ -535,7 +535,7 @@ export function repoRoutes(pool: Pool, options: RouteOptions): Router {
   return router;
 }
 
-/** Danh sách tổ chức mà người dùng thấy (dùng cho mở rộng ở P3-04). */
+/** Danh sách tổ chức mà người dùng thấy. */
 export async function visibleOrgs(pool: Pool, userId: number): Promise<string[]> {
   const orgs = await listOrgsForUser(pool, userId);
   return orgs.map((org) => org.login);

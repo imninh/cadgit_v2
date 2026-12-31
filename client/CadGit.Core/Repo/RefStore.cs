@@ -22,7 +22,7 @@ public sealed class HeadState
 }
 
 /// <summary>
-/// Ref của kho (spec/protocol.md §1, plan §6.3): HEAD, `refs/heads/*`,
+/// Ref của kho (spec/protocol.md §1): HEAD, `refs/heads/*`,
 /// `refs/remotes/origin/*` và reflog `logs/HEAD`.
 ///
 /// HEAD là `ref: refs/heads/main` hoặc hash trần (detached).
@@ -76,13 +76,13 @@ public sealed class RefStore
     public HeadState ReadHead()
     {
         if (!File.Exists(HeadPath))
-            throw TreeErrors.InvalidSnapshot("thieu HEAD");
+            throw TreeErrors.InvalidSnapshot("thiếu HEAD");
         var content = AtomicFile.ReadAllText(HeadPath).Trim();
         if (content.StartsWith("ref: "))
         {
             var target = content.Substring("ref: ".Length).Trim();
             if (!target.StartsWith("refs/heads/"))
-                throw TreeErrors.BadSchema("HEAD tro toi ref la: " + target);
+                throw TreeErrors.BadSchema("HEAD trỏ tới ref lạ: " + target);
             var branch = target.Substring("refs/heads/".Length);
             if (!IsValidBranchName(branch))
                 throw TreeErrors.BadSchema("tên nhánh trong HEAD không hợp lệ: " + branch);

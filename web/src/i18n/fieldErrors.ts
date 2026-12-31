@@ -122,7 +122,7 @@ const FIELD_MESSAGES: Record<string, string> = {
 
 /**
  * Chữ của máy chủ (chỉ trả tiếng Việt) còn lẫn vài từ tiếng Anh; ở bản Việt
- * của web thì đổi sang cách gọi chốt ở D54. Không đụng vào đoạn trong dấu
+ * của web thì đổi sang cách gọi thống nhất. Không đụng vào đoạn trong dấu
  * huyền (`...`) và dạng `team:`/`owner/repo`.
  */
 const VI_WORDING: Array<[RegExp, string]> = [

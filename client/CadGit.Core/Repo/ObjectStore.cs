@@ -56,7 +56,7 @@ public sealed class ObjectStore
         var path = PathOf(hash);
         var content = kind.ToString().ToLowerInvariant() + "\n" + body;
         if (HasContent(path, content)) return;
-        // Đẩy từng blob xuống đĩa làm commit 50.000 object chậm thêm 44% (đo ở P5-27), nên chỉ làm với
+        // Đẩy từng blob xuống đĩa làm commit 50.000 object chậm thêm 44% (số đo thật), nên chỉ làm với
         // commit và tree. Blob hỏng vì mất điện được phát hiện khi đọc và ghi lại ở lần `Put` sau.
         AtomicFile.WriteAllText(path, content, flush: kind != ObjectKind.Blob);
     }
@@ -121,7 +121,7 @@ public sealed class ObjectStore
         }
         var newline = content.IndexOf('\n');
         if (newline < 0)
-            throw TreeErrors.BadObject("hash_mismatch", "object bi cat cut",
+            throw TreeErrors.BadObject("hash_mismatch", "object bị cắt cụt",
                 new Dictionary<string, object?> { ["hash"] = hash });
         var kindName = content.Substring(0, newline);
         var body = content.Substring(newline + 1);
@@ -129,7 +129,7 @@ public sealed class ObjectStore
         var actual = ObjectHash.Hash(kind, body);
         if (actual != hash)
         {
-            throw TreeErrors.BadObject("hash_mismatch", "object bi hong",
+            throw TreeErrors.BadObject("hash_mismatch", "object bị hỏng",
                 new Dictionary<string, object?> { ["hash"] = hash });
         }
         return new StoredObject(kind, body);

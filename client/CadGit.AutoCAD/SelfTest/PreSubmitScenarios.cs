@@ -19,7 +19,7 @@ using Newtonsoft.Json.Linq;
 
 namespace CadGit.AutoCAD.SelfTest
 {
-    /// <summary>Kịch bản của P5-27 cho suite `single` (mục 1, 4, 5); mục 9 và 10 nằm ở suite `commands`.</summary>
+    /// <summary>Kịch bản cho suite `single` và `commands`: gắn lại bản vẽ, layer và tài nguyên thiếu.</summary>
     internal static class PreSubmitScenarios
     {
         private static Line L(double x1, double y1, double x2, double y2) =>
@@ -58,7 +58,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// Mục 1: bản vẽ B mất `.cadgit` khi máy chủ đã hơn hai commit. Gắn lại phải đứng ở commit của bản
+        /// Bản vẽ B mất `.cadgit` khi máy chủ đã hơn hai commit. Gắn lại phải đứng ở commit của bản
         /// vẽ: status không có thay đổi giả, pull lấy đủ hai commit.
         /// </summary>
         internal static async Task AttachBehindAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -107,7 +107,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// Mục 4: áp một layer dùng linetype mà bản vẽ thiếu. Layer hiện Continuous nhưng status sạch và
+        /// Áp một layer dùng linetype mà bản vẽ thiếu. Layer hiện Continuous nhưng status sạch và
         /// commit sau vẫn ghi tên gốc; người dùng đổi sang linetype khác thì tên mới thắng.
         /// </summary>
         internal static async Task LayerMissingLinetypeAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -170,7 +170,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// Mục 5: COPY một line và một chữ đang dùng linetype, text style thay thế. Bản sao nhận oid mới
+        /// COPY một line và một chữ đang dùng linetype, text style thay thế. Bản sao nhận oid mới
         /// nhưng blob phải giữ tên gốc như bản được chép.
         /// </summary>
         internal static async Task CopyMissingResourceAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)

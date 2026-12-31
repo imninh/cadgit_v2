@@ -11,7 +11,7 @@ using Xunit;
 namespace CadGit.Core.Tests.Wt;
 
 /// <summary>
-/// công việc của một lệnh không được tăng theo cả bản vẽ khi chỉ vài object đổi.
+/// Công việc của một lệnh không được tăng theo cả bản vẽ khi chỉ vài object đổi.
 /// Đếm số thân blob đã đọc và số lần quét bản vẽ (fixture tự dựng, không đo giờ).
 /// </summary>
 public class LargeDrawingCostTests : WtTestBase

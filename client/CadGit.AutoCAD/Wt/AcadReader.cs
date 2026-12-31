@@ -8,7 +8,7 @@ namespace CadGit.AutoCAD.Wt
 {
     /// <summary>
     /// Entity đọc từ bản vẽ: handle, layer, oid, kiểu, geom + props working-tree.
-    /// `Unsupported` = kiểu ngoài 10 kiểu format §6 (không version, chỉ cảnh báo).
+    /// `Unsupported` = kiểu ngoài bảng format §6 (không version, chỉ cảnh báo).
     /// </summary>
     public sealed class ReadEntity
     {
@@ -17,7 +17,7 @@ namespace CadGit.AutoCAD.Wt
         public string LayerName { get; }
         public string? Oid { get; }
         public string Type { get; }
-        public JObject? Geom { get; }
+        public JObject? Geom => _geom ?? BuildGeom?.Invoke();
         public JObject Props { get; }
         public bool Unsupported { get; }
         public string? OrigLinetype { get; }
@@ -26,19 +26,25 @@ namespace CadGit.AutoCAD.Wt
         /// <summary>Lý do `Unsupported` khi kiểu có hỗ trợ mà giá trị nằm ngoài schema.</summary>
         public string? UnsupportedReason { get; }
 
-        public ReadEntity(string handle, string layerKey, string layerName, string? oid, string type, JObject? geom, JObject props, bool unsupported, string? origLinetype, string? origStyle, string? unsupportedReason = null)
+        /// <summary>Chỉ có ở khối chèn: dựng geom khi cần, vì geom chép đủ nội dung khối.</summary>
+        public Func<JObject>? BuildGeom { get; }
+
+        private readonly JObject? _geom;
+
+        public ReadEntity(string handle, string layerKey, string layerName, string? oid, string type, JObject? geom, JObject props, bool unsupported, string? origLinetype, string? origStyle, string? unsupportedReason = null, Func<JObject>? buildGeom = null)
         {
             Handle = handle;
             LayerKey = layerKey;
             LayerName = layerName;
             Oid = oid;
             Type = type;
-            Geom = geom;
+            _geom = geom;
             Props = props;
             Unsupported = unsupported;
             OrigLinetype = origLinetype;
             OrigStyle = origStyle;
             UnsupportedReason = unsupportedReason;
+            BuildGeom = buildGeom;
         }
     }
 
@@ -47,9 +53,10 @@ namespace CadGit.AutoCAD.Wt
     /// `CadGit.AutoCAD.Mapping`; lớp này chỉ chép dữ liệu AutoCAD.
     /// Chỉ đọc (không mở ForWrite, không cần `LockDocument`).
     /// </summary>
-    public static class AcadReader
+    internal static class AcadReader
     {
-        public static ReadEntity Read(Entity entity, Transaction tr)
+        /// <param name="blocks">Nội dung khối đã đọc trong lần quét này; vắng thì đọc riêng cho entity này.</param>
+        public static ReadEntity Read(Entity entity, Transaction tr, AcadBlocks? blocks = null)
         {
             string handle = entity.Handle.ToString();
             string layerName = LayerNameOf(entity, tr);
@@ -58,12 +65,18 @@ namespace CadGit.AutoCAD.Wt
             var (origLt, origSt) = OidXData.ReadResourceNames(entity, tr);
             JObject props = ReadProps(entity, tr);
 
-            // switch theo tên lớp CLR; trường Type ghi tên kiểu theo spec §6
+            // Switch theo tên lớp CLR; trường Type ghi tên kiểu theo spec §6
             // (LWPolyline, Point, Text), không phải tên lớp CLR.
             string clrName = entity.GetType().Name;
             string name = EntityTypeNames.ToWtType(clrName);
             try
             {
+                // `MInsertBlock` không phải kiểu của format, nhưng đọc để lý do nêu được tên khối.
+                if (clrName == nameof(BlockReference) || clrName == nameof(MInsertBlock))
+                {
+                    var build = (blocks ?? new AcadBlocks(tr)).Read((BlockReference)entity);
+                    return new ReadEntity(handle, layerKey, layerName, oid, name, null, props, false, origLt, origSt, null, build);
+                }
                 JObject? geom = clrName switch
                 {
                     nameof(Line) => AcadConverter.LineToWt(ReadLine((Line)entity)),
@@ -88,6 +101,31 @@ namespace CadGit.AutoCAD.Wt
                 // không hỗ trợ thay vì làm sập lần quét.
                 return new ReadEntity(handle, layerKey, layerName, oid, name, null, props, true, origLt, origSt, ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Entity còn dùng tài nguyên thay thế (`Continuous`,
+        /// `Standard`) mà XData giữ tên gốc thì đọc ra tên gốc, để blob không đổi
+        /// và status không báo sửa giả. Người dùng đổi sang tài nguyên khác thì tên
+        /// thực tế thắng.
+        /// </summary>
+        internal static (JObject? Geom, JObject Props) WithOriginalResources(ReadEntity read)
+        {
+            JObject? geom = read.Geom;
+            if (read.OrigStyle != null && geom != null && (string?)geom["style"] == "standard")
+            {
+                geom = (JObject)geom.DeepClone();
+                geom["style"] = read.OrigStyle;
+            }
+            return (geom, OriginalProps(read));
+        }
+
+        internal static JObject OriginalProps(ReadEntity read)
+        {
+            if (read.OrigLinetype == null || (string?)read.Props["linetype"] != "continuous") return read.Props;
+            var props = (JObject)read.Props.DeepClone();
+            props["linetype"] = read.OrigLinetype;
+            return props;
         }
 
         public static string LayerNameOf(Entity entity, Transaction tr)
@@ -201,7 +239,7 @@ namespace CadGit.AutoCAD.Wt
                 throw new MappingException("Polyline2d fit/spline: chưa hỗ trợ");
             foreach (ObjectId id in poly)
             {
-                // đỉnh đã xóa (pull đổi số đỉnh) vẫn nằm trong danh sách tới khi lưu.
+                // Đỉnh đã xóa (pull đổi số đỉnh) vẫn nằm trong danh sách tới khi lưu.
                 if (id.IsErased) continue;
                 var vertex = (Vertex2d)tr.GetObject(id, OpenMode.ForRead);
                 if (vertex.VertexType != Vertex2dType.SimpleVertex) continue;
@@ -212,7 +250,7 @@ namespace CadGit.AutoCAD.Wt
 
         private static AcadPolyline3d ReadPolyline3d(Polyline3d poly, Transaction tr)
         {
-            // như Polyline2d, chỉ SimplePoly và đỉnh thường.
+            // Như Polyline2d, chỉ SimplePoly và đỉnh thường.
             if (poly.PolyType != Poly3dType.SimplePoly)
                 throw new MappingException("Polyline3d fit/spline: chưa hỗ trợ");
             var d = new AcadPolyline3d { Closed = poly.Closed };
@@ -232,8 +270,8 @@ namespace CadGit.AutoCAD.Wt
             int h = (int)text.HorizontalMode;
             int v = (int)text.VerticalMode;
             bool aligned = h != 0 || v != 0;
-            // Điểm chèn và điểm căn lề: WCS đúng như API báo (format §6). P5-13:
-            // trước đây điểm căn bị đổi OCS→WCS lần nữa, lệch khi normal xoay.
+            // Điểm chèn và điểm căn lề: WCS đúng như API báo (format §6).
+            // Trước đây điểm căn bị đổi OCS→WCS lần nữa, lệch khi normal xoay.
             // Position suy ra từ điểm căn được thay bằng điểm căn ở
             // AcadConverter.TextToWt.
             Point3d align = text.AlignmentPoint;

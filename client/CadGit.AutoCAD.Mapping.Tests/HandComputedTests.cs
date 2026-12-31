@@ -116,7 +116,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Equal(7.0, elev, 9);
         }
 
-        // trục OCS phải là trục đơn vị. Thuật toán AutoCAD: Ax = Wz×N (hoặc
+        // Trục OCS phải là trục đơn vị. Thuật toán AutoCAD: Ax = Wz×N (hoặc
         // Wy×N khi |Nx|,|Ny| < 1/64), rồi chuẩn hóa Ax; Ay = N×Ax, chuẩn hóa Ay.
         private static readonly double[][] PhapTuyen =
         {
@@ -204,7 +204,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
     }
 
     /// <summary>
-    /// plugin phải kiểm loại polyline
+    /// Plugin phải kiểm loại polyline
     /// và ghi bulge của đỉnh Polyline2d, không ghi số 0 cố định.
     /// </summary>
     public sealed class PolylineSourceTests
@@ -228,7 +228,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Contains("v.Bulge", text);
         }
 
-        // cung ellipse lưu tham số; hàm dựng/Set của AutoCAD nhận góc.
+        // Cung ellipse lưu tham số; hàm dựng/Set của AutoCAD nhận góc.
         [Fact]
         public void AcadWriter_CungEllipseDatQuaStartParamEndParam()
         {
@@ -262,7 +262,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Equal(0.5 * Math.Tan(4.0), Math.Tan(a), 9);
         }
 
-        // góc MText đo trong OCS từ Direction (không theo UCS hiện hành).
+        // Góc MText đo trong OCS từ Direction (không theo UCS hiện hành).
         [Fact]
         public void AngleInOcs_PhapTuyenMacDinhLaGocThuong()
         {
@@ -320,7 +320,19 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Contains("Point3dCollection", body3d);
         }
 
-        // bề rộng đỉnh Polyline2d không được version nên phải giữ lại.
+        // Chữ dựng ngoài bản vẽ (hình tạm) không được AutoCAD tự căn; phải căn sau khi đặt đủ điểm căn và cờ lật.
+        [Fact]
+        public void AcadWriter_TextCanLeTinhLaiSauCung()
+        {
+            string text = File.ReadAllText(Path.Combine(FindRepoRoot(), "client", "CadGit.AutoCAD", "Wt", "AcadWriter.cs"));
+            string body = MethodBody(text, "private static void SetText(");
+            int adjust = body.IndexOf("if (d.HasAlignPoint) text.AdjustAlignment(db);", StringComparison.Ordinal);
+            Assert.True(adjust > 0, "SetText phai goi AdjustAlignment.");
+            foreach (string before in new[] { "text.TextStyleId =", "text.AlignmentPoint =", "text.IsMirroredInX =", "text.IsMirroredInY =" })
+                Assert.InRange(body.IndexOf(before, StringComparison.Ordinal), 0, adjust);
+        }
+
+        // Bề rộng đỉnh Polyline2d không được version nên phải giữ lại.
         [Fact]
         public void UpdatePolyline2d_GiuBeRongDinhVaSuaTaiCho()
         {
@@ -334,7 +346,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
             Assert.Contains("Bulge", body);
         }
 
-        // pull đổi số đỉnh Polyline2d/Polyline3d ném eWasErased vì đỉnh
+        // Pull đổi số đỉnh Polyline2d/Polyline3d ném eWasErased vì đỉnh
         // mới AppendVertex mà không vào transaction (lộ ở pline-vertex-count-pull).
         [Fact]
         public void UpdatePolyline_DinhMoiVaoTransaction()
@@ -348,7 +360,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
             }
         }
 
-        // sau pull đổi số đỉnh, đỉnh đã xóa vẫn nằm trong danh sách đỉnh
+        // Sau pull đổi số đỉnh, đỉnh đã xóa vẫn nằm trong danh sách đỉnh
         // tới khi lưu; đọc hay sửa lần sau phải bỏ qua, nếu không ném eWasErased.
         [Fact]
         public void Polyline_BoQuaDinhDaXoaKhiDocVaSua()

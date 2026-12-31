@@ -7,7 +7,7 @@ extends:
 rules:
   # URL dev hợp lệ (server chạy ở localhost:3400).
   no-server-example.com: off
-  # Giấy phép chưa chọn (chủ dự án chưa quyết định).
+  # Đặc tả không khai báo giấy phép.
   info-license: off
   info-license-strict: off
   # Nhiều thao tác trả 200/204 là đủ; ép mỗi thao tác có 4xx là style, không phải hợp đồng.

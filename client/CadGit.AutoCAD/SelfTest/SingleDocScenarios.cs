@@ -66,31 +66,35 @@ namespace CadGit.AutoCAD.SelfTest
 
         private static readonly Definition[] Definitions =
         {
-            new Definition("commands", "P5-07", 60, CommandsAsync),
-            new Definition("entities-roundtrip", "P5-02, P5-11", DefaultTimeoutSeconds, EntitiesRoundtripAsync),
-            new Definition("clone-equal", "P5-02, P5-03, P5-11", DefaultTimeoutSeconds, CloneEqualAsync),
-            new Definition("copy-dup-oid", "P5-02", DefaultTimeoutSeconds, CopyDupOidAsync),
-            new Definition("units-mismatch", "P5-02, P5-03", DefaultTimeoutSeconds, UnitsMismatchAsync),
-            new Definition("status-kinds", "P5-03", DefaultTimeoutSeconds, StatusKindsAsync),
-            new Definition("commit-partial", "P5-04, S06, S15", DefaultTimeoutSeconds, CommitPartialAsync),
-            new Definition("revert", "P5-04", DefaultTimeoutSeconds, RevertAsync),
-            new Definition("pline2d-bulge", "P5-09", DefaultTimeoutSeconds, Pline2dBulgeAsync),
-            new Definition("pline2d-fit", "P5-09", DefaultTimeoutSeconds, Pline2dFitAsync),
-            new Definition("mtext-ucs", "P5-09 (phép đo 1)", DefaultTimeoutSeconds, MTextUcsAsync),
-            new Definition("text-tilted", "P5-09 (phép đo 2)", DefaultTimeoutSeconds, TextTiltedAsync),
+            new Definition("commands", "Danh sách lệnh", 60, CommandsAsync),
+            new Definition("entities-roundtrip", "Đọc ghi mọi kiểu", DefaultTimeoutSeconds, EntitiesRoundtripAsync),
+            new Definition("clone-equal", "Clone giống gốc", DefaultTimeoutSeconds, CloneEqualAsync),
+            new Definition("copy-dup-oid", "COPY trùng oid", DefaultTimeoutSeconds, CopyDupOidAsync),
+            new Definition("units-mismatch", "Lệch đơn vị", DefaultTimeoutSeconds, UnitsMismatchAsync),
+            new Definition("status-kinds", "Các loại status", DefaultTimeoutSeconds, StatusKindsAsync),
+            new Definition("commit-partial", "Commit một phần", DefaultTimeoutSeconds, CommitPartialAsync),
+            new Definition("revert", "CG_REVERT", DefaultTimeoutSeconds, RevertAsync),
+            new Definition("pline2d-bulge", "Polyline2d cung", DefaultTimeoutSeconds, Pline2dBulgeAsync),
+            new Definition("pline2d-fit", "Polyline2d fit", DefaultTimeoutSeconds, Pline2dFitAsync),
+            new Definition("mtext-ucs", "MText trong UCS", DefaultTimeoutSeconds, MTextUcsAsync),
+            new Definition("text-tilted", "Text nghiêng", DefaultTimeoutSeconds, TextTiltedAsync),
             new Definition("status-10000", "T4", 1200, Status10000Async),
-            new Definition("text-aligned-clone", "P5-16", DefaultTimeoutSeconds, TextAlignedCloneAsync),
-            new Definition("update-and-move-layer", "P5-22 A5", DefaultTimeoutSeconds, UpdateAndMoveLayerAsync),
-            new Definition("attach-sync", "P5-22 B2", DefaultTimeoutSeconds, AttachSyncAsync),
-            new Definition("unreadable-entity", "P5-22 B11", DefaultTimeoutSeconds, UnreadableEntityAsync),
-            new Definition("merge-keeps-dirty", "P5-22 A1", DefaultTimeoutSeconds, MergeKeepsDirtyAsync),
-            new Definition("locked-layer", "P5-24 B5", DefaultTimeoutSeconds, RightDocumentScenarios.LockedLayerAsync),
-            new Definition("layer-props-back", "P5-24 B6", DefaultTimeoutSeconds, RightDocumentScenarios.LayerPropsBackAsync),
-            new Definition("missing-resource-once", "P5-24 C11", DefaultTimeoutSeconds, RightDocumentScenarios.MissingResourceOnceAsync),
-            new Definition("attach-behind", "P5-27 mục 1", DefaultTimeoutSeconds, PreSubmitScenarios.AttachBehindAsync),
-            new Definition("layer-missing-linetype", "P5-27 mục 4", DefaultTimeoutSeconds, PreSubmitScenarios.LayerMissingLinetypeAsync),
-            new Definition("copy-missing-resource", "P5-27 mục 5", DefaultTimeoutSeconds, PreSubmitScenarios.CopyMissingResourceAsync),
-            new Definition("large-drawing", "P5-26", 3000, LargeDrawingScenario.RunAsync),
+            new Definition("text-aligned-clone", "Text căn lề", DefaultTimeoutSeconds, TextAlignedCloneAsync),
+            new Definition("text-mirrored", "Text lật", DefaultTimeoutSeconds, TextMirroredScenario.RunAsync),
+            new Definition("update-and-move-layer", "Sửa và đổi layer", DefaultTimeoutSeconds, UpdateAndMoveLayerAsync),
+            new Definition("attach-sync", "Gắn lại đồng bộ", DefaultTimeoutSeconds, AttachSyncAsync),
+            new Definition("unreadable-entity", "Entity lỗi", DefaultTimeoutSeconds, UnreadableEntityAsync),
+            new Definition("merge-keeps-dirty", "Merge giữ việc dở", DefaultTimeoutSeconds, MergeKeepsDirtyAsync),
+            new Definition("locked-layer", "Layer khóa", DefaultTimeoutSeconds, RightDocumentScenarios.LockedLayerAsync),
+            new Definition("layer-props-back", "Trả thuộc tính layer", DefaultTimeoutSeconds, RightDocumentScenarios.LayerPropsBackAsync),
+            new Definition("missing-resource-once", "Thiếu tài nguyên", DefaultTimeoutSeconds, RightDocumentScenarios.MissingResourceOnceAsync),
+            new Definition("attach-behind", "Bản vẽ cũ hơn", DefaultTimeoutSeconds, PreSubmitScenarios.AttachBehindAsync),
+            new Definition("layer-missing-linetype", "Layer thiếu linetype", DefaultTimeoutSeconds, PreSubmitScenarios.LayerMissingLinetypeAsync),
+            new Definition("copy-missing-resource", "COPY thiếu tài nguyên", DefaultTimeoutSeconds, PreSubmitScenarios.CopyMissingResourceAsync),
+            new Definition("block-placement", "Vị trí khối", DefaultTimeoutSeconds, BlockScenarios.PlacementAsync),
+            new Definition("block-roundtrip", "Đọc ghi khối", DefaultTimeoutSeconds, BlockScenarios.RoundtripAsync),
+            new Definition("block-unsupported", "Khối chưa hỗ trợ", DefaultTimeoutSeconds, BlockScenarios.UnsupportedAsync),
+            new Definition("large-drawing", "Bản vẽ lớn", 3000, LargeDrawingScenario.RunAsync),
         };
 
         /// <summary>Id kịch bản theo thứ tự chạy (script đọc để tạo bản vẽ và kho).</summary>
@@ -110,7 +114,7 @@ namespace CadGit.AutoCAD.SelfTest
 
             if (ok)
             {
-                foreach (Definition def in Definitions)
+                foreach (Definition def in Definitions.Where(d => cfg.Runs(d.Id)))
                 {
                     var current = def;
                     ScenarioResult result = await SelfTestRunner.ScenarioAsync(
@@ -131,7 +135,7 @@ namespace CadGit.AutoCAD.SelfTest
                 }
             }
 
-            bool all = ok && scenarios.Count == Definitions.Length && scenarios.All(s => s.Ok);
+            bool all = ok && scenarios.Count == Definitions.Count(d => cfg.Runs(d.Id)) && scenarios.All(s => s.Ok);
             if (!SelfTestRunner.AddDiagnostics(steps)) all = false;
             SelfTestRunner.WriteResult(cfg, steps, scenarios, all, started);
         }
@@ -269,7 +273,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// nhánh kia vừa dời vừa đổi layer một object. Chuyển nhánh phải áp
+        /// Nhánh kia vừa dời vừa đổi layer một object. Chuyển nhánh phải áp
         /// cả hình lẫn layer (giữ handle), status sạch; quay lại cũng vậy.
         /// </summary>
         private static async Task UpdateAndMoveLayerAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -311,7 +315,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// mất `.cadgit`, gắn lại bằng CG_CLONE (attach) khi bản vẽ có sửa
+        /// Mất `.cadgit`, gắn lại bằng CG_CLONE (attach) khi bản vẽ có sửa
         /// chưa commit. Không được báo lệch điểm đồng bộ (đề nghị "Áp lại HEAD" sẽ
         /// ghi đè phần sửa đó); status báo đúng một modified.
         /// </summary>
@@ -447,7 +451,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// gộp sạch hai nhánh khi bản vẽ có việc dở. Sửa và xóa ở object
+        /// Gộp sạch hai nhánh khi bản vẽ có việc dở. Sửa và xóa ở object
         /// không liên quan phải còn nguyên; sửa trùng object của nhánh kia thì từ chối.
         /// </summary>
         private static async Task MergeKeepsDirtyAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -818,7 +822,7 @@ namespace CadGit.AutoCAD.SelfTest
             if (maxDiff >= 1e-6)
                 throw new ScenarioFailure("điểm chèn/điểm căn lệch " + Num(maxDiff) + " (giới hạn 1e-6): A "
                     + Triple(textA, 0) + " / " + Triple(textA, 3) + ", B " + Triple(textB, 0) + " / " + Triple(textB, 3));
-            // Ngoài độ lệch điểm của task: commit → push → clone xong thì status
+            // Ngoài độ lệch điểm: commit → push → clone xong thì status
             // hai bên phải sạch (một thay đổi giả ngay sau clone là lỗi thật).
             if (statusA.Items.Count != 0 || statusB.Items.Count != 0)
                 throw new ScenarioFailure("điểm lệch " + Num(maxDiff) + " (đạt < 1e-6) nhưng status phải sạch ở cả hai bản vẽ: A "
@@ -877,7 +881,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// sáu kiểu căn (thêm Aligned, Fit với hai điểm nghiêng),
+        /// Sáu kiểu căn (thêm Aligned, Fit với hai điểm nghiêng),
         /// tọa độ nhiều chữ số lẻ; commit, push,
         /// clone thì status hai bản vẽ sạch, điểm căn và điểm chèn lệch dưới 1e-6.
         /// Ghi lại giá trị `TextHorizontalMode` thật của Aligned và Fit.
@@ -976,6 +980,7 @@ namespace CadGit.AutoCAD.SelfTest
                 if (alignDiff >= 1e-6) problems.Add(name + ": điểm căn lệch " + Num(alignDiff));
                 if (posDiff >= 1e-6) problems.Add(name + ": điểm chèn lệch " + Num(posDiff));
             }
+            await TextMirroredScenario.RequireGhostsMatchAsync(ctx, r, b, "B", problems).ConfigureAwait(false);
             if (textsA.Count != names.Length || textsB.Count != names.Length)
                 problems.Add("số Text A " + textsA.Count + ", B " + textsB.Count + " (phải " + names.Length + ")");
             if (statusA.Items.Count != 0 || statusB.Items.Count != 0)
@@ -987,7 +992,7 @@ namespace CadGit.AutoCAD.SelfTest
         // ================================================================ dựng entity
 
         /// <summary>Mỗi kiểu entity của format §6: 12 entity.</summary>
-        private static IEnumerable<Entity> AllTypes(Database db, Transaction tr)
+        internal static IEnumerable<Entity> AllTypes(Database db, Transaction tr)
         {
             var list = new List<Entity>();
             list.Add(new Line(new Point3d(0, 0, 0), new Point3d(10, 5, 0)));

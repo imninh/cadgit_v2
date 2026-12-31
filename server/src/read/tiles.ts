@@ -6,8 +6,8 @@
  * dựng tile bằng `ST_AsMVTGeom` + `ST_AsMVT`; mỗi tile một lớp `objects`,
  * thuộc tính `oid`, `layer` (KEY), `kind` (kiểu entity), và `color`, `linetype`,
  * `lineweight` chỉ khi object không dùng bylayer (NULL thì ST_AsMVT bỏ thuộc
- * tính). Text và MText có thêm `text`, `height`, `rotation`, `anchor`
- *. Chỉ để vẽ.
+ * tính). Text và MText có thêm `text`, `height`, `rotation`, `anchor`.
+ * Chỉ để vẽ, và để dò object trên ô ảnh (`small=point`).
  */
 
 import { createHash } from 'node:crypto';
@@ -352,13 +352,23 @@ function textColumn<T>(
   });
 }
 
-/** Dựng MVT cho một ô (ref đã phân giải bằng `resolveRef`). */
+/** Hình nhỏ hơn một điểm ảnh (`$5` trong truy vấn của `buildTile`). */
+function isSubpixel(geometry: string): string {
+  return `(GREATEST(ST_XMax(${geometry}) - ST_XMin(${geometry}), ST_YMax(${geometry}) - ST_YMin(${geometry})) < $5::float8)`;
+}
+
+/**
+ * Dựng MVT cho một ô (ref đã phân giải bằng `resolveRef`).
+ *
+ * @param smallAsPoint hình nhỏ hơn một điểm ảnh thành một điểm ở tâm hộp bao, thay vì bị bỏ
+ */
 export async function buildTile(
   pool: Pool,
   repoId: number,
   resolved: ResolvedRef,
   request: TileRequest,
   georef: Georef | null,
+  smallAsPoint = false,
 ): Promise<TileResult> {
   requireTileGeoref(georef, request.crs);
   const snapshot = await snapshotOf(pool, repoId, resolved.tree);
@@ -393,26 +403,43 @@ export async function buildTile(
          JOIN objects o ON o.repo_id = $1 AND o.hash = t.hash
         CROSS JOIN LATERAL (SELECT ${bodyTailJsonbSql('o.body')} AS tail OFFSET 0) b
      ),
-     kept AS (
-       SELECT oid, layer, kind, geom, color, linetype, lineweight, text, height, rotation, anchor,
-              GeometryType(geom) IN ('POINT', 'MULTIPOINT') AS is_point
+     -- MATERIALIZED: không có thì diện tích và phép chiếu của cả khối bị tính lại cho từng phần.
+     kept AS MATERIALIZED (
+       SELECT src.*, ST_Area(geom) AS area, GeometryType(geom) = 'GEOMETRYCOLLECTION' AS is_block,
+              $11::boolean AND ${isSubpixel('geom')} AS as_point
          FROM src
-        WHERE GeometryType(geom) IN ('POINT', 'MULTIPOINT')
-           OR GREATEST(ST_XMax(geom) - ST_XMin(geom), ST_YMax(geom) - ST_YMin(geom)) >= $5::float8
+        WHERE $11::boolean OR ST_Dimension(geom) = 0 OR NOT ${isSubpixel('geom')}
+     ),
+     -- Khối chèn: mỗi phần một dòng, bỏ phần dưới một điểm ảnh. Hình khác và khối thu thành một điểm: một dòng.
+     parts AS (
+       SELECT kept.*, p.path, p.part
+         FROM kept
+        CROSS JOIN LATERAL (
+          SELECT NULL::int[] AS path,
+                 CASE WHEN as_point
+                      THEN ST_MakePoint((ST_XMin(geom) + ST_XMax(geom)) / 2, (ST_YMin(geom) + ST_YMax(geom)) / 2)
+                      ELSE geom END AS part
+           WHERE as_point OR NOT is_block
+           UNION ALL
+          SELECT d.path, d.geom
+            FROM ST_Dump(kept.geom) d
+           WHERE is_block AND NOT as_point AND (ST_Dimension(d.geom) = 0 OR NOT ${isSubpixel('d.geom')})
+        ) p
      ),
      shaped AS (
-       SELECT ST_Area(kept.geom) AS area, oid, layer, COALESCE(kind, 'Unknown') AS kind, color, linetype, lineweight,
+       SELECT area, oid, path, layer, COALESCE(kind, 'Unknown') AS kind, color, linetype, lineweight,
               text, height, rotation, anchor,
               ST_AsMVTGeom(
-                CASE WHEN is_point THEN geom ELSE ST_Simplify(geom, $6::float8, true) END,
+                CASE WHEN ST_Dimension(part) = 0 THEN part ELSE ST_Simplify(part, $6::float8, true) END,
                 ${bounds}, ${TILE_EXTENT}, ${TILE_BUFFER}, true) AS geom
-         FROM kept
+         FROM parts
      ),
      -- Vùng lớn trước, nhỏ sau: web vẽ nền theo thứ tự này và coi vùng đứng sau là vùng nhỏ hơn khi bấm chọn.
+     -- Diện tích là của cả khối, để các phần của một khối đứng liền nhau.
      mvt AS (
        SELECT oid, layer, kind, color, linetype, lineweight, text, height, rotation, anchor, geom
          FROM shaped WHERE geom IS NOT NULL
-        ORDER BY area DESC, oid
+        ORDER BY area DESC, oid, path
      )
      SELECT ST_AsMVT(mvt.*, 'objects', ${TILE_EXTENT}, 'geom') AS tile FROM mvt`,
     [
@@ -426,7 +453,9 @@ export async function buildTile(
       textColumn(candidates, texts, (item) => item.height),
       textColumn(candidates, texts, (item) => item.rotation),
       textColumn(candidates, texts, (item) => item.anchor),
+      smallAsPoint,
     ],
+    { jit: false },
   );
   const tile = result.rows[0]?.tile ?? null;
   if (tile === null || tile.length === 0) return empty;

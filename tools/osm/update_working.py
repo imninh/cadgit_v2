@@ -2,8 +2,7 @@
 
 Dung de dua phien ban moi (2023, 2025) vao
 working copy DXF. Cach lam: DUNG LAI file tu snapshot (`build_dxf`), roi
-phuc hoi diem dong bo `sync:<hash>` trong XData `CADGIT` cua layer `0`
-. Khong sua entity tai cho tren file do netDxf da ghi.
+phuc hoi diem dong bo `sync:<hash>` trong XData `CADGIT` cua layer `0`. Khong sua entity tai cho tren file do netDxf da ghi.
 
 Ly do (da kiem bang accoreconsole + netDxf that): file do ezdxf tao
 (`build_dxf`) duoc netDxf ghi lai nguyen ven (`lossy_write` khong kich

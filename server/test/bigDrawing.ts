@@ -1,5 +1,5 @@
 /**
- * Tiện ích cho test P3-16: nạp bản vẽ nhiều object qua API thật và đếm số thân
+ * Tiện ích cho test: nạp bản vẽ nhiều object qua API thật và đếm số thân
  * blob mà server đọc từ PostgreSQL (nghe kết quả truy vấn, không thay DB).
  */
 

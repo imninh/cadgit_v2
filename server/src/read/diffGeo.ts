@@ -1,6 +1,5 @@
 /**
- * Diff dạng GeoJSON — `GET …/commits/{hash}/diff` và `compare?format=geojson`
- *.
+ * Diff dạng GeoJSON — `GET …/commits/{hash}/diff` và `compare?format=geojson`.
  *
  * Năm tập: `added`, `removed`, `modifiedOld`, `modifiedNew`, `moved`.
  *

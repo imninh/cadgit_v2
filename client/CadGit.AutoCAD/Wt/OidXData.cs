@@ -9,10 +9,10 @@ namespace CadGit.AutoCAD.Wt
     ///
     /// - Mọi ghi XData đều gọi `EnsureRegApp` trước (bẫy: thiếu
     ///   `RegAppTableRecord` thì AutoCAD ném).
-    /// - Ghi đè khi gán `oid` mới (quy tắc COPY plan §6.1: entity trùng oid
+    /// - Ghi đè khi gán `oid` mới (quy tắc COPY: entity trùng oid
     ///   không phải gốc sẽ nhận oid mới; tên tài nguyên gốc thì giữ).
     /// - Tên linetype/style gốc lưu cạnh `oid` để commit sau không thành
-    ///   `modified` giả khi bản vẽ thiếu tài nguyên (plan §6.9).
+    ///   `modified` giả khi bản vẽ thiếu tài nguyên.
     /// </summary>
     public static class OidXData
     {
@@ -129,10 +129,18 @@ namespace CadGit.AutoCAD.Wt
         public static void WriteOidWithResources(Entity entity, Transaction tr, string oid, string? linetype, string? style)
         {
             if (!IsOid(oid)) throw new ArgumentException("invalid oid", nameof(oid));
+            Write(entity, tr, oid, linetype, style);
+        }
+
+        /// <summary>Ghi tên gốc cho một phần trong định nghĩa khối: phần không phải object nên không có oid.</summary>
+        internal static void WriteResourceNames(Entity part, Transaction tr, string? linetype, string? style) =>
+            Write(part, tr, null, linetype, style);
+
+        private static void Write(Entity entity, Transaction tr, string? oid, string? linetype, string? style)
+        {
             EnsureRegApp(entity.Database, tr);
-            var buffer = new ResultBuffer(
-                new TypedValue((int)DxfCode.ExtendedDataRegAppName, AppName),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, oid));
+            var buffer = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, AppName));
+            if (oid != null) buffer.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, oid));
             if (!string.IsNullOrEmpty(linetype))
                 buffer.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, LinetypePrefix + linetype));
             if (!string.IsNullOrEmpty(style))

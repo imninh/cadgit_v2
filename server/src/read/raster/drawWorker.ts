@@ -36,9 +36,11 @@ export interface DrawJob {
   readonly top: number;
   readonly pixelsPerUnit: number;
   readonly groups: readonly DrawGroup[];
+  /** Ô nào cần ảnh, cùng thứ tự với kết quả; không có thì mọi ô. Ô không cần cho `null`. */
+  readonly wanted?: readonly boolean[];
 }
 
-/** PNG theo hàng rồi cột, từ góc trên bên trái; `null` là ô không có nét nào. */
+/** PNG theo hàng rồi cột, từ góc trên bên trái; `null` là ô không có nét nào hoặc không cần. */
 export type DrawResult = ReadonlyArray<Uint8Array | null>;
 
 export type WorkerReply =
@@ -64,6 +66,21 @@ interface Shapes {
 interface Polygon {
   readonly rings: Float64Array[];
   readonly area: number;
+}
+
+/** Bề rộng (px) mà canvas còn vẽ ra nét. */
+const MIN_STROKE_EXTENT = 0.01;
+
+/**
+ * Mọi đỉnh trùng nhau, canvas không vẽ ra gì. Chỉ gặp ở một phần của khối chèn lớn:
+ * object đứng riêng nhỏ hơn một điểm ảnh đã thành điểm từ câu truy vấn.
+ */
+function isDot(coordinates: Float64Array): boolean {
+  if (coordinates.length < 2) return false;
+  for (let i = 2; i < coordinates.length; i += 1) {
+    if (Math.abs((coordinates[i] as number) - (coordinates[i % 2] as number)) >= MIN_STROKE_EXTENT) return false;
+  }
+  return true;
 }
 
 function readShapes(job: DrawJob, bytes: Uint8Array, areas: Uint8Array, out: Shapes): void {
@@ -95,11 +112,16 @@ function readShapes(job: DrawJob, bytes: Uint8Array, areas: Uint8Array, out: Sha
       const [x, y] = ring(1) as unknown as [number, number];
       if (!Number.isNaN(x) && !Number.isNaN(y)) out.points.push(x, y);
     } else if (type === 2) {
-      out.lines.push(ring(uint()));
+      const line = ring(uint());
+      if (isDot(line)) out.points.push(line[0] as number, line[1] as number);
+      else out.lines.push(line);
     } else if (type === 3) {
       const rings: Float64Array[] = [];
       for (let count = uint(); count > 0; count -= 1) rings.push(ring(uint()));
-      if (rings.length > 0) out.polygons.push({ rings, area });
+      const [outer] = rings;
+      if (outer === undefined) return;
+      if (isDot(outer)) out.points.push(outer[0] as number, outer[1] as number);
+      else out.polygons.push({ rings, area });
     } else if (type >= 4 && type <= 7) {
       for (let parts = uint(); parts > 0; parts -= 1) geometry();
     } else {
@@ -191,6 +213,10 @@ function draw(job: DrawJob): DrawResult {
   const tiles: Array<Uint8Array | null> = [];
   for (let row = 0; row < blockTiles; row += 1) {
     for (let column = 0; column < blockTiles; column += 1) {
+      if (job.wanted !== undefined && job.wanted[row * blockTiles + column] !== true) {
+        tiles.push(null);
+        continue;
+      }
       const image = context.getImageData(column * tilePixels, row * tilePixels, tilePixels, tilePixels);
       const pixels = new Uint32Array(image.data.buffer, image.data.byteOffset, image.data.byteLength / 4);
       if (pixels.every((pixel) => pixel === 0)) {

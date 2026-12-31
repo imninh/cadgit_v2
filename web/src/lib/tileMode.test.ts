@@ -6,6 +6,7 @@ import {
   modelResolution,
   modelTileGrid,
   modelTileY,
+  pickTileUrl,
   rasterUrl,
   shouldUseTiles,
   tileUrl,
@@ -62,6 +63,19 @@ describe('che do tile', () => {
     );
     expect(rasterUrl('chu', 'k', {z: 8, x: -1, y: 0}, {...options, layers: undefined, theme: 'dark'})).toBe(
       `/api/v1/repos/chu/k/raster/8/-1/0?ref=${commit}&k=khoa1&theme=dark`,
+    );
+  });
+
+  it('o anh sang o vector cung cho de do object: bo theme, them small=point, giu moi thu khac', () => {
+    const options = {ref: 'c'.repeat(64), crs: 'EPSG:3857', layers: 'NHÀ,DUONG', k: 'khoa1'} as const;
+    const coord = {z: 8, x: 200, y: 113};
+    expect(pickTileUrl(rasterUrl('chu', 'k', coord, {...options, theme: 'dark'}))).toBe(
+      `${tileUrl('chu', 'k', coord, options)}&small=point`,
+    );
+    const model = {ref: 'main', crs: 'model'} as const;
+    const below = {z: 8, x: -1, y: -2};
+    expect(pickTileUrl(rasterUrl('raster', 'raster', below, {...model, theme: 'light'}))).toBe(
+      '/api/v1/repos/raster/raster/tiles/8/-1/-2?ref=main&small=point',
     );
   });
 

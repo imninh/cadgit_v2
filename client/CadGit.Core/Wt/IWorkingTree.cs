@@ -5,7 +5,7 @@ namespace CadGit.Core.Wt;
 /// <summary>
 /// Bản vẽ, trừu tượng hóa AutoCAD.
 /// `CadGit.Core` chỉ làm việc qua giao diện này: `JsonWorkingTree` (test, e2e),
-/// `DxfWorkingTree`, `AcadWorkingTree` (P5).
+/// `DxfWorkingTree`, `AcadWorkingTree`.
 /// </summary>
 public interface IWorkingTree
 {

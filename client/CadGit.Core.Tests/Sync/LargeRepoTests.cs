@@ -14,7 +14,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Sync;
 
-/// <summary>ghi object không băm lại, đọc và gửi theo lô, đúng thứ tự phụ thuộc.</summary>
+/// <summary>Ghi object không băm lại, đọc và gửi theo lô, đúng thứ tự phụ thuộc.</summary>
 public class LargeRepoTests : RepoTestBase
 {
     private static readonly CommitAuthor Author = new CommitAuthor(1, "a");

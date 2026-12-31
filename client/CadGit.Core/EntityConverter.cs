@@ -26,7 +26,34 @@ public static class EntityConverter
         JObject geom = Entities.RequireObject(entity["geom"], "geom");
         var (color, linetype, lineweight) = Entities.ReadWorkingTreeProps(entity["props"]);
 
-        JObject blobGeom = type switch
+        JObject blobGeom = type == Entities.BlockReference ? BlockGeom(geom) : SimpleGeomToBlob(type, geom);
+
+        var blob = new JObject
+        {
+            ["geom"] = blobGeom,
+            ["props"] = BlobProps(color, linetype, lineweight),
+            ["type"] = type,
+            ["v"] = 1L,
+        };
+
+        Entities.ValidateBlob(blob);
+
+        string body = CanonicalJson.Canonicalize(blob);
+        Entities.CheckBodySize(body);
+        string hash = ObjectHash.Hash(ObjectKind.Blob, body);
+        return (body, hash);
+    }
+
+    private static JObject BlobProps(string color, string linetype, string lineweight) => new JObject
+    {
+        ["color"] = color,
+        ["linetype"] = FoldedName(linetype),
+        ["lineweight"] = lineweight,
+    };
+
+    private static JObject SimpleGeomToBlob(string type, JObject geom)
+    {
+        return type switch
         {
             "Line" => LineGeom(geom),
             "Point" => PointGeom(geom),
@@ -40,26 +67,6 @@ public static class EntityConverter
             "MText" => MTextGeom(geom),
             _ => throw new CoreException(CoreErrorCode.BadObject, "kiểu entity không hỗ trợ", new Dictionary<string, object?> { ["reason"] = "bad_schema" }),
         };
-
-        var blob = new JObject
-        {
-            ["geom"] = blobGeom,
-            ["props"] = new JObject
-            {
-                ["color"] = color,
-                ["linetype"] = FoldedName(linetype),
-                ["lineweight"] = lineweight,
-            },
-            ["type"] = type,
-            ["v"] = 1L,
-        };
-
-        Entities.ValidateBlob(blob);
-
-        string body = CanonicalJson.Canonicalize(blob);
-        Entities.CheckBodySize(body);
-        string hash = ObjectHash.Hash(ObjectKind.Blob, body);
-        return (body, hash);
     }
 
     /// <summary>Đọc thân blob thành entity dạng working tree (số thực).</summary>
@@ -68,20 +75,23 @@ public static class EntityConverter
         Entities.CheckBodySize(body);
         JToken parsed = CanonicalJson.ParseCanonical(body);
         if (parsed is not JObject blob)
-            throw new CoreException(CoreErrorCode.BadObject, "blob phai la object", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+            throw new CoreException(CoreErrorCode.BadObject, "blob phải là object", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
         Entities.ValidateBlob(blob);
 
         string type = (string)blob["type"]!;
         JObject geom = (JObject)blob["geom"]!;
-        JObject props = (JObject)blob["props"]!;
-        var wtProps = new JObject
-        {
-            ["color"] = new JValue((string)props["color"]!),
-            ["linetype"] = new JValue((string)props["linetype"]!),
-            ["lineweight"] = new JValue((string)props["lineweight"]!),
-        };
 
-        JObject wtGeom = type switch
+        return new JObject
+        {
+            ["type"] = new JValue(type),
+            ["geom"] = type == Entities.BlockReference ? FromBlock(geom) : SimpleGeomFromBlob(type, geom),
+            ["props"] = blob["props"]!.DeepClone(),
+        };
+    }
+
+    private static JObject SimpleGeomFromBlob(string type, JObject geom)
+    {
+        return type switch
         {
             "Line" => new JObject
             {
@@ -102,16 +112,32 @@ public static class EntityConverter
             "MText" => FromMText(geom),
             _ => throw new CoreException(CoreErrorCode.BadObject, "kiểu entity không hỗ trợ", new Dictionary<string, object?> { ["reason"] = "bad_schema" }),
         };
-
-        return new JObject
-        {
-            ["type"] = new JValue(type),
-            ["geom"] = wtGeom,
-            ["props"] = wtProps,
-        };
     }
 
     // ---------------------------------------------------------------- FromBlob
+    /// <summary>Khối chèn: phép đặt và từng phần về số thực; layer của phần giữ dạng KEY.</summary>
+    private static JObject FromBlock(JObject geom)
+    {
+        var parts = new JArray();
+        foreach (var token in (JArray)geom["parts"]!)
+        {
+            var part = (JArray)token;
+            string type = (string)part[0]!;
+            parts.Add(new JArray(type, (string)part[1]!, SimpleGeomFromBlob(type, (JObject)part[2]!), part[3]!.DeepClone()));
+        }
+        var result = new JObject
+        {
+            ["name"] = new JValue((string)geom["name"]!),
+            ["position"] = D6Point((JArray)geom["position"]!),
+            ["rotation"] = new JValue(D9(geom["rotation"]!)),
+            ["parts"] = parts,
+        };
+        if (geom["scale"] != null) result["scale"] = D9Point((JArray)geom["scale"]!);
+        if (geom["base"] != null) result["base"] = D6Point((JArray)geom["base"]!);
+        if (geom["normal"] != null) result["normal"] = D9Point((JArray)geom["normal"]!);
+        return result;
+    }
+
     private static JArray Doubles(params double[] values)
     {
         var arr = new JArray();
@@ -269,23 +295,72 @@ public static class EntityConverter
     }
 
     // ---------------------------------------------------------------- ToBlob
-    private static string FoldedName(string name)
+    internal static string FoldedName(string name)
     {
-        // lowerAscii(NFC(name)): gap chu ASCII, khong dung ky tu ngoai ASCII.
-        string nfc = name.Normalize(System.Text.NormalizationForm.FormC);
-        var sb = new System.Text.StringBuilder(nfc.Length);
-        foreach (char c in nfc)
+        // Normalize nem ArgumentException khi gap surrogate le; loi do phai la not_canonical.
+        CanonicalJson.CheckNoLoneSurrogates(name, "Tên chứa surrogate lẻ.");
+        return Names.LowerAscii(name.Normalize(System.Text.NormalizationForm.FormC));
+    }
+
+    /// <summary>
+    /// `geom` của khối chèn: lượng tử phép đặt và từng phần, rồi sắp các phần theo điểm mã
+    /// của JSON chuẩn hóa (spec/format.md §6.1).
+    /// </summary>
+    private static JObject BlockGeom(JObject g)
+    {
+        Entities.AssertGeomLimits(g);
+        var geom = new JObject
         {
-            if (c >= 'A' && c <= 'Z') sb.Append((char)(c + 32));
-            else sb.Append(c);
+            ["name"] = FoldedName(Entities.RequireString(g["name"], "geom.name")),
+            ["position"] = Q6Point(g["position"], "geom.position"),
+            ["rotation"] = Numbers.Angle(Entities.RequireNumber(g["rotation"], "geom.rotation")),
+            ["parts"] = BlockParts(Entities.RequireArray(g["parts"], "geom.parts")),
+        };
+        if (g["scale"] != null)
+        {
+            var scale = Entities.RequirePoint(g["scale"], "geom.scale");
+            long x = Numbers.Q9(Entities.RequireNumber(scale[0], "geom.scale[0]"));
+            long y = Numbers.Q9(Entities.RequireNumber(scale[1], "geom.scale[1]"));
+            long z = Numbers.Q9(Entities.RequireNumber(scale[2], "geom.scale[2]"));
+            if (x != Numbers.Q9Scale || y != Numbers.Q9Scale || z != Numbers.Q9Scale) geom["scale"] = new JArray(x, y, z);
         }
-        return sb.ToString();
+        var origin = BlockBase(g["base"]);
+        if (!JToken.DeepEquals(origin, new JArray(0L, 0L, 0L))) geom["base"] = origin;
+        var normal = BlobNormalField(g["normal"]);
+        if (normal != null) geom["normal"] = normal;
+        return geom;
+    }
+
+    /// <summary>Điểm gốc của định nghĩa khối đã lượng tử; vắng nghĩa là `[0,0,0]`.</summary>
+    internal static JArray BlockBase(JToken? token)
+        => token == null ? new JArray(0L, 0L, 0L) : Q6Point(token, "geom.base");
+
+    /// <summary>Các phần của khối đã lượng tử và sắp thứ tự.</summary>
+    internal static JArray BlockParts(JArray source)
+    {
+        var parts = new List<KeyValuePair<string, JArray>>(source.Count);
+        foreach (var token in source)
+        {
+            var part = Entities.RequirePart(token);
+            string type = (string)part[0]!;
+            string layer = Entities.RequireString(part[1], "geom.parts[][1]");
+            if (!Names.IsLayerName(layer)) throw Entities.BadSchema("tên layer của phần không hợp lệ");
+            CanonicalJson.CheckNoLoneSurrogates(layer, "Tên layer chứa surrogate lẻ.");
+            var geom = SimpleGeomToBlob(type, Entities.RequireObject(part[2], "geom.parts[][2]"));
+            var (color, linetype, lineweight) = Entities.ReadWorkingTreeProps(part[3]);
+            var blobPart = new JArray(type, Names.LayerKey(layer), geom, BlobProps(color, linetype, lineweight));
+            parts.Add(new KeyValuePair<string, JArray>(CanonicalJson.Canonicalize(blobPart), blobPart));
+        }
+        parts.Sort((a, b) => Names.CompareCodePoints(a.Key, b.Key));
+        var sorted = new JArray();
+        foreach (var part in parts) sorted.Add(part.Value);
+        return sorted;
     }
 
     private static JArray Q6Point(JToken? token, string path)
     {
         var p = Entities.RequireArray(token, path);
-        if (p.Count != 3) throw new CoreException(CoreErrorCode.BadObject, path + " phai co dung 3 phan tu", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+        if (p.Count != 3) throw new CoreException(CoreErrorCode.BadObject, path + " phải có đúng 3 phần tử", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
         return new JArray(Numbers.Q6(Entities.RequireNumber(p[0], path + "[0]")), Numbers.Q6(Entities.RequireNumber(p[1], path + "[1]")), Numbers.Q6(Entities.RequireNumber(p[2], path + "[2]")));
     }
 
@@ -293,7 +368,7 @@ public static class EntityConverter
     {
         if (token == null) return null!;
         var normal = Entities.RequireArray(token, "normal");
-        if (normal.Count != 3) throw new CoreException(CoreErrorCode.BadObject, "normal phai co dung 3 phan tu", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+        if (normal.Count != 3) throw new CoreException(CoreErrorCode.BadObject, "normal phải có đúng 3 phần tử", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
         long[] q = Numbers.NormalVector(new[] { Entities.RequireNumber(normal[0], "normal[0]"), Entities.RequireNumber(normal[1], "normal[1]"), Entities.RequireNumber(normal[2], "normal[2]") });
         if (q[0] == 0 && q[1] == 0 && q[2] == Numbers.Q9Scale) return null!;
         return new JArray(q[0], q[1], q[2]);
@@ -354,7 +429,7 @@ public static class EntityConverter
         if (g["closed"] != null)
         {
             if (g["closed"] is not JValue closedValue || closedValue.Type != JTokenType.Boolean)
-                throw new CoreException(CoreErrorCode.BadObject, "geom.closed phai la boolean", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+                throw new CoreException(CoreErrorCode.BadObject, "geom.closed phải là boolean", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
             closed = closedValue.Value<bool>();
         }
         double startParam = g["startParam"] != null ? Entities.RequireNumber(g["startParam"], "geom.startParam") : 0.0;
@@ -383,12 +458,12 @@ public static class EntityConverter
     {
         var source = Entities.RequireArray(g["vertices"], "geom.vertices");
         if (source.Count > Entities.MaxVertices)
-            throw new CoreException(CoreErrorCode.EntityTooLarge, "so dinh qua gioi han", new Dictionary<string, object?> { ["limit"] = Entities.MaxVertices, ["actual"] = source.Count });
+            throw new CoreException(CoreErrorCode.EntityTooLarge, "số đỉnh quá giới hạn", new Dictionary<string, object?> { ["limit"] = Entities.MaxVertices, ["actual"] = source.Count });
         var vertices = new JArray();
         foreach (var v in source)
         {
             var va = Entities.RequireArray(v, "geom.vertices[]");
-            if (va.Count != 5) throw new CoreException(CoreErrorCode.BadObject, "geom.vertices[] phai co dung 5 phan tu", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+            if (va.Count != 5) throw new CoreException(CoreErrorCode.BadObject, "geom.vertices[] phải có đúng 5 phần tử", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
             vertices.Add(new JArray(
                 Numbers.Q6(Entities.RequireNumber(va[0], "geom.vertices[][0]")),
                 Numbers.Q6(Entities.RequireNumber(va[1], "geom.vertices[][1]")),
@@ -412,12 +487,12 @@ public static class EntityConverter
     {
         var source = Entities.RequireArray(g["vertices"], "geom.vertices");
         if (source.Count > Entities.MaxVertices)
-            throw new CoreException(CoreErrorCode.EntityTooLarge, "so dinh qua gioi han", new Dictionary<string, object?> { ["limit"] = Entities.MaxVertices, ["actual"] = source.Count });
+            throw new CoreException(CoreErrorCode.EntityTooLarge, "số đỉnh quá giới hạn", new Dictionary<string, object?> { ["limit"] = Entities.MaxVertices, ["actual"] = source.Count });
         var vertices = new JArray();
         foreach (var v in source)
         {
             var va = Entities.RequireArray(v, "geom.vertices[]");
-            if (va.Count != 3) throw new CoreException(CoreErrorCode.BadObject, "geom.vertices[] phai co dung 3 phan tu", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+            if (va.Count != 3) throw new CoreException(CoreErrorCode.BadObject, "geom.vertices[] phải có đúng 3 phần tử", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
             vertices.Add(new JArray(
                 Numbers.Q6(Entities.RequireNumber(va[0], "geom.vertices[][0]")),
                 Numbers.Q6(Entities.RequireNumber(va[1], "geom.vertices[][1]")),
@@ -439,7 +514,7 @@ public static class EntityConverter
     {
         var source = Entities.RequireArray(g["vertices"], "geom.vertices");
         if (source.Count > Entities.MaxVertices)
-            throw new CoreException(CoreErrorCode.EntityTooLarge, "so dinh qua gioi han", new Dictionary<string, object?> { ["limit"] = Entities.MaxVertices, ["actual"] = source.Count });
+            throw new CoreException(CoreErrorCode.EntityTooLarge, "số đỉnh quá giới hạn", new Dictionary<string, object?> { ["limit"] = Entities.MaxVertices, ["actual"] = source.Count });
         var vertices = new JArray();
         foreach (var v in source)
             vertices.Add(Q6Point(v, "geom.vertices[]"));
@@ -452,7 +527,7 @@ public static class EntityConverter
     {
         if (token == null) return false;
         if (token is JValue v && v.Type == JTokenType.Boolean) return v.Value<bool>();
-        throw new CoreException(CoreErrorCode.BadObject, path + " phai la boolean", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+        throw new CoreException(CoreErrorCode.BadObject, path + " phải là boolean", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
     }
 
     private static JObject TextGeom(JObject g)
@@ -484,7 +559,7 @@ public static class EntityConverter
         if (aligned)
         {
             if (g["alignPoint"] == null)
-                throw new CoreException(CoreErrorCode.BadObject, "alignPoint bat buoc khi hAlign hoac vAlign khac 0", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
+                throw new CoreException(CoreErrorCode.BadObject, "alignPoint bắt buộc khi hAlign hoặc vAlign khác 0", new Dictionary<string, object?> { ["reason"] = "bad_schema" });
             geom["alignPoint"] = Q6Point(g["alignPoint"], "geom.alignPoint");
         }
         if (IsTrueLiteral(g["mirrorX"], "geom.mirrorX")) geom["mirrorX"] = true;

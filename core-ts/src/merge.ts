@@ -1,5 +1,6 @@
 /**
- * Gộp ba chiều theo object và giải xung đột (`spec/protocol.md` §6 và §6.9).
+ * Gộp ba chiều theo object, gộp nội dung object và giải xung đột
+ * (`spec/protocol.md` §6, §6.9 và §6.10).
  *
  * Hàm thuần, làm việc trên **snapshot** (`spec/format.md` §7.5), không đụng tới
  * cây hay mạng. Cả `core-ts` và `CadGit.Core` phải cài đặt giống hệt nhau.
@@ -8,8 +9,10 @@
  * một giá trị trong phép so ba chiều.
  */
 
-import { compareCodePoints } from './canonical.js';
-import { CoreError } from './errors.js';
+import { canonicalize, compareCodePoints, parseCanonical } from './canonical.js';
+import { hasVertices, storedBlobEntitySchema, type BlobEntity } from './entities.js';
+import { badObject, badSchema, CoreError } from './errors.js';
+import { hashObject } from './hash.js';
 import { validateSnapshot, type LayerInfo, type Snapshot } from './snapshot.js';
 
 /** Trạng thái của một object trong snapshot. */
@@ -43,6 +46,18 @@ export interface Conflict {
 export interface MergeResult {
   readonly merged: Snapshot;
   readonly conflicts: Conflict[];
+}
+
+/** Một blob mới do gộp nội dung sinh ra. */
+export interface MergedBlob {
+  readonly hash: string;
+  readonly body: string;
+}
+
+/** Kết quả gộp nội dung (`spec/protocol.md` §6.10). */
+export interface ContentMergeResult extends MergeResult {
+  /** Blob chưa có ở `base`, `ours`, `theirs`; không lặp, sắp tăng theo `hash`. */
+  readonly blobs: MergedBlob[];
 }
 
 /** Lựa chọn khi giải xung đột (`spec/protocol.md` §6.9). */
@@ -292,6 +307,111 @@ function toState(object: { layer: string; blob: string }): ObjectState {
   return { layer: object.layer, blob: object.blob };
 }
 
+interface EditEdit {
+  readonly base: ObjectState;
+  readonly ours: ObjectState;
+  readonly theirs: ObjectState;
+  /** Kết quả §6.2 của thành phần `layer`; `null` nếu chính nó xung đột. */
+  readonly layer: string | null;
+}
+
+/** Ba trạng thái của một xung đột `edit-edit` và layer gộp; `null` nếu không phải loại này. */
+function asEditEdit(conflict: Conflict): EditEdit | null {
+  const { base, ours, theirs } = conflict;
+  if (conflict.kind !== 'edit-edit' || base === null || ours === null || theirs === null) return null;
+  if (!isObjectState(base) || !isObjectState(ours) || !isObjectState(theirs)) return null;
+  const layer = mergeComponent(base.layer, ours.layer, theirs.layer, (a, b) => a === b);
+  return { base, ours, theirs, layer: layer.kind === 'value' ? layer.value : null };
+}
+
+function readEntity(hash: string, readBlob: (hash: string) => string | undefined): BlobEntity {
+  const body = readBlob(hash);
+  if (body === undefined) {
+    throw badObject('missing_reference', 'khong doc duoc blob de gop noi dung', { hash });
+  }
+  const parsed = storedBlobEntitySchema.safeParse(parseCanonical(body));
+  if (!parsed.success) throw badSchema('than blob khong khop schema', { hash });
+  return parsed.data;
+}
+
+/** Thân của blob gộp; `null` nếu có ít nhất một giá trị xung đột (`spec/protocol.md` §6.10). */
+function mergeEntities(base: BlobEntity, ours: BlobEntity, theirs: BlobEntity): string | null {
+  if (ours.type !== base.type || theirs.type !== base.type) return null;
+
+  const same = (a: string, b: string): boolean => a === b;
+  const color = mergeComponent(base.props.color, ours.props.color, theirs.props.color, same);
+  const linetype = mergeComponent(base.props.linetype, ours.props.linetype, theirs.props.linetype, same);
+  const lineweight = mergeComponent(
+    base.props.lineweight,
+    ours.props.lineweight,
+    theirs.props.lineweight,
+    same,
+  );
+  if (color.kind !== 'value' || linetype.kind !== 'value' || lineweight.kind !== 'value') return null;
+
+  // `geom` là một giá trị duy nhất: ghép hai nửa có thể ra hình mà không ai vẽ.
+  const geomOf = (entity: BlobEntity) => ({ value: entity.geom, text: canonicalize(entity.geom) });
+  const geom = mergeComponent(geomOf(base), geomOf(ours), geomOf(theirs), (a, b) => a.text === b.text);
+  if (geom.kind !== 'value') return null;
+
+  const merged = {
+    geom: geom.value.value,
+    props: { color: color.value, linetype: linetype.value, lineweight: lineweight.value },
+    type: base.type,
+    v: base.v,
+  } as BlobEntity;
+  // Blob cũ trong kho có thể là polyline 0 đỉnh: không tạo thêm blob như vậy, để người dùng chọn một bên.
+  return hasVertices(merged) ? canonicalize(merged) : null;
+}
+
+/**
+ * Gộp hình dạng và thuộc tính của object sửa ở cả hai bên (`spec/protocol.md` §6.10).
+ *
+ * Nhận kết quả của `mergeSnapshots`. Hàm thuần: không sửa đầu vào. Người gọi phải
+ * ghi `blobs` vào kho **trước khi** tạo cây hay commit. `readBlob` trả `undefined`
+ * (không có blob) thì ném lỗi.
+ */
+export function mergeContents(
+  result: MergeResult,
+  readBlob: (hash: string) => string | undefined,
+): ContentMergeResult {
+  const objects: Record<string, ObjectState> = { ...result.merged.objects };
+  const conflicts: Conflict[] = [];
+  const blobs = new Map<string, string>();
+
+  for (const conflict of result.conflicts) {
+    const sides = asEditEdit(conflict);
+    if (conflict.oid === null || sides === null || sides.layer === null) {
+      conflicts.push(conflict);
+      continue;
+    }
+
+    const body = mergeEntities(
+      readEntity(sides.base.blob, readBlob),
+      readEntity(sides.ours.blob, readBlob),
+      readEntity(sides.theirs.blob, readBlob),
+    );
+    if (body === null) {
+      conflicts.push(conflict);
+      continue;
+    }
+
+    const hash = hashObject('blob', body);
+    objects[conflict.oid] = { layer: sides.layer, blob: hash };
+    if (hash !== sides.base.blob && hash !== sides.ours.blob && hash !== sides.theirs.blob) {
+      blobs.set(hash, body);
+    }
+  }
+
+  return {
+    merged: { layers: { ...result.merged.layers }, objects },
+    conflicts,
+    blobs: [...blobs]
+      .map(([hash, body]) => ({ hash, body }))
+      .sort((a, b) => compareCodePoints(a.hash, b.hash)),
+  };
+}
+
 /**
  * Giải một xung đột (`spec/protocol.md` §6.9).
  *
@@ -302,6 +422,9 @@ function toState(object: { layer: string; blob: string }): ObjectState {
  * - `keep-both`: giữ ours và thêm trạng thái của theirs thành **object mới** với
  *   `oid` mới. Với `delete-edit`/`edit-delete` thì đổi thành giữ phiên bản còn
  *   tồn tại.
+ *
+ * Với `edit-edit`, lựa chọn chỉ nói về nội dung: thành phần `layer` không xung đột
+ * thì mọi bản đều nằm ở layer gộp được, không theo bên được chọn.
  */
 export function resolveConflict(
   merged: Snapshot,
@@ -332,6 +455,19 @@ export function resolveConflict(
   }
 
   const objects = { ...snapshot.objects };
+
+  const sides = asEditEdit(conflict);
+  if (sides !== null && sides.layer !== null) {
+    const { layer, ours, theirs } = sides;
+    if (choice === 'keep-both') {
+      if (newOid === undefined) {
+        throw new CoreError('invalid_snapshot', 'keep-both can co oid moi', { conflict });
+      }
+      objects[newOid] = { layer, blob: theirs.blob };
+    }
+    objects[oid] = { layer, blob: choice === 'take-theirs' ? theirs.blob : ours.blob };
+    return { layers: { ...snapshot.layers }, objects };
+  }
 
   if (choice === 'keep-ours') {
     return { layers: { ...snapshot.layers }, objects };

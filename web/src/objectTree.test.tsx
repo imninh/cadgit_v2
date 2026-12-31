@@ -60,6 +60,13 @@ describe('cây object theo label', () => {
     expect(screen.queryByText('11111111')).not.toBeInTheDocument();
   });
 
+  it('khối chèn là một dòng, có biểu tượng riêng', async () => {
+    renderTree([feature('11111111-0000', 'NHA', 'BlockReference')]);
+    const row = (await screen.findByText('11111111')).closest('[role="treeitem"]');
+    expect(row).toHaveTextContent('BlockReference');
+    expect(row?.querySelector('.octicon-package')).not.toBeNull();
+  });
+
   it('bấm dòng gọi onPick với đúng object; rê chuột gọi onHover', async () => {
     const onPick = vi.fn();
     const onHover = vi.fn();

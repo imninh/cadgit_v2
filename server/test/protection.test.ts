@@ -1,5 +1,5 @@
 /**
- * bảo vệ nhánh. Dùng DB thật (cadgit_test), không mock.
+ * Bảo vệ nhánh. Dùng DB thật (cadgit_test), không mock.
  * Phần thuần (khớp mẫu, chọn quy tắc) là đơn vị nhỏ nằm trong cùng file.
  */
 
@@ -19,7 +19,7 @@ import { createCommit } from './git.js';
 
 const PASSWORD = 'mat-khau-123456';
 
-describe('khop mau nhanh (P7-03, thuan)', () => {
+describe('khop mau nhanh (thuan)', () => {
   it('ten day du khop dung mot nhanh; mau * cuoi khop tien to', () => {
     expect(patternMatches('main', 'main')).toBe(true);
     expect(patternMatches('main', 'main2')).toBe(false);

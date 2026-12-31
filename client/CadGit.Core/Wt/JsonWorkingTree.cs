@@ -54,7 +54,7 @@ public sealed class JsonWorkingTree : IWorkingTree
             throw TreeErrors.BadObject("bad_schema", "file working tree không phải JSON: " + ex.Message);
         }
         if (!(parsed is JObject doc))
-            throw TreeErrors.BadSchema("file working tree phai la object");
+            throw TreeErrors.BadSchema("file working tree phải là object");
         Validate(doc);
         return new JsonWorkingTree(path, doc);
     }
@@ -136,7 +136,7 @@ public sealed class JsonWorkingTree : IWorkingTree
                     ApplyDelete(op);
                     break;
                 default:
-                    throw TreeErrors.BadSchema("thao tac la: " + op.Kind);
+                    throw TreeErrors.BadSchema("thao tác lạ: " + op.Kind);
             }
         }
         Validate(_doc);
@@ -298,19 +298,19 @@ public sealed class JsonWorkingTree : IWorkingTree
     private static void Validate(JObject doc)
     {
         if ((string?)doc["format"] != FormatTag)
-            throw TreeErrors.BadSchema("format phai la " + FormatTag);
+            throw TreeErrors.BadSchema("format phải là " + FormatTag);
         if (doc["units"] is not JValue unitsValue || unitsValue.Type != JTokenType.String || ((string)unitsValue!).Length == 0)
             throw TreeErrors.BadSchema("units phải là chuỗi không rỗng");
         var sync = doc["syncCommit"];
         if (sync != null && sync.Type != JTokenType.Null)
         {
             if (sync.Type != JTokenType.String || !Names.HashPattern.IsMatch((string)sync!))
-                throw TreeErrors.BadSchema("syncCommit phai la null hoac hash");
+                throw TreeErrors.BadSchema("syncCommit phải là null hoặc hash");
         }
         if (!(doc["layers"] is JObject))
-            throw TreeErrors.BadSchema("layers phai la object");
+            throw TreeErrors.BadSchema("layers phải là object");
         if (!(doc["entities"] is JArray entities))
-            throw TreeErrors.BadSchema("entities phai la mang");
+            throw TreeErrors.BadSchema("entities phải là mảng");
 
         // Tái dùng kiểm tra layer của snapshot (KEY, tên, props).
         SnapshotValidator.Validate(new JObject
@@ -324,19 +324,19 @@ public sealed class JsonWorkingTree : IWorkingTree
         foreach (var item in entities)
         {
             if (!(item is JObject entry))
-                throw TreeErrors.BadSchema("entity phai la object");
+                throw TreeErrors.BadSchema("entity phải là object");
             var handle = entry["handle"] as JValue;
             if (handle == null || handle.Type != JTokenType.String || ((string)handle!).Length == 0)
                 throw TreeErrors.BadSchema("entity.handle phải là chuỗi không rỗng");
             if (!handles.Add((string)handle!))
-                throw TreeErrors.BadSchema("entity.handle trung: " + (string)handle!);
+                throw TreeErrors.BadSchema("entity.handle trùng: " + (string)handle!);
             if (entry["layer"] is not JValue layerValue || layerValue.Type != JTokenType.String || layers[(string)layerValue!] == null)
-                throw TreeErrors.BadSchema("entity.layer phai la layer co trong file");
+                throw TreeErrors.BadSchema("entity.layer phải là layer có trong file");
             var xdata = entry["xdata"];
             if (xdata != null && xdata.Type != JTokenType.Null)
             {
                 if (!(xdata is JObject xdataObj))
-                    throw TreeErrors.BadSchema("entity.xdata phai la object");
+                    throw TreeErrors.BadSchema("entity.xdata phải là object");
                 if (xdataObj["oid"] != null && xdataObj["oid"]!.Type != JTokenType.Null)
                 {
                     if (xdataObj["oid"]!.Type != JTokenType.String || !Names.OidPattern.IsMatch((string)xdataObj["oid"]!))
@@ -346,7 +346,7 @@ public sealed class JsonWorkingTree : IWorkingTree
             if (entry["type"] is not JValue typeValue || typeValue.Type != JTokenType.String || ((string)typeValue!).Length == 0)
                 throw TreeErrors.BadSchema("entity.type phải là chuỗi không rỗng");
             if (entry["props"] != null && entry["props"]!.Type != JTokenType.Null && !(entry["props"] is JObject))
-                throw TreeErrors.BadSchema("entity.props phai la object");
+                throw TreeErrors.BadSchema("entity.props phải là object");
         }
     }
 }

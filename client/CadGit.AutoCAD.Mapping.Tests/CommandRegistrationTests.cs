@@ -116,7 +116,7 @@ namespace CadGit.AutoCAD.Mapping.Tests
                     names.Add(match.Groups[1].Value);
             }
 
-            // 22 lệnh CG_* của plan §4 (không tính CADGIT).
+            // 22 lệnh CG_* (không tính CADGIT).
             string[] expected =
             {
                 "CG_CONFIG", "CG_LOGIN", "CG_LOGOUT", "CG_INIT", "CG_CLONE", "CG_ADD",

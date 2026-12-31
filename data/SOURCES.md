@@ -81,8 +81,7 @@ oid của layer hiện trạng.
 `deploy/demo/demo-data.jsonl.gz` xuất từ DB `cadgit_demo` bằng
 `npm run export:demo` (ở `server/`), nên hình học của ba kho `mo-than-a/hien-trang`,
 `mo-than-a/thiet-ke`, `mo-than-a/du-an` vẫn là OSM thật (ODbL, ghi công như phần
-"Ghi công"), cộng vài object vẽ thêm khi thử plugin (nhà kho, bể nước; các commit
-"smoke", "Kiểm P5-19"). Kho `tham-do/pr-thu-p7-02` là **dữ liệu thử tự dựng** để
+"Ghi công"). Kho `tham-do/khao-sat-diem` là **dữ liệu thử tự dựng** để
 xem giao diện pull request.
 
 ## Bộ dữ liệu cỡ lớn toàn Hà Nội

@@ -16,6 +16,9 @@ namespace CadGit.AutoCAD.Wt
             new System.Collections.Generic.Dictionary<string, ObjectId>(StringComparer.Ordinal);
         internal readonly System.Collections.Generic.Dictionary<string, ObjectId> TextStyles =
             new System.Collections.Generic.Dictionary<string, ObjectId>(StringComparer.Ordinal);
+
+        /// <summary>Nơi tìm hoặc tạo định nghĩa khối; null khi chỉ dựng hình tạm (không được sửa bảng khối).</summary>
+        internal AcadBlockWriter? Blocks;
     }
 
     /// <summary>
@@ -23,9 +26,9 @@ namespace CadGit.AutoCAD.Wt
     /// Mapping; lớp này chỉ chép dữ liệu + mở đúng đối tượng.
     ///
     /// - Sửa TẠI CHỖ để giữ handle; đổi kiểu mới xóa + tạo lại rồi gắn lại
-    ///   đúng `oid` (plan §6.9).
+    ///   đúng `oid`.
     /// - Ghi đúng giá trị đã lượng tử (`n/10⁶`, `n/10⁹`): đọc lại + lượng tử
-    ///   phải ra đúng `n` (ổn định ghi–đọc, plan §6.2). Vì geom working-tree
+    ///   phải ra đúng `n` (ổn định ghi–đọc). Vì geom working-tree
     ///   đã là số thực sau `FromBlob` (n/10⁶), ghi thẳng, KHÔNG làm tròn thêm.
     /// - Mọi hàm NHẬN `Transaction` hiện hành, không tự mở; caller giữ
     ///   `DocumentLock` (mọi ghi bản vẽ nằm trong hoặc nhận Transaction).
@@ -49,6 +52,7 @@ namespace CadGit.AutoCAD.Wt
                 "Polyline3d" => CreatePolyline3d(AcadConverter.WtToPolyline3d(geom)),
                 "Text" => CreateText(AcadConverter.WtToText(geom), db, tr, cache),
                 "MText" => CreateMText(AcadConverter.WtToMText(geom), db, tr, cache),
+                "BlockReference" => CreateBlockReference(geom, cache),
                 _ => throw new MappingException("kiểu không hỗ trợ: " + type),
             };
             entity.LayerId = layerId;
@@ -88,7 +92,7 @@ namespace CadGit.AutoCAD.Wt
             return e;
         }
 
-        // hàm dựng và `Ellipse.Set` nhận GÓC đầu/cuối, còn format lưu
+        // Hàm dựng và `Ellipse.Set` nhận GÓC đầu/cuối, còn format lưu
         // THAM SỐ (`StartParam`/`EndParam`); truyền thẳng tham số làm cung
         // ellipse đổi hình sau clone/pull (khác nhau khi radiusRatio < 1).
         private static double EllipseStartAngle(AcadEllipse d) =>
@@ -111,7 +115,7 @@ namespace CadGit.AutoCAD.Wt
             return poly;
         }
 
-        // polyline chưa nằm trong database thì `AppendVertex` ném
+        // Polyline chưa nằm trong database thì `AppendVertex` ném
         // eNoDatabase (clone/pull Polyline2d, Polyline3d hỏng trong AutoCAD thật).
         // Dùng hàm dựng nhận danh sách đỉnh: AutoCAD tạo đỉnh khi AppendEntity.
         private static Polyline2d CreatePolyline2d(AcadPolyline2d d, Database db)
@@ -151,9 +155,40 @@ namespace CadGit.AutoCAD.Wt
             return text;
         }
 
-        // đặt Normal TRƯỚC các điểm, vì setter Normal xoay điểm đã đặt
+        private static BlockReference CreateBlockReference(JObject geom, ResourceCache cache)
+        {
+            var reference = new BlockReference(Point3d.Origin, DefinitionFor(geom, cache));
+            SetPlacement(reference, geom);
+            return reference;
+        }
+
+        private static void UpdateBlockReference(BlockReference reference, JObject geom, ResourceCache cache)
+        {
+            ObjectId definition = DefinitionFor(geom, cache);
+            if (reference.BlockTableRecord != definition)
+            {
+                cache.Blocks!.Moved(reference.BlockTableRecord, definition);
+                reference.BlockTableRecord = definition;
+            }
+            SetPlacement(reference, geom);
+        }
+
+        private static ObjectId DefinitionFor(JObject geom, ResourceCache cache) =>
+            (cache.Blocks ?? throw new InvalidOperationException("no block writer")).EnsureDefinition(geom);
+
+        // Đặt Normal trước Position như Text: setter Normal của AutoCAD xoay điểm đã đặt.
+        private static void SetPlacement(BlockReference reference, JObject geom)
+        {
+            var d = AcadConverter.WtToBlockReference(geom);
+            reference.Normal = new Vector3d(d.Nx, d.Ny, d.Nz);
+            reference.Position = new Point3d(d.X, d.Y, d.Z);
+            reference.ScaleFactors = new Scale3d(d.Sx, d.Sy, d.Sz);
+            reference.Rotation = d.Rotation;
+        }
+
+        // Đặt Normal TRƯỚC các điểm, vì setter Normal xoay điểm đã đặt
         // (Text nghiêng clone sang lệch vị trí). Điểm chèn/điểm căn là WCS như
-        // API báo (format §6), không đổi hệ. P5-16: với Text căn lề suy
+        // API báo (format §6), không đổi hệ. Với Text căn lề suy
         // ra, `position` bằng điểm căn; AutoCAD tự tính lại Position từ điểm căn.
         private static void SetText(DBText text, AcadText d, Database db, Transaction tr, ResourceCache cache)
         {
@@ -171,6 +206,9 @@ namespace CadGit.AutoCAD.Wt
                 text.AlignmentPoint = new Point3d(d.Ax, d.Ay, d.Az);
             text.IsMirroredInX = d.MirrorX;
             text.IsMirroredInY = d.MirrorY;
+            // Hình tạm không nằm trong bản vẽ nên AutoCAD không tự căn; thiếu dòng này thì chữ căn giữa,
+            // căn phải bị vẽ lệch và chữ Aligned, Fit lật ngang bị vẽ ra ngoài hai điểm của nó.
+            if (d.HasAlignPoint) text.AdjustAlignment(db);
         }
 
         // `MText.Rotation` của API đo theo UCS hiện hành; góc lưu đo
@@ -196,7 +234,7 @@ namespace CadGit.AutoCAD.Wt
         /// </summary>
         public static bool UpdateInPlace(Entity entity, string type, JObject geom, JObject props, Database db, Transaction tr, ResourceCache cache)
         {
-            // so kiểu đã ánh xạ (LWPolyline, Point, Text) với kiểu của blob.
+            // So kiểu đã ánh xạ (LWPolyline, Point, Text) với kiểu của blob.
             if (EntityTypeNames.ToWtType(entity.GetType().Name) != type) return false;
             switch (type)
             {
@@ -251,6 +289,9 @@ namespace CadGit.AutoCAD.Wt
                 case "MText":
                     UpdateMText((MText)entity, AcadConverter.WtToMText(geom), db, tr, cache);
                     break;
+                case "BlockReference":
+                    UpdateBlockReference((BlockReference)entity, geom, cache);
+                    break;
                 default:
                     return false;
             }
@@ -287,7 +328,7 @@ namespace CadGit.AutoCAD.Wt
             // Bề rộng đầu/cuối của đỉnh Polyline2d không được version (format §4.3)
             // nên phải giữ lại. Chép id ra collection trước rồi mới sửa cấu trúc.
             var ids = new ObjectIdCollection();
-            // bỏ đỉnh đã xóa ở lần pull trước (còn trong danh sách tới khi lưu).
+            // Bỏ đỉnh đã xóa ở lần pull trước (còn trong danh sách tới khi lưu).
             foreach (ObjectId id in poly) if (!id.IsErased) ids.Add(id);
             var simpleIds = new ObjectIdCollection();
             var widths = new System.Collections.Generic.List<double[]>();
@@ -334,7 +375,7 @@ namespace CadGit.AutoCAD.Wt
                     sw = widths[w][0];
                     ew = widths[w][1];
                 }
-                // đỉnh mới phải vào transaction, nếu không đỉnh bị bỏ khi
+                // Đỉnh mới phải vào transaction, nếu không đỉnh bị bỏ khi
                 // transaction kết thúc và lần đọc sau ném eWasErased.
                 var vertex = new Vertex2d(new Point3d(v.X, v.Y, 0.0), v.Bulge, sw, ew, 0.0);
                 poly.AppendVertex(vertex);
@@ -402,8 +443,8 @@ namespace CadGit.AutoCAD.Wt
 
         /// <summary>
         /// Linetype theo tên: thử mở trực tiếp; thiếu thì nạp từ
-        /// `acad.lin`/`acadiso.lin`; không có nữa → `Continuous` + cảnh báo
-        /// (plan §6.9). Blob giữ tên gốc nên lần sau không `modified` giả.
+        /// `acad.lin`/`acadiso.lin`; không có nữa → `Continuous` + cảnh báo.
+        /// Blob giữ tên gốc nên lần sau không `modified` giả.
         /// </summary>
         public static ObjectId ResolveLinetype(Database db, Transaction tr, string spec, out bool substituted)
         {
@@ -437,7 +478,7 @@ namespace CadGit.AutoCAD.Wt
             return db.ContinuousLinetype;
         }
 
-        /// <summary>Text style: thiếu → `Standard` + cảnh báo (plan §6.9).</summary>
+        /// <summary>Text style: thiếu → `Standard` + cảnh báo.</summary>
         public static ObjectId ResolveTextStyle(Database db, Transaction tr, string spec, out bool substituted)
         {
             substituted = false;
@@ -471,6 +512,29 @@ namespace CadGit.AutoCAD.Wt
                 cache.TextStyles[spec] = id;
             }
             return id;
+        }
+
+        /// <summary>
+        /// Tên linetype/text style gốc khi bản vẽ thiếu tài nguyên đó và `entity` vừa ghi đang
+        /// dùng tài nguyên mặc định thay thế; null khi không phải thay.
+        /// </summary>
+        internal static (string? Linetype, string? Style) SubstitutedResources(Entity entity, Transaction tr, JObject? geom, JObject? props)
+        {
+            string? linetype = null;
+            string? style = null;
+            if (props?["linetype"] is JValue lt && lt.Type == JTokenType.String
+                && (string)lt.Value! != "bylayer" && (string)lt.Value! != "byblock")
+            {
+                var record = (LinetypeTableRecord)tr.GetObject(entity.LinetypeId, OpenMode.ForRead);
+                if (PropMapping.FoldName(record.Name) != (string)lt.Value!) linetype = (string)lt.Value!;
+            }
+            ObjectId styleId = entity is DBText text ? text.TextStyleId : entity is MText mtext ? mtext.TextStyleId : ObjectId.Null;
+            if (!styleId.IsNull && geom?["style"] is JValue sv && sv.Type == JTokenType.String)
+            {
+                var record = (TextStyleTableRecord)tr.GetObject(styleId, OpenMode.ForRead);
+                if (PropMapping.FoldName(record.Name) != (string)sv.Value!) style = (string)sv.Value!;
+            }
+            return (linetype, style);
         }
 
         private static string Str(JObject props, string name, string fallback)

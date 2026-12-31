@@ -2,7 +2,7 @@
 
 > **Mục đích:** hai bản cài đặt độc lập (TypeScript ở `core-ts`, C# ở `CadGit.Core`) phải cho ra **cùng từng byte** và **cùng mã băm** từ cùng một dữ liệu. Mọi quy tắc dưới đây tồn tại vì lý do đó.
 > **Từ khóa:** PHẢI, KHÔNG ĐƯỢC, NÊN theo nghĩa thông thường của đặc tả kỹ thuật.
-> Đọc kèm: tài liệu thiết kế, `spec/protocol.md`.
+> Đọc kèm: `spec/protocol.md`.
 > Làm rõ 16/11/2026 (không đổi định dạng, không đổi vector): góc của `Arc` đo trong OCS (mục 6); bề rộng đỉnh của `Polyline2d` không được version (mục 4.3).
 
 ---
@@ -119,7 +119,7 @@ Ba trường này có ở `props` của **mọi entity** (luôn ghi, không có 
 
 Ánh xạ từ AutoCAD: ACI 256 → `bylayer`, ACI 0 → `byblock`; phương pháp màu `ByColor` → `rgb:`; `LineWeight.ByLayer/ByBlock/ByLineWeightDefault` → `bylayer`/`byblock`/`default`.
 
-**Không được version ở phiên bản 1** (không nằm trong object, nên thay đổi chúng không sinh commit): `ltscale`, độ trong suốt, plot style, material, độ dày (`thickness`), hyperlink, extension dictionary, XData của ứng dụng khác, trạng thái hiển thị của layer (on/off, freeze, lock), **bề rộng đầu/cuối từng đỉnh của `Polyline2d`** (khác `LWPolyline`, có `sw`/`ew`).
+**Không được version ở phiên bản 1** (không nằm trong object, nên thay đổi chúng không sinh commit): `ltscale`, độ trong suốt, plot style, material, độ dày (`thickness`), hyperlink, extension dictionary, XData của ứng dụng khác, trạng thái hiển thị của layer (on/off, freeze, lock), **bề rộng đầu/cuối từng đỉnh của `Polyline2d`** (khác `LWPolyline`, có `sw`/`ew`). Với `BlockReference` (mục 6.1) cũng không version: mô tả, đơn vị, cờ "cho phép explode" và cờ "tỉ lệ đều" của định nghĩa khối, vùng cắt XCLIP, và thứ tự vẽ của các phần bên trong khối.
 
 ### 4.4 Định danh `oid`
 
@@ -161,16 +161,17 @@ Tọa độ lấy theo hệ mà API AutoCAD.NET báo, cụ thể: hệ thế gi�
 | `Polyline3d` | `vertices: [pt3, …]`, `closed: true` (mặc định bỏ) | chỉ loại `SimplePoly` |
 | `Text` | `position: pt3`, `height: q6`, `rotation: ang`, `contents: str` (nguyên văn, một dòng), `style: str` (đã `lowerAscii`), `widthFactor: q9` (mặc định `1000000000`), `oblique: q9` (mặc định 0), `hAlign: int` (mặc định 0), `vAlign: int` (mặc định 0), `alignPoint: pt3` (chỉ ghi khi `hAlign` hoặc `vAlign` khác 0), `mirrorX: true` (mặc định bỏ), `mirrorY: true` (mặc định bỏ), `normal: n3` (mặc định) | `hAlign`/`vAlign` là giá trị enum `TextHorizontalMode`/`TextVerticalMode` của AutoCAD |
 | `MText` | `location: pt3`, `width: q6` (0 nếu không đặt, mặc định 0, bỏ), `height: q6`, `rotation: ang`, `contents: str` (nguyên văn, kể cả mã định dạng như `\P`, `{\f…}`), `style: str` (đã `lowerAscii`), `attachment: int` 1–9 (mặc định 1), `normal: n3` (mặc định) | không "hiểu" mã định dạng ở phiên bản 1 |
+| `BlockReference` | `name: str`, `position: pt3`, `rotation: ang`, `scale: [q9,q9,q9]` (mặc định `[1000000000,1000000000,1000000000]`, bỏ), `base: pt3` (mặc định `[0,0,0]`, bỏ), `normal: n3` (mặc định), `parts: [phần, …]` từ 1 đến 2.000 phần | một lần chèn khối cùng toàn bộ nội dung khối là **một** object; xem mục 6.1 |
 
-**Giới hạn đã biết (B4, 12/11/2026):** đường DXF (`CadGit.Dxf`, netDxf) đọc POLYLINE 2D kiểu cũ thành `LWPolyline`, còn plugin trong AutoCAD giữ `Polyline2d`. Cùng một bản vẽ, nhập qua DXF và đọc trong AutoCAD cho ra kiểu object và hash khác nhau. Không trộn hai đường cho cùng một repo; muốn thống nhất phải đổi định dạng (cần chủ dự án duyệt).
+**Giới hạn đã biết:** đường DXF (`CadGit.Dxf`, netDxf) đọc POLYLINE 2D kiểu cũ thành `LWPolyline`, còn plugin trong AutoCAD giữ `Polyline2d`. Cùng một bản vẽ, nhập qua DXF và đọc trong AutoCAD cho ra kiểu object và hash khác nhau. Không trộn hai đường cho cùng một repo; muốn thống nhất phải đổi định dạng (cần chủ dự án duyệt).
 
-Kiểu chưa nằm trong bảng (Hatch, BlockReference, Dimension, Spline, Region, Image…) là **`unsupported`** ở phiên bản 1: không đi vào object, `CG_STATUS` báo cảnh báo.
+Kiểu chưa nằm trong bảng (Hatch, Dimension, Spline, Region, Image…) là **`unsupported`** ở phiên bản 1: không đi vào object, `CG_STATUS` báo cảnh báo. Khối chèn không thỏa mục 6.1 cũng là `unsupported`, kèm lý do.
 
-**Giới hạn:** thân blob ≤ 1 MiB; `contents` ≤ 100.000 ký tự; số đỉnh ≤ 100.000. Vượt thì từ chối entity với lỗi `entity_too_large`.
+**Giới hạn:** thân blob ≤ 1 MiB; `contents` ≤ 100.000 ký tự; số đỉnh ≤ 100.000. Vượt thì từ chối entity với lỗi `entity_too_large`. `BlockReference`: tối đa 2.000 phần; mỗi phần theo giới hạn của kiểu đó; 1 MiB tính trên cả thân blob. Ở working tree, quá số phần là `entity_too_large`; trong thân blob, quá số phần là `bad_object` (`bad_schema`).
 
 **`alignPoint` của `Text`** (làm rõ 22/10/2026): **bắt buộc** khi `hAlign` hoặc `vAlign` khác 0 (AutoCAD luôn có điểm căn lề khi căn lề khác trái–đường cơ sở), và **không được có** khi cả hai bằng 0. Blob vi phạm bị từ chối (`bad_object`, `bad_schema`).
 
-**Giá trị suy ra của `Text` căn lề** (D50, 03/12/2026; quy ước ở tầng ánh xạ từ bản vẽ, không đổi khóa, kiểu hay `spec/vectors/`). AutoCAD tự tính lại một số thuộc tính của Text căn lề từ điểm căn; nếu lưu giá trị AutoCAD báo thì sau clone chúng lệch một đơn vị làm tròn và sinh thay đổi giả. Vì vậy bên đọc bản vẽ phải ghi:
+**Giá trị suy ra của `Text` căn lề** (03/12/2026, quy ước ở tầng ánh xạ từ bản vẽ, không đổi khóa, kiểu hay `spec/vectors/`). AutoCAD tự tính lại một số thuộc tính của Text căn lề từ điểm căn; nếu lưu giá trị AutoCAD báo thì sau clone chúng lệch một đơn vị làm tròn và sinh thay đổi giả. Vì vậy bên đọc bản vẽ phải ghi:
 
 - `hAlign` hoặc `vAlign` khác 0, và `hAlign` khác 3 (Aligned) và khác 5 (Fit): `position` **lấy bằng** `alignPoint`. Bên ghi ra bản vẽ đặt điểm căn và để AutoCAD tự tính điểm chèn. Bên hiển thị neo chữ tại `alignPoint`.
 - `hAlign` = 3 (Aligned) hoặc 5 (Fit): `position` và `alignPoint` là hai đầu mút do người vẽ đặt, giữ nguyên. `rotation` là góc trong OCS của vectơ từ `position` tới `alignPoint` **sau khi hai điểm đã làm tròn** `q6` (pháp tuyến đã làm tròn `q9`). Với Aligned, `height` bằng chiều cao AutoCAD báo nhân tỉ số (khoảng cách hai điểm đã làm tròn chia khoảng cách hai điểm chưa làm tròn); với Fit, `widthFactor` nhân cùng tỉ số đó và `height` giữ nguyên. Hai điểm trùng nhau thì giữ giá trị AutoCAD báo.
@@ -178,7 +179,60 @@ Kiểu chưa nằm trong bảng (Hatch, BlockReference, Dimension, Spline, Regio
 
 **Gấp tên (làm rõ 22/10/2026).** Mọi tên theo quy tắc `lowerAscii(NFC(tên))`, thứ tự **NFC trước rồi mới gấp chữ**: áp dụng cho `style` của `Text`/`MText` giống như `linetype` ở mục 4.3. (Thứ tự có ảnh hưởng: `A` + dấu huyền rời → NFC ra `À` rồi giữ nguyên; gấp trước rồi NFC sau ra `à`.)
 
-**Tài nguyên theo tên.** `style` và `linetype` ghi **đúng tên gốc** đã `lowerAscii`, kể cả khi bản vẽ đích không có tài nguyên đó (xem plan §6.9): việc thay thế tạm là việc của plugin, không đổi nội dung blob.
+**Tài nguyên theo tên.** `style` và `linetype` ghi **đúng tên gốc** đã `lowerAscii`, kể cả khi bản vẽ đích không có tài nguyên đó: việc thay thế tạm là việc của plugin, không đổi nội dung blob.
+
+### 6.1 `BlockReference`: khối chèn là một object
+
+Một lần chèn khối (INSERT) là một object: một `oid`, một mã băm. Hai lần chèn cùng một khối là hai object, mỗi object chép đủ nội dung khối.
+
+**Trường:**
+
+- `name` = `lowerAscii(NFC(tên khối))`, 1 đến 244 ký tự, không có ký tự điều khiển, không chứa `<`, `>`, `/`, `\`, `"`, `:`, `;`, `?`, `*`, `|`, `,`, `=` hay U+0060, không kết thúc bằng `$cg` cộng 8 chữ số hex thường (đuôi dành riêng).
+- `position`: điểm chèn, WCS.
+- `rotation`: góc quanh `normal`, đo từ trục X của OCS (mục 3.4), luôn ghi.
+- `scale`: tỉ lệ theo X, Y, Z của khối; không thành phần nào bằng 0 sau lượng tử; số âm là lật.
+- `base`: điểm gốc của định nghĩa khối.
+- `parts`: mỗi phần là mảng đúng bốn phần tử `[type, layerKey, geom, props]`:
+  - `type` là một trong mười kiểu còn lại của bảng trên, không phải `BlockReference`.
+  - `layerKey` theo mục 4.2; `0` nghĩa là theo layer của khối chèn.
+  - `geom` và `props` theo đúng quy tắc của kiểu đó (kể cả quy tắc của `Text` căn lề), tọa độ trong hệ của định nghĩa khối.
+  - Dùng mảng thay vì object để chuỗi `,"props":` chỉ xuất hiện một lần trong thân blob.
+
+**Thứ tự phần:** tăng dần theo điểm mã Unicode của JSON chuẩn hóa từng phần, tính sau khi lượng tử. Các phần trùng nhau giữ đủ số bản. Thân blob sai thứ tự bị từ chối (`bad_object`, `bad_schema`).
+
+**Vị trí thật** của một điểm `p` trong định nghĩa:
+
+`position + A · Rz(rotation) · diag(scale) · (p − base)`
+
+với `A` là ma trận OCS của `normal` (mục 3.4). Blob không ghi tọa độ thế giới của các phần. Do góc và tỉ lệ được lượng tử tới 1e-9, một phần có thể lệch tối đa khoảng 5e-10 lần khoảng cách từ nó tới `base`.
+
+**Khi nào không ghi được.** Cả lần chèn là `unsupported`, kèm tên khối và nguyên nhân đầu tiên. Không bao giờ ghi thiếu một phần nội dung. Các trường hợp:
+
+- có khối lồng bên trong;
+- có thuộc tính (ATTDEF hoặc ATTRIB);
+- khối động, khối vô danh (`*…`), xref hoặc overlay;
+- chèn theo lưới (MINSERT), khối annotative;
+- định nghĩa rỗng;
+- có phần ngoài mười kiểu, hoặc phần mà chính nó là `unsupported`;
+- tỉ lệ bằng 0, tên khối hoặc tên layer của phần không hợp lệ;
+- phép biến đổi thật của khối chèn khác công thức trên;
+- quá giới hạn.
+
+**Ghi ra bản vẽ.** Bên ghi không bao giờ sửa nội dung một định nghĩa đang có. Với `N` là tên cần ghi và `<h>` là 8 ký tự hex đầu của SHA-256 trên JSON chuẩn hóa `{"base":…,"parts":…}` (`base` luôn ghi, kể cả khi mặc định):
+
+1. Nếu định nghĩa tên `N` hoặc `N$cg<h>` có đúng tên gấp chữ và đúng nội dung cần ghi thì dùng lại.
+2. Nếu tên `N` chưa dùng thì tạo `N`.
+3. Còn lại thì tạo `N$cg<h>`. Nếu tên đó cũng đã thuộc về nội dung khác (người dùng sửa một biến thể) thì lặp lại với 8 ký tự hex kế tiếp của cùng SHA-256, tối đa 8 lần; cả 8 tên đều bị chiếm mới từ chối ghi.
+
+Khi đọc, bỏ đuôi `$cg` cộng 8 hex thường ở cuối tên. Bên ghi được phép đổi tên định nghĩa (không xóa) để `N` là bản đang dùng khi định nghĩa `N` cũ không còn lần chèn nào; việc đổi tên này không đổi mã băm.
+
+Layer của phần chưa có trong bản vẽ thì tạo với thuộc tính mặc định. Thuộc tính của layer đó chỉ được version khi chính layer đó được theo dõi.
+
+**Bản vẽ đã theo dõi từ trước:** khối chèn trước đây là `unsupported` và không có `oid`, nay hiện là `new` cho tới khi commit. Mã băm của object cũ không đổi. Nếu nhiều người giữ bản sao của cùng một DWG thì chỉ một người commit các khối này, những người khác pull vào bản clone sạch.
+
+**Khối đã theo dõi rồi trở thành `unsupported`** (ví dụ thêm Hatch vào định nghĩa): object trong kho giữ nguyên, không bị coi là đã xóa. Pull có đụng tới object đó bị từ chối cho tới khi người dùng bỏ phần không hỗ trợ khỏi định nghĩa, hoặc xóa khối chèn rồi revert.
+
+**Hiển thị:** GeoJSON `GeometryCollection`, mỗi phần là một `Point`, `LineString` hoặc `Polygon` trong tọa độ bản vẽ, theo thứ tự `parts`. `approx: true` khi khối hoặc một phần có `normal` khác mặc định.
 
 ---
 
@@ -200,7 +254,7 @@ Kiểu chưa nằm trong bảng (Hatch, BlockReference, Dimension, Spline, Regio
 
 - `key`: hai ký tự hex thường. `buckets` sắp tăng dần theo `key`, không trùng. `buckets` rỗng được phép (layer được theo dõi nhưng chưa có object).
 - `name`: tên layer, giữ cách viết hoa/thường gốc, 1–255 ký tự, KHÔNG chứa `< > / \ " : ; ? * | , = ` hay ký tự điều khiển.
-- `props`: thuộc tính của **chính layer** (version, xem plan D14): `color`, `linetype`, `lineweight` (bắt buộc, theo mục 4.3) và `description: str` (≤ 255 ký tự, bỏ nếu rỗng).
+- `props`: thuộc tính của **chính layer** (version): `color`, `linetype`, `lineweight` (bắt buộc, theo mục 4.3) và `description: str` (≤ 255 ký tự, bỏ nếu rỗng).
 
 ### 7.3 Root
 
@@ -252,7 +306,7 @@ Snapshot = {
 
 ## 9. Ví dụ chuẩn có mã băm thật
 
-Các ví dụ này được tính bằng một bản cài đặt độc lập nhỏ (không phải `core-ts`). **`core-ts` và `CadGit.Core` PHẢI tái tạo đúng từng byte và từng hash** trước khi làm bất kỳ việc gì khác. Nếu không khớp, lỗi nằm ở bản cài đặt của worker hoặc ở đặc tả này: báo PM, không "sửa cho khớp".
+Các ví dụ này được tính bằng một bản cài đặt độc lập nhỏ (không phải `core-ts`). **`core-ts` và `CadGit.Core` PHẢI tái tạo đúng từng byte và từng hash.** Nếu không khớp, lỗi nằm ở bản cài đặt hoặc ở đặc tả này; không sửa ví dụ cho khớp.
 
 ### 9.1 Làm tròn và góc
 
@@ -344,11 +398,12 @@ Dùng cho `JsonWorkingTree` (test, e2e). Là cách mô phỏng một bản vẽ 
 ```
 
 - `geom` có **đúng tên trường** như mục 6 nhưng giá trị là **số thực của bản vẽ** (mét, radian), không lượng tử: tọa độ `1`, không phải `1000000`. Việc lượng tử do `CadGit.Core` làm, đúng như khi đọc từ AutoCAD. Quy ước: mọi trường mà mục 6 gọi là `q6` được đọc là số thực; `q9` và `ang` cũng vậy (góc bằng radian; bulge và tỉ lệ là số thực thuần). Trường có giá trị mặc định có thể có hoặc không có.
+- Với `BlockReference`, `geom.parts` là mảng `[type, tên layer, geom, props]`, trong đó `geom` là số thực và `props` như entity thường. Không cần sắp thứ tự: `CadGit.Core` và `core-ts` lượng tử rồi tự sắp.
 - `handle`: chuỗi bất kỳ, duy nhất trong file (mô phỏng handle AutoCAD).
-- `xdata.oid`: có hoặc không. Hai entity cùng `xdata.oid` mô phỏng lệnh COPY (plan §6.1).
+- `xdata.oid`: có hoặc không. Hai entity cùng `xdata.oid` mô phỏng lệnh COPY.
 - Entity thuộc kiểu không hỗ trợ: `{"handle":…,"layer":…,"type":"Hatch"}` không có `geom`, được đếm là `unsupported`.
 - `syncCommit`: hash commit mà bản vẽ phản ánh (hoặc `null`). Mô phỏng NOD của DWG.
-- `units`: `mm`, `cm`, `m`, `km`, `in`, `ft`… (chốt lúc tạo repo, plan D15).
+- `units`: `mm`, `cm`, `m`, `km`, `in`, `ft`… (chốt lúc tạo repo).
 
 ---
 
@@ -362,8 +417,12 @@ Dùng cho `JsonWorkingTree` (test, e2e). Là cách mô phỏng một bản vẽ 
 | `canonical/strings.json` | mảng `{"in":chuỗi,"out":chuỗi_đã_ghi}`; `out` là chuỗi JSON **kèm cặp dấu nháy ngoài** (làm rõ 22/10/2026), đúng bằng kết quả của hàm ghi chuỗi | escape, NFC, Unicode (≥ 15 ca) |
 | `canonical/entities.json` | mảng `{"name","in":{type,geom,props},"body":chuỗi,"hash":hex}` với `in` là dạng working tree của mục 10 (không có handle) | chuyển entity → blob, mọi kiểu ở mục 6 (≥ 30 ca) |
 | `canonical/rejects.json` | mảng `{"name","in":…,"error":mã}` | dữ liệu phải bị từ chối (NaN, vượt miền, `-0`, surrogate lẻ, vi phạm bất biến…) |
+| `canonical/block-entities.json` | như `entities.json` | `BlockReference` → blob (≥ 14 ca) |
+| `canonical/block-rejects.json` | như `rejects.json`; ca kiểm thân blob dùng `{"name","body","error"}` | khối phải bị từ chối (≥ 12 ca) |
 | `tree/*.json` | `{"name","snapshot":Snapshot,"objects":[{kind,body,hash}…],"root":hex}` | `buildTree` và `flatten` |
 | `merge/*.json` | định dạng ở `spec/protocol.md` §6.6 | gộp 3 chiều (≥ 25 ca) |
+| `merge-content/*.json` | định dạng ở `spec/protocol.md` §6.10 | gộp riêng hình dạng và từng thuộc tính (≥ 20 ca) |
+| `merge-content/block.json` | như `merge-content/canonical.json` | gộp khối (≥ 4 ca) |
 | `mergebase/*.json` | `{"name","parents":{"<hash>":["<hash>",…]},"a","b","expected":hash\|null}` | tìm tổ tiên chung (≥ 10 ca) |
 | `resolve/*.json` | `{"name","merged":Snapshot,"conflict":…,"choice":"keep-ours\|take-theirs\|keep-both","newOid":str\|null,"expected":Snapshot}` | giải xung đột (≥ 10 ca) |
 | `diff/*.json` | `{"name","from":Snapshot,"to":Snapshot,"changes":[…],"layerChanges":[…]}` | diff (định dạng ở protocol §7) |

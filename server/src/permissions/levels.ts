@@ -1,5 +1,5 @@
 /**
- * Mức quyền — tài liệu thiết kế
+ * Mức quyền.
  *
  * Thứ tự tăng dần: `read < triage < write < maintain < admin`.
  */

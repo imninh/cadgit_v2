@@ -75,7 +75,7 @@ describe('LegalDocPage', () => {
   });
 });
 
-/** bản dịch English của văn bản pháp lý (`legal/en/*.md`). */
+/** Bản dịch English của văn bản pháp lý (`legal/en/*.md`). */
 describe('LegalDocPage bản English', () => {
   const VIETNAMESE = /[\u00C0-\u1EF9]/;
   const read = (name: string) => readFileSync(resolve(process.cwd(), '..', 'legal', name), 'utf8');

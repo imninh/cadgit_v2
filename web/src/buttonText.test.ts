@@ -21,7 +21,7 @@ function listSourceFiles(dir: string): string[] {
 }
 
 /**
- * Quét chống tái phát lỗi P6-07a: nút `Box as="button"` tự viết phải đặt
+ * Quét chống tái phát lỗi: nút `Box as="button"` tự viết phải đặt
  * `color` trong `sx`, nếu không trình duyệt dùng màu chữ mặc định của nút
  * (đen) kể cả ở chế độ tối. Thành phần Primer (`Link`, `Button`,
  * `IconButton` với `as="button"`) đã có màu riêng nên được miễn.

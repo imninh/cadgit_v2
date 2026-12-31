@@ -11,7 +11,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Sync;
 
-/// <summary>Test SyncService với server giả (S1–S8, S10, S11; S9/S14/S15 đã có ở P2-04).</summary>
+/// <summary>Test SyncService với server giả.</summary>
 public class SyncServiceTests : IDisposable
 {
     private const string Oid1 = "3f2a9c10-7b1e-4d2a-9c55-0a1b2c3d4e5f";
@@ -228,7 +228,7 @@ public class SyncServiceTests : IDisposable
         Assert.Contains(headA0, log);
     }
 
-    /// <summary>Bọc working tree, đếm số lần đọc toàn bộ entity (fixture của test P5-19).</summary>
+    /// <summary>Bọc working tree, đếm số lần đọc toàn bộ entity.</summary>
     private sealed class CountingWt : IWorkingTree
     {
         private readonly IWorkingTree _inner;
@@ -399,7 +399,7 @@ public class SyncServiceTests : IDisposable
     [Fact]
     public async Task S21_PushNhanhMoi_KhongCoObjectMoi_KhongSap()
     {
-        // nhánh mới trỏ vào commit đã có trên server → `needed` rỗng.
+        // Nhánh mới trỏ vào commit đã có trên server → `needed` rỗng.
         // Trước khi sửa, `timings["has"]`/`["upload"]` thiếu nên push ném
         // KeyNotFoundException SAU khi ref đã đổi.
         var fake = new FakeCadGitClient();

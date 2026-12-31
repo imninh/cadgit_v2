@@ -164,7 +164,7 @@ describe('repo', () => {
     expect(response.body.myPermission).toBe('read');
   });
 
-  it('an danh vao repo private: 404 (P3-13 doi 401 thanh 404)', async () => {
+  it('an danh vao repo private: 404 (doi 401 thanh 404)', async () => {
     await createTestUser(pool, { login: 'chu6', password: 'mat-khau-123456' });
     await makeRepo('chu6', 'canh-bao');
     const response = await request(app).get('/api/v1/repos/chu6/canh-bao');

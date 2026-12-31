@@ -217,7 +217,57 @@ namespace CadGit.AutoCAD.Mapping
             return g;
         }
 
+        /// <summary>
+        /// Khối chèn: `parts` là các phần `[type, layer, geom, props]` trong hệ của định nghĩa khối.
+        /// Kết quả giữ bản chép riêng của `parts`: nhiều lần chèn dùng chung một định nghĩa đã đọc.
+        /// </summary>
+        public static JObject BlockReferenceToWt(AcadBlockReference d, JArray parts)
+        {
+            var g = new JObject
+            {
+                ["name"] = d.Name,
+                ["position"] = Pt(d.X, d.Y, d.Z),
+                ["rotation"] = d.Rotation,
+                ["parts"] = parts.DeepClone(),
+            };
+            if (d.Sx != 1.0 || d.Sy != 1.0 || d.Sz != 1.0) g["scale"] = Pt(d.Sx, d.Sy, d.Sz);
+            if (d.Bx != 0.0 || d.By != 0.0 || d.Bz != 0.0) g["base"] = Pt(d.Bx, d.By, d.Bz);
+            AddNormal(g, d.Nx, d.Ny, d.Nz);
+            return g;
+        }
+
         // ---------------------------------------------------------------- WT -> DTO
+
+        public static AcadBlockReference WtToBlockReference(JObject g)
+        {
+            var position = Req(g, "position");
+            var scale = g["scale"] as JArray;
+            var origin = g["base"] as JArray;
+            var (nx, ny, nz) = ReadNormal(g);
+            return new AcadBlockReference
+            {
+                Name = Str(g, "name"),
+                X = Num(position, 0), Y = Num(position, 1), Z = Num(position, 2),
+                Rotation = Num(g, "rotation"),
+                Sx = scale == null ? 1.0 : Num(scale, 0),
+                Sy = scale == null ? 1.0 : Num(scale, 1),
+                Sz = scale == null ? 1.0 : Num(scale, 2),
+                Bx = origin == null ? 0.0 : Num(origin, 0),
+                By = origin == null ? 0.0 : Num(origin, 1),
+                Bz = origin == null ? 0.0 : Num(origin, 2),
+                Nx = nx, Ny = ny, Nz = nz,
+            };
+        }
+
+        /// <summary>Các phần của khối dưới dạng entity working tree, kèm layer của từng phần.</summary>
+        public static IEnumerable<(string Layer, JObject Entity)> BlockPartsOf(JObject g)
+        {
+            foreach (var token in ReqArray(g, "parts"))
+            {
+                var part = (JArray)token;
+                yield return ((string)part[1]!, new JObject { ["type"] = part[0], ["geom"] = part[2], ["props"] = part[3] });
+            }
+        }
 
         public static AcadLine WtToLine(JObject g) => new AcadLine
         {

@@ -1,4 +1,4 @@
-/** chọn thay đổi khi bật bản đồ nền, dọn lớp bản đồ, trang lỗi, lịch sử theo commit, đăng xuất, lỗi cài đặt kho. */
+/** Chọn thay đổi khi bật bản đồ nền, dọn lớp bản đồ, trang lỗi, lịch sử theo commit, đăng xuất, lỗi cài đặt kho. */
 import {QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor} from '@testing-library/react';
 import type Feature from 'ol/Feature';
@@ -188,7 +188,7 @@ describe('lịch sử object chỉ có ở nhánh nguồn', () => {
     expect(await screen.findByText('cccccccc')).toBeInTheDocument();
   });
 
-  // P8-12, lượt hai: mọi liên kết khác tới trang lịch sử.
+  // Mọi liên kết khác tới trang lịch sử.
   const historyLink = (oid: string) => document.querySelector(`a[href^="/o/r/object/${oid}"]`)?.getAttribute('href');
 
   it.each([

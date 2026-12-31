@@ -1031,6 +1031,8 @@ export interface paths {
          *     Mỗi tile có một lớp MVT tên `objects`, extent 4096, thuộc tính của feature: `oid`, `layer` (KEY), `kind`;
          *     thêm `color`, `linetype`, `lineweight` (chuỗi, cùng cách ghi với thuộc tính cùng tên của `/features`) **chỉ khi** object không dùng giá trị bylayer.
          *     Text và MText có thêm `text`, `height`, `rotation`, `anchor` như ở `Feature.properties`; `text` cắt còn 200 ký tự.
+         *     Hình không phải điểm mà nhỏ hơn một điểm ảnh thì bị bỏ. Với `small=point`, hình đó thành một điểm ở tâm hộp bao: web dùng để dò object trên ô ảnh, nơi hình nhỏ vẫn hiện thành chấm.
+         *     Một BlockReference cho nhiều feature có cùng `oid`, mỗi phần một feature.
          *     Tile rỗng trả 204.
          */
         get: operations["getReposOwnerRepoTiles"];
@@ -1088,9 +1090,42 @@ export interface paths {
          *     Object nhỏ hơn một điểm ảnh vẫn được vẽ thành một chấm. Text và MText được vẽ thành một chấm tại điểm đặt; mặt chữ chưa được vẽ.
          *     Nền của hình kín được tô trong và nằm dưới mọi nét; hình diện tích lớn vẽ trước.
          *     Quyền được kiểm trước khi đọc cache. Khi `ref` là mã băm commit, phản hồi có `Cache-Control: private, max-age=31536000, immutable`.
+         *     Máy chủ dùng lại ảnh đã vẽ khi các object của ô (blob, layer) và thuộc tính của các layer có trong ô không đổi:
+         *     sau một commit, chỉ ô chứa object đổi, ở cả chỗ cũ và chỗ mới, được vẽ lại.
          *     Ô trống trả 204.
          */
         get: operations["getReposOwnerRepoRaster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/raster/{z}/{x}/{y}/objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Danh sách id của các object nằm trong một ô ảnh
+         * @description Cùng lưới ô và cùng nghĩa của `ref`, `layers`, `crs` với `/raster`.
+         *     Một object thuộc ô khi hộp bao của nó chạm ô, tính cả vùng đệm 8 điểm ảnh quanh ô; một object có thể thuộc nhiều ô.
+         *     Object không có hình hiển thị thì không thuộc ô nào.
+         *     Thứ tự cố định: KEY của layer rồi oid. Ô dày thì đọc nhiều trang bằng `offset`; `objectCount` là tổng số của ô.
+         *     Muốn có id kèm hình của ô thì dùng `/tiles/{z}/{x}/{y}` với `small=point`.
+         *     Danh sách là dữ liệu suy ra, không tham gia mã băm. Ô trống trả 200 với danh sách rỗng.
+         */
+        get: operations["getReposOwnerRepoRasterObjects"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1140,6 +1175,7 @@ export interface paths {
          *     object chỉ trúng phần nền của hình kín xếp sau, hình diện tích nhỏ trước.
          *     Lọc theo snapshot của ref trước rồi mới xếp theo khoảng cách. Khi số ứng viên trong hộp dung sai vượt 2.000,
          *     trả `tooMany: true` và danh sách rỗng: web nhắc người dùng phóng gần hơn.
+         *     Web gọi route này khi bấm vào ô ảnh mà chưa có sẵn hình và id của ô, hoặc ô quá dày.
          */
         get: operations["getReposOwnerRepoIdentify"];
         put?: never;
@@ -1460,7 +1496,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Đánh dấu đã xem mọi cờ đang mở có cùng object nguồn và commit nguồn (cần Write; P7-08). Không có cờ nào khớp thì trả resolved = 0 */
+        /** Đánh dấu đã xem mọi cờ đang mở có cùng object nguồn và commit nguồn (cần Write). Không có cờ nào khớp thì trả resolved = 0 */
         post: operations["postReposOwnerRepoImpactFlagsResolveGroup"];
         delete?: never;
         options?: never;
@@ -1821,7 +1857,7 @@ export interface components {
             units: components["schemas"]["Units"];
         };
         /**
-         * @description Đơn vị bản vẽ, chốt lúc tạo repo và không đổi được (plan D15)
+         * @description Đơn vị bản vẽ, chốt lúc tạo repo và không đổi được
          * @enum {string}
          */
         Units: "mm" | "cm" | "m" | "km" | "in" | "ft";
@@ -1885,7 +1921,7 @@ export interface components {
             pushedBy?: components["schemas"]["UserRef"];
             generation?: number;
             changeCount?: number;
-            /** @description P7-05: layerKey các layer commit này sửa ngoài quyền sở hữu (rỗng nếu không có). Chỉ cảnh báo, không chặn push hay merge. Phản ánh quy tắc lúc nạp commit; đổi quy tắc sau đó không sửa cờ */
+            /** @description Danh sách `layerKey` của các layer mà commit này sửa ngoài quyền sở hữu (rỗng nếu không có). Chỉ cảnh báo, không chặn push hay merge. Phản ánh quy tắc lúc nạp commit; đổi quy tắc sau đó không sửa cờ */
             foreignLayers?: string[];
         };
         LayerOwnerRule: {
@@ -1994,7 +2030,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             ref?: string | null;
-            /** @description Gồm asSiteAdmin: true khi site admin làm hộ. Với `push`: `old`, `new` (hash), và từ P6-12 `commitCount` (số commit mới nằm giữa old và new, đếm tối đa 100, vượt thì ghi 100 và `commitCountCapped: true`) cùng `headMessage` (lời nhắn của commit `new`). Sự kiện ghi trước P6-12 không có hai trường này; web phải hiện được cả hai trường hợp. Với `permission_change`: tài khoản hoặc team được đổi và mức quyền mới, theo đúng dữ liệu server đang ghi. */
+            /** @description Gồm asSiteAdmin: true khi site admin làm hộ. Với `push`: `old`, `new` (hash), và `commitCount` (số commit mới nằm giữa old và new, đếm tối đa 100, vượt thì ghi 100 và `commitCountCapped: true`) cùng `headMessage` (lời nhắn của commit `new`). Sự kiện cũ không có hai trường này; web phải hiện được cả hai trường hợp. Với `permission_change`: tài khoản hoặc team được đổi và mức quyền mới, theo đúng dữ liệu server đang ghi. */
             data?: {
                 [key: string]: unknown;
             };
@@ -2080,7 +2116,7 @@ export interface components {
         Feature: {
             /** @enum {string} */
             type: "Feature";
-            /** @description GeoJSON, tọa độ [x,y] theo đơn vị bản vẽ, KHÔNG phải kinh/vĩ độ */
+            /** @description GeoJSON, tọa độ [x,y] theo đơn vị bản vẽ, KHÔNG phải kinh/vĩ độ. Là Point, LineString hoặc Polygon; với BlockReference là GeometryCollection gồm các hình đó */
             geometry: {
                 [key: string]: unknown;
             };
@@ -2089,7 +2125,7 @@ export interface components {
                 layer: string;
                 type: string;
                 blob?: components["schemas"]["Hash"];
-                /** @description Chỉ có, và luôn là true, với đường khép kín; không có ở điểm */
+                /** @description Chỉ có, và luôn là true, với đường khép kín hoặc khối có ít nhất một phần khép kín; không có ở điểm */
                 closed?: boolean;
                 /** @description Chỉ Text và MText: nội dung để đọc, đã bỏ mã định dạng; MText nhiều dòng ngăn bằng ký tự xuống dòng */
                 text?: string;
@@ -2128,7 +2164,7 @@ export interface components {
             behind?: number;
             /** @description Thay đổi giữa merge-base và head, tối đa 500 dòng đầu (chỉ có trong chi tiết PR); các dòng sau lấy bằng /compare */
             changes?: components["schemas"]["Change"][];
-            /** @description Tổng số thay đổi (chỉ có trong chi tiết PR, P6-22) */
+            /** @description Tổng số thay đổi (chỉ có trong chi tiết PR) */
             totalChanges?: number;
             /** @description Object xung đột giữa hai nhánh, theo thứ tự planMerge, tối đa 50. Chỉ có trong chi tiết PR khi mergeable = false; các trường hợp khác không có trường này */
             conflicts?: components["schemas"]["PullConflict"][];
@@ -4149,7 +4185,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description `georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`) */
+            /** @description `georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (`details.changeCount`, `details.max`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4195,7 +4231,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description `georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (P6-22; `details.changeCount`, `details.max`) */
+            /** @description `georef_missing`, hoặc `diff_too_large` khi có hơn 20.000 thay đổi (`details.changeCount`, `details.max`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4292,7 +4328,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description `georef_missing`, hoặc `too_many_objects` khi yêu cầu khớp hơn 50.000 object (P6-22; dùng `/tiles`; `details.objectCount`, `details.max`) */
+            /** @description `georef_missing`, hoặc `too_many_objects` khi yêu cầu khớp hơn 50.000 object (hãy dùng `/tiles`; lỗi kèm `details.objectCount`, `details.max`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4311,6 +4347,8 @@ export interface operations {
                 /** @description Các KEY cách nhau bằng dấu phẩy */
                 layers?: string;
                 crs?: "model" | "EPSG:3857";
+                /** @description Cách xử lý hình nhỏ hơn một điểm ảnh */
+                small?: "drop" | "point";
                 /** @description Giá trị cacheKey của /map-info; server không dùng, chỉ để URL đổi khi cách vẽ đổi */
                 k?: string;
             };
@@ -4414,18 +4452,68 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Số object của ô, bằng objectCount của /raster/{z}/{x}/{y}/objects với cùng tham số */
+                    "Cadgit-Object-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
                     "image/png": string;
                 };
             };
-            /** @description Ô không có object nào */
+            /** @description Ô không có gì để vẽ */
             204: {
                 headers: {
+                    /** @description Như ở phản hồi 200; lớn hơn 0 khi chỉ hộp bao của object chạm ô */
+                    "Cadgit-Object-Count"?: number;
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["GeorefMissing"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getReposOwnerRepoRasterObjects: {
+        parameters: {
+            query?: {
+                ref?: string;
+                /** @description Các KEY cách nhau bằng dấu phẩy */
+                layers?: string;
+                crs?: "model" | "EPSG:3857";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                owner: components["parameters"]["Owner"];
+                repo: components["parameters"]["Repo"];
+                z: number;
+                x: number;
+                y: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Tổng số object của ô, không phụ thuộc offset và limit */
+                        objectCount: number;
+                        objects: {
+                            oid: string;
+                            /** @description KEY của layer */
+                            layer: string;
+                            kind: string;
+                        }[];
+                    };
+                };
             };
             404: components["responses"]["NotFound"];
             409: components["responses"]["GeorefMissing"];

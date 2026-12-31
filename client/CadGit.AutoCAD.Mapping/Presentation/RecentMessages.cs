@@ -7,7 +7,7 @@ namespace CadGit.AutoCAD.Mapping.Presentation
 {
     /// <summary>
     /// 10 lời nhắn commit gần nhất (`%LOCALAPPDATA%\cadgit\recent-messages.json`,
-    /// bẫy P5-04: không nhét vào bản vẽ). Đường dẫn chèn được cho test.
+    /// không nhét vào bản vẽ). Đường dẫn chèn được cho test.
     /// </summary>
     public static class RecentMessages
     {

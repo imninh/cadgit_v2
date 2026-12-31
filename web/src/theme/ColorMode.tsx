@@ -54,8 +54,8 @@ const ColorModeContext = createContext<ColorModeState | null>(null);
  *
  * Primer v37 giữ nguyên `data-color-mode="auto"` nên CSS theo `auto` luôn
  * rơi vào light: vì vậy tự quyết `day`/`night` rồi mới truyền vào
- * ThemeProvider. Màu sắc lấy từ theme Primer, không mã màu thô
- *.
+ * ThemeProvider. Màu sắc lấy từ theme Primer, không mã màu thô.
+ *
  */
 export function ColorModeProvider({children}: {children: ReactNode}) {
   const [mode, setModeState] = useState<Mode>(initialMode);

@@ -1,4 +1,5 @@
-import {act, screen, waitFor, within} from '@testing-library/react';
+import {useState} from 'react';
+import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import type OlMap from 'ol/Map';
 import TileLayer from 'ol/layer/Tile';
 import VectorTileLayer from 'ol/layer/VectorTile';
@@ -10,10 +11,13 @@ vi.mock('@primer/live-region-element', () => ({
   getLiveRegionContainer: vi.fn(() => document.body),
 }));
 
+vi.mock('./lib/highlightCanvas', () => ({paintHighlights: vi.fn()}));
+
 import type {LayerSummary, Repo} from './api/client';
 import {TileMapView} from './components/TileMapView';
 import {DrawingTab} from './components/DrawingTab';
 import {DISPLAY_PALETTE, EMPTY_DISPLAY, setLayerDisplay, type DisplaySettings} from './lib/displaySettings';
+import {paintHighlights, type HighlightSpec} from './lib/highlightCanvas';
 import {mockFetch, renderWithProviders, user, type MockRoute} from './testing';
 
 /**
@@ -339,6 +343,15 @@ describe('bấm chọn trên ảnh', () => {
     expect(screen.queryByRole('group', {name: 'Các object ở chỗ vừa bấm'})).toBeNull();
   });
 
+  it('danh sách ghi tên layer; layer không có trong bảng thì ghi khóa', async () => {
+    await clickOn({tooMany: false, objects: [hit(OID_A, 'NHA', 1), hit(OID_B, 'THOáT NướC', 2)]});
+    const list = await screen.findByRole('group', {name: 'Các object ở chỗ vừa bấm'});
+    const [first, second] = within(list).getAllByRole('option');
+    expect(first).toHaveTextContent('Line · Nhà');
+    expect(first).not.toHaveTextContent('NHA');
+    expect(second).toHaveTextContent('Line · THOáT NướC');
+  });
+
   it('tooMany: nhắc phóng gần hơn, bỏ chọn', async () => {
     const {onSelect, calls} = await clickOn({tooMany: true, objects: []});
     expect(await screen.findByText('Chỗ này có quá nhiều object. Hãy phóng gần hơn rồi bấm lại.')).toBeInTheDocument();
@@ -365,6 +378,325 @@ describe('bấm chọn trên ảnh', () => {
     click(mapRef, [5000, 5000]);
     click(mapRef, [5000, 5000], 'click');
     expect(calls.filter(call => call.includes('/identify'))).toHaveLength(before);
+  });
+});
+
+// ------------------------------------------------------------ ô ảnh thưa
+
+function varint(value: number): number[] {
+  const out: number[] = [];
+  let rest = value;
+  while (rest > 127) {
+    out.push((rest % 128) + 128);
+    rest = Math.floor(rest / 128);
+  }
+  return [...out, rest];
+}
+const field = (tag: number, bytes: readonly number[]): number[] => [tag * 8 + 2, ...varint(bytes.length), ...bytes];
+const text = (value: string): number[] => [...new TextEncoder().encode(value)];
+const zigzag = (value: number): number => (value < 0 ? -value * 2 - 1 : value * 2);
+
+interface Segment {
+  readonly oid: string;
+  readonly layer: string;
+  /** Hai đầu theo tọa độ bản vẽ; ô là 7/0/0, cạnh 8.192 đơn vị. */
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+}
+
+/** Ô MVT 7/0/0 của các đoạn thẳng, mã hóa tay theo đặc tả Mapbox Vector Tile 2. */
+function encodeTile(segments: readonly Segment[]): Uint8Array {
+  const local = ([x, y]: readonly [number, number]): [number, number] => [x / 2, (8192 - y) / 2];
+  const values = segments.flatMap(({oid, layer}) => [oid, layer]);
+  const features = segments.map(({from, to}, index) => {
+    const [x0, y0] = local(from);
+    const [x1, y1] = local(to);
+    const geometry = [9, zigzag(x0), zigzag(y0), 10, zigzag(x1 - x0), zigzag(y1 - y0)];
+    const tags = [0, index * 2, 1, index * 2 + 1, 2, values.length];
+    return field(2, [...field(2, tags.flatMap(varint)), 3 * 8, 2, ...field(4, geometry.flatMap(varint))]);
+  });
+  return Uint8Array.from(
+    field(3, [
+      15 * 8, 2,
+      ...field(1, text('objects')),
+      ...features.flat(),
+      ...['oid', 'layer', 'kind'].flatMap(key => field(3, text(key))),
+      ...[...values, 'Line'].flatMap(value => field(4, field(1, text(value)))),
+      5 * 8, ...varint(4096),
+    ]),
+  );
+}
+
+describe('rê chuột và bấm trên ô ảnh thưa', () => {
+  const A: Segment = {oid: OID_A, layer: 'NHA', from: [4000, 5000], to: [6000, 5000]};
+  const B: Segment = {oid: OID_B, layer: 'DUONG', from: [4000, 1000], to: [6000, 1000]};
+  const wait = (ms: number) => act(() => new Promise<void>(resolve => setTimeout(resolve, ms)));
+
+  interface Sparse extends Setup {
+    /** Header `Cadgit-Object-Count` của ô ảnh; `null` là không có. */
+    count?: string | null;
+    segments?: readonly Segment[];
+    /** Số lần đầu máy chủ trả lỗi cho ô vector. */
+    failures?: number;
+    flagged?: ReadonlySet<string>;
+    identify?: Identified;
+    /** Số byte thừa thêm vào ô vector, để ô quá nặng. */
+    padding?: number;
+  }
+
+  /** Bản đồ đang xem ảnh, ô ảnh 7/0/0 đã tải. Cha giữ object đang rê như `DrawingTab`. */
+  async function openSparse({count = '2', segments = [A, B], failures = 0, flagged, identify, padding = 0, ...setup}: Sparse = {}) {
+    const calls = mockFetch(routes({identify}));
+    const requests = (part: string) => calls.filter(call => call.includes(part)).length;
+    const plain = global.fetch;
+    global.fetch = (async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/raster/')) {
+        calls.push(`GET ${url}`);
+        return new Response(null, {status: 204, headers: count === null ? {} : {'Cadgit-Object-Count': count}});
+      }
+      if (url.includes('small=point')) {
+        calls.push(`GET ${url}`);
+        if (requests('small=point') <= failures) return new Response(null, {status: 500});
+        return new Response(Uint8Array.from([...encodeTile(segments), ...new Uint8Array(padding)]), {status: 200});
+      }
+      return plain(input as RequestInfo, init);
+    }) as typeof fetch;
+
+    const mapRef: React.MutableRefObject<OlMap | null> = {current: null};
+    const onSelect = vi.fn();
+    const onHover = vi.fn();
+    let setVisible: (visible: ReadonlySet<string>) => void = () => {};
+    function Parent() {
+      const [hovered, setHovered] = useState<string | null>(null);
+      const [visible, changeVisible] = useState<ReadonlySet<string>>(setup.visible ?? ALL);
+      setVisible = changeVisible;
+      return (
+        <TileMapView
+          owner="chu"
+          repo="lon"
+          refName="refs/heads/main"
+          layers={LAYERS}
+          visible={visible}
+          selectedOid={null}
+          hoveredOid={hovered}
+          dark={false}
+          onSelect={onSelect}
+          onHover={info => {
+            onHover(info);
+            setHovered(info?.oid ?? null);
+          }}
+          mapRef={mapRef}
+          georef={GEOREF}
+          flaggedOids={flagged}
+        />
+      );
+    }
+    renderWithProviders(<Parent />);
+    const {image} = await layersOf(mapRef);
+    zoomTo(mapRef, 20);
+    const source = (image as TileLayer<any>).getSource();
+    const loadImage = async () => {
+      source.getTile(7, 0, -1, 1, source.getProjection()).load();
+      await wait(0);
+    };
+    await loadImage();
+    /** Rê tới một điểm rồi đợi qua một khung hình. */
+    const hover = async (coordinate: [number, number], pointerType = 'mouse') => {
+      act(() => {
+        const originalEvent = {clientX: 100, clientY: 100, pointerType};
+        mapRef.current?.dispatchEvent({type: 'pointermove', coordinate, pixel: [100, 100], originalEvent} as never);
+      });
+      await wait(30);
+    };
+    return {mapRef, calls, onSelect, onHover, hover, loadImage, requests, show: (next: ReadonlySet<string>) => {
+      act(() => {
+        setVisible(next);
+      });
+    }};
+  }
+  const lastSpecs = () => vi.mocked(paintHighlights).mock.lastCall?.[2] as readonly HighlightSpec[];
+
+  it('dừng con trỏ: tải ô một lần, hiện chú thích; rê tiếp và bấm trúng không hỏi thêm', async () => {
+    const {calls, hover, requests, onHover, onSelect, mapRef} = await openSparse();
+    await hover([5000, 5010]);
+    expect(requests('small=point')).toBe(0);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Line · Nhà');
+    expect(calls).toContain(`GET /api/v1/repos/chu/lon/tiles/7/0/0?ref=${COMMIT}&k=khoa1&small=point`);
+    expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({oid: OID_A}));
+    // Phần trong ô của object đang rê được viền.
+    await waitFor(() => {
+      expect(lastSpecs()).toHaveLength(1);
+    });
+    expect(lastSpecs()[0]?.feature.getGeometry()?.getExtent()).toEqual([4000, 5000, 6000, 5000]);
+
+    await hover([5000, 1010]);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Line · Đường');
+    await hover([5000, 3000]);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(onHover).toHaveBeenLastCalledWith(null);
+    expect(requests('small=point')).toBe(1);
+
+    click(mapRef, [5000, 5010]);
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({oid: OID_A, layerName: 'Nhà'}));
+    expect(requests('/identify')).toBe(0);
+    await waitFor(() => {
+      expect(requests('/features')).toBe(1);
+    });
+  });
+
+  it('nhiều object ở một chỗ: chọn cái gần nhất, danh sách tối đa 10', async () => {
+    const segments = Array.from({length: 12}, (_, i): Segment => ({
+      oid: `${String(i).padStart(8, '0')}-0000-4000-8000-000000000001`,
+      layer: 'NHA',
+      from: [4000, 5000 + i * 2],
+      to: [6000, 5000 + i * 2],
+    }));
+    const {hover, mapRef, onSelect, requests} = await openSparse({count: '12', segments});
+    await hover([5000, 5000]);
+    await screen.findByRole('tooltip');
+    click(mapRef, [5000, 5000]);
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({oid: segments[0]?.oid}));
+    const list = await screen.findByRole('group', {name: 'Các object ở chỗ vừa bấm'});
+    expect(within(list).getAllByRole('option')).toHaveLength(10);
+    expect(requests('/identify')).toBe(0);
+  });
+
+  it('rời bản đồ trước khi hết 150 ms: không có yêu cầu nào', async () => {
+    const {hover, requests} = await openSparse();
+    await hover([5000, 5010]);
+    fireEvent.pointerLeave(map());
+    await wait(250);
+    expect(requests('small=point')).toBe(0);
+  });
+
+  it('ô không có object nào: bấm thì bỏ chọn, không hỏi máy chủ', async () => {
+    const {hover, mapRef, onSelect, requests} = await openSparse({count: '0'});
+    await hover([5000, 5010]);
+    await wait(250);
+    click(mapRef, [5000, 5010]);
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(requests('small=point') + requests('/identify')).toBe(0);
+  });
+
+  it.each([
+    ['ô dày', '1001'],
+    ['không có header', null],
+  ])('%s: rê chuột không tải gì, bấm thì hỏi /identify', async (_name, count) => {
+    const {hover, mapRef, requests} = await openSparse({count});
+    await hover([5000, 5010]);
+    await wait(250);
+    expect(requests('small=point')).toBe(0);
+    click(mapRef, [5000, 5010]);
+    expect(requests('/identify')).toBe(1);
+  });
+
+  it('màn hình cảm ứng: không tải ô, chạm thì hỏi /identify', async () => {
+    const {hover, mapRef, requests} = await openSparse();
+    await hover([5000, 5010], 'touch');
+    await wait(250);
+    expect(requests('small=point')).toBe(0);
+    click(mapRef, [5000, 5010]);
+    expect(requests('/identify')).toBe(1);
+  });
+
+  it('ô đã tải nhưng không trúng gì: vẫn hỏi /identify', async () => {
+    const {hover, mapRef, requests} = await openSparse();
+    await hover([5000, 5010]);
+    await screen.findByRole('tooltip');
+    click(mapRef, [5000, 3000]);
+    expect(requests('/identify')).toBe(1);
+  });
+
+  it('ô tải lỗi: rê sang ô khác không cần tải rồi quay lại thì thử lại', async () => {
+    const {hover, requests} = await openSparse({failures: 1});
+    await hover([5000, 5010]);
+    await wait(250);
+    expect(requests('small=point')).toBe(1);
+    await hover([5000, 5011]);
+    await wait(250);
+    expect(requests('small=point')).toBe(1);
+    // Ô 7/1/0 chưa tải ảnh nên không biết số object.
+    await hover([9000, 5000]);
+    await hover([5000, 5010]);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Line · Nhà');
+    expect(requests('small=point')).toBe(2);
+  });
+
+  it('đổi label đang hiện: không dùng lại hình cũ, tải ô của bộ label mới', async () => {
+    const {calls, hover, loadImage, mapRef, requests, show} = await openSparse();
+    await hover([5000, 5010]);
+    await screen.findByRole('tooltip');
+    show(new Set(['DUONG']));
+    await hover([5000, 5010]);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // Ô ảnh mới chưa tải xong nên chưa biết số object: bấm thì hỏi máy chủ, đúng label đang hiện.
+    click(mapRef, [5000, 5010]);
+    expect(calls.filter(call => call.includes('/identify')).every(call => call.includes('layers=DUONG'))).toBe(true);
+    expect(requests('/identify')).toBe(1);
+    await loadImage();
+    await hover([5000, 1010]);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Line · Đường');
+    expect(calls.filter(call => call.includes('small=point') && call.includes('layers=DUONG'))).toHaveLength(1);
+  });
+
+  it('khối chèn: rê vào một phần thì tô sáng mọi phần trong ô; khối nhỏ thì một vòng quanh cả khối', async () => {
+    const part = (from: [number, number], to: [number, number], oid = OID_A): Segment => ({oid, layer: 'NHA', from, to});
+    const {hover} = await openSparse({
+      segments: [
+        part([4000, 5000], [6000, 5000]),
+        part([1000, 7000], [3000, 7000]),
+        part([5000, 1000], [5100, 1000], OID_B),
+        part([5000, 1100], [5100, 1100], OID_B),
+      ],
+    });
+    await hover([5000, 5010]);
+    await screen.findByRole('tooltip');
+    await waitFor(() => {
+      expect(lastSpecs().map(spec => spec.feature.getGeometry()?.getExtent())).toEqual([
+        [4000, 5000, 6000, 5000],
+        [1000, 7000, 3000, 7000],
+      ]);
+    });
+    await hover([5050, 1000]);
+    await waitFor(() => {
+      expect(lastSpecs()).toHaveLength(1);
+    });
+    const ring = lastSpecs()[0]?.feature.getGeometry();
+    expect(ring?.getType()).toBe('Polygon');
+    const [minX = 0, minY = 0, maxX = 0, maxY = 0] = ring?.getExtent() ?? [];
+    expect([(minX + maxX) / 2, (minY + maxY) / 2].map(Math.round)).toEqual([5050, 1050]);
+  });
+
+  it('ô ít object nhưng quá nặng: tải một lần rồi thôi, bấm thì hỏi /identify', async () => {
+    const identify = {tooMany: false, objects: [{oid: OID_A, layer: 'NHA', kind: 'BlockReference', distance: 0}]};
+    const {hover, requests, onSelect, mapRef} = await openSparse({padding: 2_000_000, identify});
+    await hover([5000, 5010]);
+    await waitFor(() => {
+      expect(requests('small=point')).toBe(1);
+    });
+    await wait(200);
+    await hover([5000, 5000]);
+    await wait(200);
+    expect(requests('small=point')).toBe(1);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    click(mapRef, [5000, 5000]);
+    await waitFor(() => {
+      expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({oid: OID_A}));
+    });
+    expect(requests('/identify')).toBe(1);
+  });
+
+  it('object cần xem lại vẫn không được đánh dấu trên ảnh', async () => {
+    const {hover} = await openSparse({flagged: new Set([OID_A, OID_B])});
+    expect(screen.getByText(/chỉ được đánh dấu trên bản đồ khi phóng gần hơn/)).toBeInTheDocument();
+    await hover([5000, 5010]);
+    await screen.findByRole('tooltip');
+    await waitFor(() => {
+      expect(lastSpecs()).toHaveLength(1);
+    });
+    expect(lastSpecs()[0]?.marker).toBeUndefined();
   });
 });
 

@@ -24,7 +24,7 @@ ENDPOINTS = [
     "https://overpass.kumi.systems/api/interpreter",
 ]
 
-# Khung HUST (nam, tay, bac, dong), theo task P4-03.
+# Khung HUST (nam, tay, bac, dong).
 BBOX = (21.000, 105.840, 21.010, 105.852)
 
 SNAPSHOT_DATES = ["2020-06-01", "2023-06-01", "2025-06-01"]

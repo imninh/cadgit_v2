@@ -1,5 +1,5 @@
 /**
- * bình luận pull request, theo dõi repo, thông báo. DB thật (cadgit_test).
+ * Bình luận pull request, theo dõi repo, thông báo. DB thật (cadgit_test).
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {patternMatches, protectionNote, ruleFor, type BranchRule} from './lib/branchProtection';
 
-describe('quy tac bao ve nhanh (P7-03, giao dien)', () => {
+describe('quy tac bao ve nhanh (giao dien)', () => {
   it('ten day du va mau * cuoi', () => {
     expect(patternMatches('main', 'main')).toBe(true);
     expect(patternMatches('main', 'main2')).toBe(false);

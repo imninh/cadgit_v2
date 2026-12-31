@@ -108,3 +108,16 @@ export function circleEntity(x: number, y: number, radius: number): unknown {
     props: { color: 'bylayer', linetype: 'bylayer', lineweight: 'bylayer' },
   };
 }
+
+const BYLAYER = { color: 'bylayer', linetype: 'bylayer', lineweight: 'bylayer' };
+
+/** Một phần của khối, lấy từ một entity đơn (tọa độ trong hệ của định nghĩa khối). */
+export function partOf(entity: unknown): unknown {
+  const { type, geom, props } = entity as { type: string; geom: unknown; props: unknown };
+  return [type, '0', geom, props];
+}
+
+/** Một khối chèn tại (x, y), không xoay, không đổi tỉ lệ. */
+export function blockEntity(x: number, y: number, parts: readonly unknown[], props: Record<string, string> = BYLAYER): unknown {
+  return { type: 'BlockReference', geom: { name: 'cay', position: [x, y, 0], rotation: 0, parts: parts.map(partOf) }, props };
+}

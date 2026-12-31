@@ -24,6 +24,7 @@
     "build": "tsc --project tsconfig.build.json",
     "vectors": "npm run build && node scripts/generate-vectors.mjs && node scripts/generate-tree-vectors.mjs && node scripts/generate-merge-vectors.mjs",
     "vectors:tree-reject": "npm run build && node scripts/generate-tree-reject-vectors.mjs",
+    "vectors:block": "npm run build && node scripts/generate-block-vectors.mjs",
     "vectors:fuzz": "npm run build && node scripts/generate-fuzz-vectors.mjs"
   },
   "license": "UNLICENSED",

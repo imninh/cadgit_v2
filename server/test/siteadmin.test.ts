@@ -9,7 +9,7 @@ import { findUserByLogin } from '../src/accounts/repository.js';
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 import { createCommit, eventsOf, refLogOf } from './git.js';
 
-describe('site admin push (P3-06, kich ban S19)', () => {
+describe('site admin push (kich ban S19)', () => {
   let pool: Pool;
   let app: ReturnType<typeof createTestApp>;
 

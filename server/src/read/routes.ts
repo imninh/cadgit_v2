@@ -33,6 +33,7 @@ import { DEFAULT_LIMIT, MAX_LIMIT, commitChangesForDiff, getCommitDetail, listCo
 import { compareRefs } from './compare.js';
 import { objectHistory } from './history.js';
 import { resolveRef, type ResolvedRef } from './resolveRef.js';
+import { TILE_LIST_VERSION, tileObjects } from './tileIndex.js';
 import { TILE_VERSION, buildTile, parseTileRequest, requireTileGeoref, tileEtag } from './tiles.js';
 
 const commitsQuerySchema = z.object({
@@ -72,6 +73,15 @@ const featuresQuerySchema = z.object({
 const mapInfoQuerySchema = z.object({
   ref: z.string().optional(),
   crs: z.string().optional(),
+});
+
+/** `drop` bỏ hình nhỏ hơn một điểm ảnh, `point` đổi nó thành một điểm. */
+const smallQuerySchema = z.object({ small: z.enum(['drop', 'point']).default('drop') });
+
+/** Trang danh sách object của một ô ảnh. */
+const tileObjectsQuerySchema = z.object({
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(5000).default(1000),
 });
 
 const rasterQuerySchema = z.object({
@@ -275,11 +285,13 @@ export function readRoutes(
       const repo = req.repo;
       if (repo === undefined) throw new ApiError(404, 'not_found', 'Không tìm thấy kho bản vẽ.');
       const tileRequest = parseTileRequest(req.params, req.query);
+      const smallAsPoint = parseOrThrow(smallQuerySchema, req.query).small === 'point';
       requireTileGeoref(repo.georef, tileRequest.crs);
       const resolved = await resolveRef(pool, repo.id, tileRequest.ref, repo.defaultBranch);
-      const etag = tileEtag(resolved.commit, tileRequest, repo.georef, ['mvt', TILE_VERSION]);
+      const variant = smallAsPoint ? ['mvt', TILE_VERSION, 'small'] : ['mvt', TILE_VERSION];
+      const etag = tileEtag(resolved.commit, tileRequest, repo.georef, variant);
       if (sentNotModified(req, res, resolved, etag, 86_400)) return;
-      const tile = await buildTile(pool, repo.id, resolved, tileRequest, repo.georef);
+      const tile = await buildTile(pool, repo.id, resolved, tileRequest, repo.georef, smallAsPoint);
       if (tile.body === null) {
         res.status(204).end();
         return;
@@ -319,7 +331,27 @@ export function readRoutes(
       const resolved = await resolveRef(pool, repo.id, request.ref, repo.defaultBranch);
       const etag = tileEtag(resolved.commit, request, repo.georef, ['png', RENDERER_VERSION, request.theme]);
       if (sentNotModified(req, res, resolved, etag, 31_536_000)) return;
-      sendPng(res, await raster.tile(repo.id, resolved, request, repo.georef));
+      const tile = await raster.tile(repo.id, resolved, request, repo.georef);
+      res.setHeader('Cadgit-Object-Count', String(tile.objectCount));
+      sendPng(res, tile.image);
+    },
+  );
+
+  router.get(
+    '/repos/:owner/:repo/raster/:z/:x/:y/objects',
+    authenticateOptional(pool),
+    anonymousRateLimit(options.anonRateLimitPerMinute),
+    repoAccess(pool, 'read'),
+    async (req: RepoRequest, res: Response) => {
+      const repo = req.repo;
+      if (repo === undefined) throw new ApiError(404, 'not_found', 'Không tìm thấy kho bản vẽ.');
+      const request = parseTileRequest(req.params, req.query);
+      const { offset, limit } = parseOrThrow(tileObjectsQuerySchema, req.query);
+      requireTileGeoref(repo.georef, request.crs);
+      const resolved = await resolveRef(pool, repo.id, request.ref, repo.defaultBranch);
+      const etag = tileEtag(resolved.commit, request, repo.georef, ['objects', TILE_LIST_VERSION, offset, limit]);
+      if (sentNotModified(req, res, resolved, etag, 86_400)) return;
+      res.json(await tileObjects(pool, repo.id, resolved, request, { offset, limit }, repo.georef));
     },
   );
 

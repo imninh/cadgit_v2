@@ -3,7 +3,7 @@
  *
  * Chọn tính **trong cùng transaction** với việc đổi ref (`updateRef`): cờ và ref
  * luôn khớp nhau, không có khoảng hở mà người khác đã thấy commit mới nhưng chưa
- * thấy cờ. Chi phí đo được ở báo cáo đo của dự án; khi repo không có quy tắc
+ * thấy cờ. Khi repo không có quy tắc
  * và không có cờ mở thì hàm thoát sau hai truy vấn nhỏ. Lỗi tính cờ nằm trong
  * SAVEPOINT: nó không bao giờ làm hỏng một lần push.
  */

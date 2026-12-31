@@ -23,7 +23,7 @@ using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 namespace CadGit.AutoCAD.SelfTest
 {
     /// <summary>
-    /// Ngữ cảnh một kịch bản (tách riêng ở P5-14): mở bản vẽ riêng, gọi
+    /// Ngữ cảnh một kịch bản: mở bản vẽ riêng, gọi
     /// phần "làm" của lệnh thật trên luồng chính trong `LockDocument` của đúng
     /// tài liệu, đóng bản vẽ ở cuối. Không giữ khóa qua lời gọi HTTP.
     ///
@@ -56,7 +56,10 @@ namespace CadGit.AutoCAD.SelfTest
 
         public string ServerUrl => _cfg.ServerUrl;
 
-        public string RemoteOwner => _cfg.RemoteOwner;
+        public string RemoteOwner => _cfg.OwnerOf(_id);
+
+        /// <summary>Thư mục của lần chạy.</summary>
+        public string WorkDir => _cfg.WorkDir;
 
         public int StepTimeoutSeconds => _cfg.StepTimeoutSeconds;
 
@@ -107,6 +110,9 @@ namespace CadGit.AutoCAD.SelfTest
             CadGitLog.Info("SELFTEST " + _id + ": closed (discard) " + path);
             return path;
         }
+
+        /// <summary>Kịch bản tự đóng bản vẽ này, hoặc cố ý để nó mở.</summary>
+        public void Forget(Document doc) => _opened.Remove(doc);
 
         public async Task CloseAllAsync()
         {
@@ -239,13 +245,13 @@ namespace CadGit.AutoCAD.SelfTest
                 {
                     Remote = remoteRepo == null
                         ? null
-                        : new RemoteConfig { Url = string.Empty, Owner = _cfg.RemoteOwner, Repo = remoteRepo },
+                        : new RemoteConfig { Url = string.Empty, Owner = RemoteOwner, Repo = remoteRepo },
                     TrackedLayers = new List<string>(),
                     Units = "m",
                     AutoSave = false,
                     Format = 1,
                 };
-                string url = remoteRepo == null ? "selftest/" + _id : _cfg.RemoteOwner + "/" + remoteRepo;
+                string url = remoteRepo == null ? "selftest/" + _id : RemoteOwner + "/" + remoteRepo;
                 LocalRepo repo = InitCommand.CreateLocalRepo(doc, config, url, "main");
                 var tree = new AcadWorkingTree(doc.Database);
                 foreach (string layer in layers)
@@ -349,7 +355,7 @@ namespace CadGit.AutoCAD.SelfTest
             string repoDir = CommandHelpers.RepoDirOf(target.Name);
             using (var client = new CadGitClient(_cfg.ServerUrl, token ?? _cfg.Token))
             {
-                RepoInfo info = await client.GetRepoAsync(_cfg.RemoteOwner, remoteRepo, ct).ConfigureAwait(false);
+                RepoInfo info = await client.GetRepoAsync(RemoteOwner, remoteRepo, ct).ConfigureAwait(false);
                 var repo = LocalRepo.Init(repoDir, new RepoConfig
                 {
                     Remote = null,
@@ -360,10 +366,10 @@ namespace CadGit.AutoCAD.SelfTest
                 });
                 var ui = new CloneCommand.CollectingSyncUi();
                 string head = await CloneCommand.FetchCloneAsync(
-                    client, repo, _cfg.RemoteOwner, remoteRepo, info, ct, ui).ConfigureAwait(false);
+                    client, repo, RemoteOwner, remoteRepo, info, ct, ui).ConfigureAwait(false);
                 await ActivateAsync(target).ConfigureAwait(false);
                 await SelfTestRunner.RunOnUiAndWaitCommandAsync(target, "QSAVE", _cfg.StepTimeoutSeconds, () =>
-                    CloneCommand.ApplyCloneToDrawing(target, repo, head, _cfg.RemoteOwner, remoteRepo,
+                    CloneCommand.ApplyCloneToDrawing(target, repo, head, RemoteOwner, remoteRepo,
                         info.DefaultBranch, false)).ConfigureAwait(false);
                 foreach (string warning in ui.Warnings)
                     CadGitLog.Warn("SELFTEST " + _id + " clone: " + warning);

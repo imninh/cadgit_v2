@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
+using CadGit.AutoCAD.Commands;
 using CadGit.Core.Net;
 
 namespace CadGit.AutoCAD
@@ -24,7 +25,7 @@ namespace CadGit.AutoCAD
     ///    Không `async void` trên lệnh: bọc try/catch ở mức lệnh.
     /// 4. Kết quả luôn vào ĐÚNG bản vẽ đã gọi lệnh, không phải bản vẽ
     ///    đang hiện: người dùng có thể đã chuyển cửa sổ. Bản vẽ đã đóng thì báo và
-    ///    không áp. Bấm Hủy trước lúc áp thì không áp (C1); việc không có phần áp
+    ///    không áp. Bấm Hủy trước lúc áp thì không áp; việc không có phần áp
     ///    (push, fetch) đã xong thật thì vẫn báo là xong.
     /// </summary>
     public static class AsyncRunner
@@ -115,7 +116,7 @@ namespace CadGit.AutoCAD
             bool touchesDrawing = true,
             Action<T>? discard = null)
         {
-            // các lệnh mạng truyền thẳng token đã lưu (rỗng sau CG_LOGOUT);
+            // Các lệnh mạng truyền thẳng token đã lưu (rỗng sau CG_LOGOUT);
             // báo rõ như `Run` thay vì gửi yêu cầu không token rồi in lỗi máy chủ.
             if (string.IsNullOrEmpty(serverUrl))
             {
@@ -231,7 +232,7 @@ namespace CadGit.AutoCAD
                 {
                     // Nút Hủy còn bấm được tới đúng lúc này: đọc trước khi đóng cửa sổ.
                     if (window.CancelRequested && apply != null) cancelled = true;
-                    // Lỗi đóng cửa sổ KHÔNG được chặn Finish (review P5-07a #5):
+                    // Lỗi đóng cửa sổ KHÔNG được chặn Finish:
                     // Close nằm trong try riêng, vẫn chạy Finish dù Close ném.
                     try
                     {
@@ -296,6 +297,7 @@ namespace CadGit.AutoCAD
             var active = Application.DocumentManager.MdiActiveDocument;
             // Dòng lệnh của bản vẽ không hiện thì không ghi được (eNotApplicable): báo ở
             // bản vẽ đang hiện, kèm tên bản vẽ đã gọi lệnh.
+            Document? shown = active;
             var editor = active?.Editor;
             string prefix = active == doc ? string.Empty : "[" + docName + "] ";
             bool applied = false;
@@ -319,8 +321,8 @@ namespace CadGit.AutoCAD
                     else
                     {
                         string message = FailureMessage(failure ?? "Lỗi không rõ.", taskFailure, describeError);
-                        editor?.WriteMessage("\n" + prefix + "Lỗi: " + message + "\n");
                         CadGitLog.Warn(title + ": error: " + message);
+                        editor?.WriteMessage("\n" + prefix + "Lỗi: " + message + "\n");
                     }
                 }
                 else if (!open && touchesDrawing)
@@ -337,6 +339,7 @@ namespace CadGit.AutoCAD
                         // Đưa bản vẽ đã gọi lệnh ra trước: hộp hỏi, palette, dòng lệnh và
                         // QSAVE của phần áp đều cần nó là bản vẽ hiện hành.
                         Application.DocumentManager.MdiActiveDocument = doc;
+                        shown = doc;
                         editor = doc.Editor;
                         prefix = string.Empty;
                         CadGitLog.Info(title + ": activated " + docName);
@@ -362,8 +365,9 @@ namespace CadGit.AutoCAD
             }
             catch (Exception ex)
             {
-                editor?.WriteMessage("\n" + prefix + "Lỗi không lường trước: " + ex.Message + "\n");
+                // Lỗi có thể đến từ chính việc ghi dòng lệnh (bản vẽ vừa đóng): log trước, rồi ghi không ném.
                 CadGitLog.Error(title + ": " + ex.GetType().Name + ": " + ex.Message);
+                CommandHelpers.TryWriteMessage("\n" + prefix + "Lỗi không lường trước: " + ex.Message + "\n", shown);
             }
             return applied;
         }

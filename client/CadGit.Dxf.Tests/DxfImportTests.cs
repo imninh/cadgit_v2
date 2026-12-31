@@ -27,10 +27,13 @@ public class DxfImportTests : DxfTestBase
         using (var wt = DxfWorkingTree.Create(dest, "in"))
         {
             var result = wt.ImportFrom(source, new DxfImportOptions());
-            Assert.True(result.Copied >= 3, "mong doi it nhat 2 Line + 1 Circle, duoc " + result.Copied);
+            Assert.Equal(4, result.Copied);
             Assert.True(result.CopiedLayers.Count > 0);
-            // Khoi Label Block co INSERT: khong explode thi bo qua.
-            Assert.True(result.SkippedByType.ContainsKey("INSERT"));
+            // 2 Line, 1 Circle va INSERT cua khoi NHAN (mot POLYLINE 3D): khoi ho tro duoc thi
+            // chep thanh mot object, khong con bi bo qua (spec/format.md 6.1).
+            Assert.False(result.SkippedByType.ContainsKey("INSERT"));
+            var block = Assert.Single(wt.ListEntities(result.CopiedLayers), e => e.Type == "BlockReference");
+            Assert.False(block.Unsupported, block.UnsupportedReason);
         }
         Assert.Equal(before, Sha256File(source));
     }
@@ -87,8 +90,8 @@ public class DxfImportTests : DxfTestBase
         using (var wt = DxfWorkingTree.Create(plain, "m"))
         {
             var result = wt.ImportFrom(source, new DxfImportOptions { Layers = new List<string> { "0" } });
-            Assert.Equal(0, result.Copied);
-            Assert.Equal(1, result.SkippedByType["INSERT"]);
+            Assert.Equal(1, result.Copied);
+            Assert.Empty(result.SkippedByType);
         }
 
         var exploded = WtPath("tach.dxf");

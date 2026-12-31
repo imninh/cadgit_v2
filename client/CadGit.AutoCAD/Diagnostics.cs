@@ -10,10 +10,16 @@ namespace CadGit.AutoCAD
     /// không đánh dấu Handled cho ngoại lệ của AutoCAD, không nuốt lỗi.
     ///
     /// - `Application.Idle` phải chạy trên đúng luồng mà `UiThread` chụp lúc
-    ///   `PluginApp.Initialize`; sai luồng thì ghi `wrong thread: Idle` (đúng lỗi
-    ///   P5-07a) và bật cờ để `CG_SELFTEST` báo FAIL.
+    ///   `PluginApp.Initialize`; sai luồng thì ghi `wrong thread: Idle` và
+    ///   bật cờ để `CG_SELFTEST` báo FAIL.
     /// - Ngoại lệ không bắt ở AppDomain/WinForms/WPF chỉ ghi `unhandled:` kèm
     ///   stack; script smoke đọc log và FAIL.
+    ///
+    /// WinForms chỉ giữ MỘT handler `ThreadException` cho mỗi luồng (gán sau thay
+    /// gán trước), và AutoCAD gán lại handler của nó (hiện hộp "Unhandled exception")
+    /// trước mỗi thông điệp nó đưa qua bộ lọc của WinForms. Đăng ký một lần thì không
+    /// bao giờ được gọi (hộp lỗi hiện ra mà không có dòng log nào), nên bộ dò
+    /// gán lại trong bộ lọc thông điệp, ghi log rồi chuyển tiếp cho AutoCAD.
     ///
     /// Bật suốt thời gian plugin nạp (gọi trong `PluginApp.Initialize`, sau
     /// `UiThread.Initialize`).
@@ -52,7 +58,7 @@ namespace CadGit.AutoCAD
             }
             try
             {
-                System.Windows.Forms.Application.ThreadException += OnWinFormsThreadException;
+                System.Windows.Forms.Application.AddMessageFilter(new ThreadExceptionHook());
             }
             catch (Exception ex)
             {
@@ -87,6 +93,22 @@ namespace CadGit.AutoCAD
         {
             Interlocked.Increment(ref _unhandled);
             CadGitLog.Error("unhandled: WinForms " + Describe(e.Exception));
+            // Bộ tự kiểm chạy khi có người ngồi máy và đã FAIL vì dòng log trên: không hiện thêm hộp lỗi.
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CADGIT_SELFTEST"))) return;
+            // Đúng hàm mà handler của AutoCAD gọi: người dùng thấy như khi không có bộ dò.
+            Autodesk.AutoCAD.Runtime.UnhandledExceptionFilter.CerOrShowExceptionDialog(e.Exception);
+        }
+
+        /// <summary>Không lọc thông điệp nào; chỉ gán lại handler sau khi AutoCAD vừa gán của nó.</summary>
+        private sealed class ThreadExceptionHook : System.Windows.Forms.IMessageFilter
+        {
+            private static readonly ThreadExceptionEventHandler Handler = OnWinFormsThreadException;
+
+            public bool PreFilterMessage(ref System.Windows.Forms.Message m)
+            {
+                System.Windows.Forms.Application.ThreadException += Handler;
+                return false;
+            }
         }
 
         private static void OnDispatcherUnhandled(object? sender, DispatcherUnhandledExceptionEventArgs e)

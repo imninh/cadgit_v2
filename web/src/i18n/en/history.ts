@@ -77,6 +77,14 @@ export const history: SameShape<typeof vihistory> = {
     loadingMore: 'Loading…',
     loadMore: 'Load more',
     end: 'End of history ({count, plural, one {# commit} other {# commits}}).',
+    select: {
+      rowLabel: 'Select commit {hash} to compare: {message}',
+      barLabel: 'Compare selected commits',
+      one: 'Select one more commit to compare.',
+      two: '2 commits selected',
+      compare: 'Compare',
+      clear: 'Clear selection',
+    },
   },
   commit: {
     loading: 'Loading commit…',
@@ -110,6 +118,11 @@ export const history: SameShape<typeof vihistory> = {
     ahead: '{head} is {ahead, plural, one {# commit} other {# commits}} ahead of {base}',
     behind: '{head} is {behind, plural, one {# commit} other {# commits}} behind {base}',
     identical: 'the two sides are identical',
+    olderTitle: '{head} is older than {base}',
+    olderDescription:
+      '{head} is already in the history of {base}, so there is nothing to compare in this direction. Swap to see the changes from {head} to {base}.',
+    divergedNote:
+      'The two sides have diverged: the map only draws the changes of {head} since the common ancestor, not those of {base}.',
   },
   branches: {
     barsLabel:

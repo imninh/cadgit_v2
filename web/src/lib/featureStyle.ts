@@ -60,7 +60,7 @@ const styleCache = new Map<string, Style>();
 
 /**
  * Dựng `ol/style/Style` có cache (không tạo Style mới cho mỗi feature —
- * bẫy hiệu năng của task). Vùng khép kín tô nhạt cùng màu viền.
+ * bẫy hiệu năng). Vùng khép kín tô nhạt cùng màu viền.
  * Object đang chọn thì nét dày hơn; hover dùng canvas phủ riêng.
  */
 export function makeFeatureStyle(options: FeatureStyleOptions): Style {

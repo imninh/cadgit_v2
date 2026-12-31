@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace CadGit.AutoCAD
 {
     /// <summary>
-    /// Hộp tiến trình KHÔNG MODAL cho lệnh mạng (bẫy gisgit/G16):
+    /// Hộp tiến trình KHÔNG MODAL cho lệnh mạng:
     /// hiển thị bằng `Application.ShowModelessDialog` (vào vòng lặp thông
     /// điệp của AutoCAD), có nút Hủy gắn `CancellationToken`.
     ///

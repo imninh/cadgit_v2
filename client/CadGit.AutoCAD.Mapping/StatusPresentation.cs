@@ -6,7 +6,8 @@ namespace CadGit.AutoCAD.Mapping
     /// <summary>
     /// Trình bày dòng trạng thái cho palette CG_STATUS (thuần, test được):
     /// nhãn tiếng Việt theo loại, màu ACI cho tô màu tạm
-    /// (`TransientManager`: thêm=xanh lá, sửa=cam, bóng xóa=đỏ, xung đột=tím),
+    /// (`TransientManager`: thêm=xanh lá, sửa=cam, bóng xóa=đỏ, đổi layer=xanh dương,
+    /// bóng bản cũ=xám, xung đột=tím),
     /// gom nhóm theo layer. Lớp AutoCAD chỉ vẽ.
     /// </summary>
     public static class StatusPresentation
@@ -18,6 +19,10 @@ namespace CadGit.AutoCAD.Mapping
             public const int Modified = 30;
             public const int DeletedGhost = 1;
             public const int Conflict = 200;
+            public const int OldGhost = 8;
+
+            /// <summary>Object chỉ chuyển layer, trong diff hai commit.</summary>
+            public const int Moved = 150;
         }
 
         public static string KindText(string kind)
@@ -48,6 +53,9 @@ namespace CadGit.AutoCAD.Mapping
             }
         }
 
+        /// <summary>Màu của dòng và hình trong diff hai commit: như `KindAci`, riêng đổi layer có màu riêng.</summary>
+        public static int CommitDiffAci(string kind) => kind == "moved" ? TransientAci.Moved : KindAci(kind);
+
         public static string OidShort(string? oid) =>
             oid == null || oid.Length == 0 ? "?" : (oid.Length <= 8 ? oid : oid.Substring(0, 8));
 
@@ -72,20 +80,31 @@ namespace CadGit.AutoCAD.Mapping
             IEnumerable<(string Kind, string? Type, string? Layer, string? OldLayer, string? Oid, string? Handle)> items,
             IDictionary<string, string> layerNames)
         {
-            var groups = new SortedDictionary<string, List<StatusRow>>(new Utf8Comparer());
+            string? NameOf(string? key) =>
+                key != null && layerNames.TryGetValue(key, out string? found) && found != null ? found : key;
+            var rows = new List<StatusRow>();
             foreach (var item in items)
             {
                 string key = item.Layer != null ? item.Layer : (item.OldLayer != null ? item.OldLayer : "?");
-                if (!groups.TryGetValue(key, out List<StatusRow>? list) || list == null)
+                rows.Add(new StatusRow(key, NameOf(key)!, item.Kind, KindText(item.Kind), item.Type,
+                    OidShort(item.Oid), item.Handle, Describe(item.Kind, item.Type, NameOf(item.Layer), NameOf(item.OldLayer)),
+                    KindAci(item.Kind), item.Oid));
+            }
+            return Group(rows);
+        }
+
+        /// <summary>Gom các dòng theo KEY layer, giữ thứ tự dòng trong mỗi nhóm.</summary>
+        public static IReadOnlyList<StatusGroup> Group(IEnumerable<StatusRow> rows)
+        {
+            var groups = new SortedDictionary<string, List<StatusRow>>(new Utf8Comparer());
+            foreach (var row in rows)
+            {
+                if (!groups.TryGetValue(row.LayerKey, out List<StatusRow>? list) || list == null)
                 {
                     list = new List<StatusRow>();
-                    groups[key] = list;
+                    groups[row.LayerKey] = list;
                 }
-                string name = key;
-                if (layerNames.TryGetValue(key, out string? found) && found != null) name = found;
-                list.Add(new StatusRow(key, name, item.Kind, KindText(item.Kind), item.Type,
-                    OidShort(item.Oid), item.Handle, Describe(item.Kind, item.Type, item.Layer, item.OldLayer),
-                    KindAci(item.Kind)));
+                list.Add(row);
             }
             var result = new List<StatusGroup>();
             foreach (var pair in groups)
@@ -112,8 +131,12 @@ namespace CadGit.AutoCAD.Mapping
         public string Description { get; }
         public int Aci { get; }
 
-        public StatusRow(string layerKey, string layerName, string kind, string kindText, string? type, string oidShort, string? handle, string description, int aci)
+        /// <summary>`oid` đầy đủ; null khi object chưa có `oid` hoặc dòng là thuộc tính layer.</summary>
+        public string? Oid { get; }
+
+        public StatusRow(string layerKey, string layerName, string kind, string kindText, string? type, string oidShort, string? handle, string description, int aci, string? oid = null)
         {
+            Oid = oid;
             LayerKey = layerKey;
             LayerName = layerName;
             Kind = kind;

@@ -7,7 +7,7 @@ import {useT} from '../i18n';
 /**
  * Nút đăng nhập OAuth (chỉ hiện nhà cung cấp có trong `/auth/config`).
  * Dùng biểu tượng + câu chữ chuẩn của từng nhà cung cấp cho nút đăng nhập
- * (cho phép theo Bẫy P6-08; không dùng trang trí chỗ khác).
+ * (không dùng trang trí chỗ khác).
  */
 export function OAuthButtons({providers}: {providers: string[]}) {
   const t = useT();
@@ -48,7 +48,7 @@ export function OAuthButtons({providers}: {providers: string[]}) {
   );
 }
 
-/** Liên kết điều khoản (văn bản thật từ P8-04). */
+/** Liên kết điều khoản. */
 export function TermsLinks() {
   const t = useT();
   return (

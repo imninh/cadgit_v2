@@ -70,6 +70,14 @@ namespace CadGit.AutoCAD.SelfTest
             new Definition("autosave-layer", "AutoSave, layer mới", SmallFixScenarios.AutoSaveLayerAsync),
             new Definition("clone-readonly", "CG_CLONE kho chỉ đọc", SmallFixScenarios.CloneReadonlyAsync),
             new Definition("origin-branch", "CG_SWITCH CG_MERGE nhánh origin", OriginBranchAsync),
+            new Definition("resolve-table", "CG_RESOLVE tick, lọc", ResolveTableScenarios.ResolveTableAsync),
+            new Definition("resolve-2000", "CG_RESOLVE 2.000 dòng", ResolveTableScenarios.ResolveManyAsync),
+            new Definition("commit-diff", "CG_LOG diff hai commit", ResolveTableScenarios.CommitDiffAsync),
+            new Definition("resolve-other-drawing", "CG_RESOLVE hai bản vẽ", ResolveTableScenarios.OtherDrawingAsync),
+            new Definition("block-overlay", "CG_DIFF CG_RESOLVE khối", BlockCommandScenarios.OverlayAsync),
+            new Definition("block-editing", "BEDIT, REFEDIT", BlockCommandScenarios.EditingAsync),
+            // Để lại một bản vẽ đang mở cho lúc thoát AutoCAD: luôn đứng cuối.
+            new Definition("close-drawings", "Đóng bản vẽ còn hình tạm", CloseDrawingScenarios.CloseDrawingsAsync),
         };
 
         internal static IEnumerable<string> Ids => Definitions.Select(d => d.Id);
@@ -98,7 +106,7 @@ namespace CadGit.AutoCAD.SelfTest
 
             if (ok)
             {
-                foreach (Definition def in Definitions)
+                foreach (Definition def in Definitions.Where(d => cfg.Runs(d.Id)))
                 {
                     var current = def;
                     ScenarioResult result = await SelfTestRunner.ScenarioAsync(
@@ -124,7 +132,7 @@ namespace CadGit.AutoCAD.SelfTest
                 if (PanelCommand.Current != null) PanelCommand.Current.ShownForTest = false;
             }).ConfigureAwait(false);
 
-            bool all = ok && scenarios.Count == Definitions.Length && scenarios.All(s => s.Ok);
+            bool all = ok && scenarios.Count == Definitions.Count(d => cfg.Runs(d.Id)) && scenarios.All(s => s.Ok);
             if (!SelfTestRunner.AddDiagnostics(steps)) all = false;
             SelfTestRunner.WriteResult(cfg, steps, scenarios, all, started);
         }
@@ -323,7 +331,7 @@ namespace CadGit.AutoCAD.SelfTest
             r.Measurements["trackedAfterInit"] = string.Join(",", repo.Config.TrackedLayers);
             if (repo.Config.Remote == null || repo.Config.Remote.Owner != ctx.RemoteOwner || repo.Config.Remote.Repo != remote)
                 throw new ScenarioFailure("CG_INIT không gắn remote " + full);
-            if (repo.Config.Remote.Url != ctx.ServerUrl.TrimEnd('/')) // P5-25, C2
+            if (repo.Config.Remote.Url != ctx.ServerUrl.TrimEnd('/'))
                 throw new ScenarioFailure("CG_INIT phải ghi máy chủ vào kho, ghi '" + repo.Config.Remote.Url + "'");
             if (repo.Config.TrackedLayers.Count != 1 || repo.Config.TrackedLayers[0] != "SELFTEST")
                 throw new ScenarioFailure("CG_INIT phải theo dõi đúng SELFTEST, được " + string.Join(",", repo.Config.TrackedLayers));
@@ -518,7 +526,7 @@ namespace CadGit.AutoCAD.SelfTest
             await ctx.MoveAsync(a, h[0], new Vector3d(0, 1, 0)).ConfigureAwait(false);
             string mainHead = await CommitByCommandAsync(ctx, r, a, "cmd: main dời X", 1).ConfigureAwait(false);
 
-            // tạo trùng tên bị từ chối; xóa nhánh chưa gộp phải hỏi, chọn Không thì giữ.
+            // Tạo trùng tên bị từ chối; xóa nhánh chưa gộp phải hỏi, chọn Không thì giữ.
             string? tipB = repoOf().Refs.ReadBranch("nhanh-b");
             CommandRun duplicate = await CommandDriver.RunAsync(a, "_.CG_BRANCH ", "CG_BRANCH", new[] { "đã tồn tại", "Đã tạo nhánh" }, allowError: true, steps: new UiStep[]
             {
@@ -531,7 +539,7 @@ namespace CadGit.AutoCAD.SelfTest
             r.Measurements["deleteUnmergedAsk"] = keep.Text;
             if (repoOf().Refs.ReadBranch("nhanh-b") != tipB) throw new ScenarioFailure("chọn Không mà CG_BRANCH vẫn xóa nhánh chưa gộp");
 
-            // entity không hỗ trợ trên layer theo dõi không được cản merge.
+            // Entity không hỗ trợ trên layer theo dõi không được cản merge.
             string insert = await AddInsertAsync(ctx, a).ConfigureAwait(false);
 
             // CG_MERGE: xung đột, palette giải xung đột mở ngay.
@@ -570,7 +578,7 @@ namespace CadGit.AutoCAD.SelfTest
                 UiAutomation.ListWithHeader(view, "Xung đột").Items[0].Selected = true;
                 UiAutomation.Click(view, "Lấy của họ");
             }).ConfigureAwait(false);
-            // chọn dòng vẽ hình xem trước (bản của họ), phải hết sau commit merge.
+            // Chọn dòng vẽ hình xem trước (bản của họ), phải hết sau commit merge.
             var previewed = await OverlayStateAsync(a).ConfigureAwait(false);
             r.Measurements["overlayAfterSelect"] = previewed.Count;
             if (previewed.Count == 0) failures.Add("chọn dòng xung đột mà không vẽ hình xem trước");
@@ -617,7 +625,7 @@ namespace CadGit.AutoCAD.SelfTest
             r.Measurements["deleteBranch"] = deleted.Tail(1);
             if (repoOf().Refs.ListBranches().Contains("nhanh-b")) failures.Add("CG_BRANCH Xóa cục bộ không xóa nhánh");
 
-            // nhánh chưa gộp, chọn Có thì xóa.
+            // Nhánh chưa gộp, chọn Có thì xóa.
             var service = new SyncService(null!, NullSyncUi.Instance);
             await ctx.OnUi(a, () => AsyncRunner.AwaitLocal(service.BranchAsync(repoOf(), "nhanh-tam"))).ConfigureAwait(false);
             await SwitchByCommandAsync(a, "nhanh-tam").ConfigureAwait(false);
@@ -680,7 +688,7 @@ namespace CadGit.AutoCAD.SelfTest
             if (afterEntity.Items.Count != 1) failures.Add("sau CG_REVERT Entity phải còn đúng 1 mục (Z), được " + Ctx.Describe(afterEntity));
             if (!confirmEntity.Text.StartsWith("Bỏ 1 thay đổi", StringComparison.Ordinal)) failures.Add("hộp xác nhận revert phải hỏi về 1 thay đổi: '" + confirmEntity.Text + "'");
 
-            // CG_REVERT Layer: Z về HEAD. P5-27: tên layer có dấu cách, gõ khác hoa thường.
+            // CG_REVERT Layer: Z về HEAD; tên layer có dấu cách, gõ khác hoa thường.
             CommandRun byLayer = await CommandDriver.RunAsync(a, "_.CG_REVERT Layer lớp revert\n", "CG_REVERT",
                 new[] { "Đã revert" }, steps: new UiStep[] { new MessageBoxStep("cadgit - CG_REVERT", true) }).ConfigureAwait(false);
             r.Measurements["revertLayer"] = byLayer.Tail(1);
@@ -701,7 +709,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// hộp chọn nhánh liệt kê cả nhánh chỉ có ở `origin/*`. CG_SWITCH và CG_MERGE vào
+        /// Hộp chọn nhánh liệt kê cả nhánh chỉ có ở `origin/*`. CG_SWITCH và CG_MERGE vào
         /// nhánh đó tạo nhánh cục bộ; bản vẽ ghi lại nhánh đang đứng.
         /// </summary>
         private static async Task OriginBranchAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -765,7 +773,7 @@ namespace CadGit.AutoCAD.SelfTest
             string c1 = await CommitByCommandAsync(ctx, r, a, "cmd: untrack base", 2).ConfigureAwait(false);
             string oidU = (await ctx.ReadOidAsync(a, u).ConfigureAwait(false))!;
 
-            // hộp mở ra không tích sẵn layer nào.
+            // Hộp mở ra không tích sẵn layer nào.
             int precheckedLayers = -1;
             CommandRun untrack = await CommandDriver.RunAsync(a, "_.CG_UNTRACK ", "CG_UNTRACK", new[] { "Đã bỏ theo dõi 1 layer" }, steps: new UiStep[]
             {
@@ -819,7 +827,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// hình xem trước của palette giải xung đột (tô sáng bản của mình và
+        /// Hình xem trước của palette giải xung đột (tô sáng bản của mình và
         /// bóng tím bản của họ, vẽ khi chọn một dòng) phải hết khi đóng palette bằng
         /// nút Đóng, khi khung palette bị ẩn (nút X), và khi hủy hộp lời nhắn merge.
         /// Đường "tạo commit merge" kiểm ở `branch-merge-resolve` và `large-merge` (multi).
@@ -892,7 +900,7 @@ namespace CadGit.AutoCAD.SelfTest
         /// Dựng merge dở: nhánh `phu` và main cùng dời đường 0 và 1 (hai xung đột),
         /// `phu` dời thêm đường 2 (gộp tự động); đường 3 không ai đụng. Có một INSERT.
         /// </summary>
-        private static async Task<(Document Doc, List<string> Handles, List<string> Mine, List<string> Theirs, Func<LocalRepo> RepoOf)> StartConflictedMergeAsync(
+        internal static async Task<(Document Doc, List<string> Handles, List<string> Mine, List<string> Theirs, Func<LocalRepo> RepoOf)> StartConflictedMergeAsync(
             Ctx ctx, ScenarioResult r)
         {
             await EnsureLoggedInAsync(ctx, r).ConfigureAwait(false);
@@ -934,18 +942,13 @@ namespace CadGit.AutoCAD.SelfTest
             return result;
         }
 
-        /// <summary>Thêm một INSERT (kiểu cadgit chưa hỗ trợ) lên layer SELFTEST; trả handle.</summary>
+        /// <summary>Thêm một INSERT của khối có khối lồng (cadgit không hỗ trợ) lên layer SELFTEST; trả handle.</summary>
         private static async Task<string> AddInsertAsync(Ctx ctx, Document doc) =>
             (await ctx.AddEntitiesAsync(doc, "SELFTEST", (db, tr) =>
             {
-                var blocks = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
-                var block = new BlockTableRecord { Name = "CGT_KHOI" };
-                ObjectId id = blocks.Add(block);
-                tr.AddNewlyCreatedDBObject(block, true);
-                var line = L(0, 0, 1, 1);
-                block.AppendEntity(line);
-                tr.AddNewlyCreatedDBObject(line, true);
-                return new Entity[] { new BlockReference(new Point3d(30, 30, 0), id) };
+                ObjectId inner = BlockScenarios.Define(db, tr, "CGT_TRONG", Point3d.Origin, new Entity[] { L(0, 0, 1, 1) });
+                ObjectId id = BlockScenarios.Define(db, tr, "CGT_KHOI", Point3d.Origin, new Entity[] { L(0, 0, 1, 1), BlockScenarios.At(inner, 1, 0) });
+                return new Entity[] { BlockScenarios.At(id, 30, 30) };
             }).ConfigureAwait(false))[0];
 
         private static Task<(ResolvePalette Palette, List<string[]> Rows)> ResolveRowsAsync(Document doc) =>
@@ -975,7 +978,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// giải từng xung đột một, sửa tay giữa chừng, hủy lời nhắn rồi mở lại
+        /// Giải từng xung đột một, sửa tay giữa chừng, hủy lời nhắn rồi mở lại
         /// CG_RESOLVE (vào thẳng lời nhắn), U sau Áp dụng, tới commit merge đúng lựa chọn.
         /// </summary>
         private static async Task ResolvePartialAsync(Ctx ctx, ScenarioResult r, CancellationToken ct)
@@ -992,8 +995,8 @@ namespace CadGit.AutoCAD.SelfTest
             r.Measurements["partial"] = partial.Tail(2);
             var (second, rows) = await ResolveRowsAsync(a).ConfigureAwait(false);
             r.Measurements["rowsAfterPartial"] = new JArray(rows.Select(x => (object)string.Join(" / ", x)).ToArray());
-            if (rows.Count != 2 || !rows.Any(x => x[1].Contains(Presentation.OidShort(oid0)) && x[2] == "Lấy của họ")
-                || !rows.Any(x => x[1].Contains(Presentation.OidShort(oid1)) && x[2] == "(chưa chọn)"))
+            if (rows.Count != 2 || !rows.Any(x => x[1].Contains(Presentation.OidShort(oid0)) && x[4] == "Lấy của họ")
+                || !rows.Any(x => x[1].Contains(Presentation.OidShort(oid1)) && x[4] == "(chưa chọn)"))
                 throw new ScenarioFailure("palette mở lại phải có 2 dòng, dòng đã giải điền sẵn 'Lấy của họ'");
 
             // Sửa tay đường 3 giữa chừng, rồi giải nốt đường 1 và hủy lời nhắn.
@@ -1012,7 +1015,7 @@ namespace CadGit.AutoCAD.SelfTest
                 steps: new UiStep[] { new DialogStep("cadgit - Lời nhắn merge", form => UiAutomation.Click(form, "Hủy")) }).ConfigureAwait(false);
             r.Measurements["reopened"] = reopened.Tail(2);
             var (_, prefilled) = await ResolveRowsAsync(a).ConfigureAwait(false);
-            if (prefilled.Count != 2 || prefilled.Any(x => x[2] == "(chưa chọn)"))
+            if (prefilled.Count != 2 || prefilled.Any(x => x[4] == "(chưa chọn)"))
                 throw new ScenarioFailure("mở lại CG_RESOLVE phải điền sẵn cả hai lựa chọn");
 
             // Bản vẽ bị đưa đường 0 về bản của mình (như U sau Áp dụng): commit merge vẫn phải lấy bản đã chọn.
@@ -1043,7 +1046,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// đang merge dở thì CG_COMMIT, CG_SWITCH, CG_PULL, CG_MERGE từ chối;
+        /// Đang merge dở thì CG_COMMIT, CG_SWITCH, CG_PULL, CG_MERGE từ chối;
         /// "Hủy merge" từ palette và từ CG_CLEANUP hỏi trước rồi đưa bản vẽ về HEAD;
         /// HEAD lệch cả hai điểm đồng bộ thì plugin phải đề nghị áp lại HEAD.
         /// </summary>
@@ -1091,7 +1094,7 @@ namespace CadGit.AutoCAD.SelfTest
                 steps: new UiStep[] { new MessageBoxStep(AbortTitle, true) }).ConfigureAwait(false);
             await RequireAbortedAsync(ctx, r, a, repoOf(), head, h, mine, "AfterCleanupAbort").ConfigureAwait(false);
 
-            // B4: HEAD đã dời mà bản vẽ chưa áp (trạng thái kẹt cũ). CG_COMMIT phải mở lối "Áp lại HEAD".
+            // HEAD đã dời mà bản vẽ chưa áp (trạng thái kẹt cũ). CG_COMMIT phải mở lối "Áp lại HEAD".
             repoOf().Refs.WriteBranch("main", mergeHead, "selftest: HEAD dời mà chưa áp");
             CommandRun reapply = await CommandDriver.RunAsync(a, "_.CG_STATUS ", "CG_STATUS", new[] { "Trạng thái: " },
                 steps: new UiStep[] { new DialogStep("cadgit - Lệch điểm đồng bộ", form => UiAutomation.Click(form, "Áp lại HEAD")) }).ConfigureAwait(false);
@@ -1235,19 +1238,22 @@ namespace CadGit.AutoCAD.SelfTest
 
         /// <summary>
         /// Dựng sẵn trạng thái đã đăng nhập bằng phần "làm" của CG_LOGIN (khi kịch bản
-        /// login-logout FAIL giữa chừng), để các kịch bản sau vẫn độc lập.
+        /// login-logout FAIL giữa chừng), để các kịch bản sau vẫn độc lập. Không truyền
+        /// `token`, `author` thì là tài khoản chính (vai A).
         /// </summary>
-        internal static async Task EnsureLoggedInAsync(Ctx ctx, ScenarioResult r)
+        internal static async Task EnsureLoggedInAsync(Ctx ctx, ScenarioResult r, string? token = null, CommitAuthor? author = null)
         {
+            token = token ?? ctx.Token;
+            author = author ?? ctx.Author;
             await EnsureServerAsync(ctx).ConfigureAwait(false);
-            bool ok = CredentialStore.LoadToken(ctx.ServerUrl) == ctx.Token;
+            bool ok = CredentialStore.LoadToken(ctx.ServerUrl) == token;
             var s = PluginSettings.Load();
-            if (ok && s.AuthorId == ctx.Author.Id) return;
+            if (ok && s.AuthorId == author.Id) return;
             r.Measurements["setupLogin"] = "dựng lại trạng thái đăng nhập";
             await UiThread.InvokeAsync(() =>
             {
-                CredentialStore.SaveToken(ctx.ServerUrl, ctx.Token, ctx.Author.Id, ctx.Author.Name);
-                PluginCommands.CompleteLogin(new MeInfo { Id = ctx.Author.Id, Login = ctx.Author.Name });
+                CredentialStore.SaveToken(ctx.ServerUrl, token, author.Id, author.Name);
+                PluginCommands.CompleteLogin(new MeInfo { Id = author.Id, Login = author.Name });
             }).ConfigureAwait(false);
         }
 
@@ -1272,14 +1278,14 @@ namespace CadGit.AutoCAD.SelfTest
                 UiAutomation.Click(form, "Xóa cục bộ");
             });
 
-        private static DialogStep PickBranch(string title, string branch) =>
+        internal static DialogStep PickBranch(string title, string branch) =>
             new DialogStep(title, form =>
             {
                 UiAutomation.SelectListBoxItem(UiAutomation.Find<ListBox>(form), t => t == branch);
                 UiAutomation.Click(form, "Chọn");
             });
 
-        private static async Task SwitchByCommandAsync(Document doc, string branch)
+        internal static async Task SwitchByCommandAsync(Document doc, string branch)
         {
             await CommandDriver.RunAsync(doc, "_.CG_SWITCH ", "CG_SWITCH", new[] { "Đã chuyển sang " + branch }, qsave: true, steps: new UiStep[]
             {
@@ -1343,7 +1349,7 @@ namespace CadGit.AutoCAD.SelfTest
             return head;
         }
 
-        private static async Task PushByCommandAsync(Ctx ctx, ScenarioResult r, Document doc, string remote, string expectedHead, CancellationToken ct, string label)
+        internal static async Task PushByCommandAsync(Ctx ctx, ScenarioResult r, Document doc, string remote, string expectedHead, CancellationToken ct, string label)
         {
             CommandRun push = await CommandDriver.RunAsync(doc, "_.CG_PUSH ", "CG_PUSH", new[] { "Đã push " }).ConfigureAwait(false);
             r.Measurements[label] = push.Tail(1);
@@ -1359,7 +1365,7 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>CG_STATUS (hoặc lần chạy đã có): dòng "Trạng thái: N mục." và palette khớp StatusService.</summary>
-        private static async Task RequireStatusPaletteMatchesAsync(Ctx ctx, ScenarioResult r, Document doc, string label, int expected, CommandRun? run = null)
+        internal static async Task RequireStatusPaletteMatchesAsync(Ctx ctx, ScenarioResult r, Document doc, string label, int expected, CommandRun? run = null)
         {
             if (run == null)
                 run = await CommandDriver.RunAsync(doc, "_.CG_STATUS ", "CG_STATUS", new[] { "Trạng thái: " }).ConfigureAwait(false);

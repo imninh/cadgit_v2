@@ -10,7 +10,7 @@ namespace CadGit.AutoCAD.Commands
 {
     /// <summary>
     /// `CG_UNTRACK`: bỏ theo dõi layer (object ở lại bản vẽ; commit sau ghi
-    /// chúng là `deleted` khỏi repo — plan §4). `CG_CLEANUP`: gỡ trạng thái
+    /// chúng là `deleted` khỏi repo). `CG_CLEANUP`: gỡ trạng thái
     /// kẹt (hủy merge dở sau khi hỏi, xóa tô màu tạm, kiểm lại sync.json với NOD).
     /// </summary>
     public class UntrackCleanupCommands
@@ -64,6 +64,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_CLEANUP")) return;
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);

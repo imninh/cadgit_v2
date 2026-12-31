@@ -3,7 +3,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Net;
 
-/// <summary>token theo máy chủ, tệp kiểu cũ, máy chủ của kho. Token ở đây đều là chuỗi giả.</summary>
+/// <summary>Token theo máy chủ, tệp kiểu cũ, máy chủ của kho. Token ở đây đều là chuỗi giả.</summary>
 public class ServerTokensTests
 {
     private const string A = "http://127.0.0.1:3400";

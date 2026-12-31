@@ -16,7 +16,7 @@ namespace CadGit.AutoCAD.Commands
     /// <summary>
     /// `CG_SWITCH` / `CG_MERGE`: chuyển nhánh và gộp nhánh bằng `SyncService`
     /// (mẫu 3 pha như pull: tính trước, hỏi khi bẩn/xung đột, rồi áp).
-    /// `CG_MERGE` xung đột thì dùng lại palette `CG_RESOLVE` của P5-05.
+    /// `CG_MERGE` xung đột thì dùng lại palette `CG_RESOLVE`.
     /// </summary>
     public class SwitchMergeCommands
     {
@@ -28,6 +28,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_SWITCH")) return;
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);
@@ -70,6 +71,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_MERGE")) return;
                 string? repoDir = FetchPushCommands.RequireRepo(doc);
                 if (repoDir == null) return;
                 var repo = LocalRepo.Open(repoDir);

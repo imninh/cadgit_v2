@@ -5,8 +5,8 @@ using Newtonsoft.Json.Linq;
 namespace CadGit.Core.Wt;
 
 /// <summary>
-/// Tính danh sách thao tác để đưa working tree về một snapshot đích
-///: tạo/sửa tại chỗ (giữ handle), xóa, đổi layer.
+/// Tính danh sách thao tác để đưa working tree về một snapshot đích:
+/// tạo/sửa tại chỗ (giữ handle), xóa, đổi layer.
 /// Đổi kiểu entity thì xóa rồi tạo lại (gắn lại đúng `oid`).
 ///
 /// Hàm thuần: không đụng bản vẽ. Kẻ gọi áp bằng `IWorkingTree.ApplyOperations`.
@@ -71,24 +71,23 @@ public static class ApplyPlanner
             var body = blobLoader(state.Blob);
             if (body == null)
                 throw TreeErrors.MissingObject(state.Blob);
+            // Kiểu lạ hay blob hỏng dừng ở đây, trước khi bản vẽ bị chạm.
             var payload = EntityConverter.FromBlob(body);
             var type = (string)payload["type"]!;
-            var geom = payload["geom"]!;
-            var props = (JObject)payload["props"]!;
 
             if (entity == null)
             {
-                creates.Add(WtOperation.Create(oid, state.Layer, type, geom, props));
+                creates.Add(Write(null, oid, state.Layer, payload, body));
             }
             else if (entity.Unsupported || entity.Type != type)
             {
                 // Đổi kiểu (hoặc trước đây không đọc được): xóa rồi tạo lại.
                 deletes.Add(WtOperation.Delete(entity.Handle, oid));
-                creates.Add(WtOperation.Create(oid, state.Layer, type, geom, props));
+                creates.Add(Write(null, oid, state.Layer, payload, body));
             }
             else
             {
-                updates.Add(WtOperation.Update(entity.Handle, oid, state.Layer, type, geom, props));
+                updates.Add(Write(entity.Handle, oid, state.Layer, payload, body));
             }
         }
 
@@ -105,4 +104,30 @@ public static class ApplyPlanner
         ops.AddRange(updates);
         return ops;
     }
+
+    /// <summary>
+    /// Tạo (`handle` null) hoặc sửa tại chỗ. Cây JSON của một khối nặng gấp nhiều lần thân
+    /// blob nên thao tác chỉ giữ thân và dựng lại `geom` lúc áp; `props` phải chép riêng vì
+    /// một JToken con giữ sống cả cây cha.
+    /// </summary>
+    private static WtOperation Write(string? handle, string oid, string layer, JObject payload, string body)
+    {
+        var type = (string)payload["type"]!;
+        var props = (JObject)payload["props"]!;
+        if (type == Entities.BlockReference)
+        {
+            var build = GeomOf(body);
+            props = (JObject)props.DeepClone();
+            return handle == null
+                ? WtOperation.Create(oid, layer, type, build, props)
+                : WtOperation.Update(handle, oid, layer, type, build, props);
+        }
+        var geom = payload["geom"]!;
+        return handle == null
+            ? WtOperation.Create(oid, layer, type, geom, props)
+            : WtOperation.Update(handle, oid, layer, type, geom, props);
+    }
+
+    // Hàm riêng: viết lambda ngay trong `Write` thì nó giữ luôn mọi biến bị bắt ở đó.
+    private static Func<JToken> GeomOf(string body) => () => EntityConverter.FromBlob(body)["geom"]!;
 }

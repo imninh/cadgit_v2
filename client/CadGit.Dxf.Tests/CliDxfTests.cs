@@ -9,7 +9,7 @@ namespace CadGit.Dxf.Tests;
 
 /// <summary>
 /// CLI với `--wt dxf:`: init tạo DXF thật, add/status/commit/log chạy
-/// qua `DxfWorkingTree`. Chạy trong tiến trình như `CliTests` của P2-06.
+/// qua `DxfWorkingTree`. Chạy trong tiến trình như `CliTests`.
 /// </summary>
 [Collection("cli-env")]
 public class CliDxfTests : DxfTestBase

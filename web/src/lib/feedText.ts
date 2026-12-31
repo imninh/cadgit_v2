@@ -19,7 +19,7 @@ function shorten(hash: string): string {
  * và trang Activity.
  *
  * - push: "X đã push lên `head` trong `owner/repo`" (+ liên kết so sánh
- *   `cũ...mới` khi có; số commit và lời nhắn do P6-12 bổ sung từ `data`).
+ *   `cũ...mới` khi có; số commit và lời nhắn lấy từ `data`).
  * - tạo/xóa nhánh: "X đã tạo/xóa nhánh `nhánh` trong `owner/repo`".
  * - Mở/gộp pull request: "X đã mở pull request `#2 tên` trong `owner/repo`".
  * - Loại khác: câu chung "X đã <loại> trong `owner/repo`" (không bịa chi tiết).

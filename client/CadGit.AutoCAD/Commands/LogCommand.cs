@@ -82,7 +82,7 @@ namespace CadGit.AutoCAD.Commands
                     DiffCommand.DiffWorkingWith(doc, now, palette.Selected?.Hash ?? now.Refs.ReadHead().Hash);
                 });
                 palette.DiffOtherClicked += (s, e) => PaletteAction.Run(doc, "CG_LOG So với commit khác",
-                    () => DiffCommand.DiffTwoCommits(doc, LocalRepo.Open(repoDir)));
+                    () => DiffCommand.DiffTwoCommits(doc, LocalRepo.Open(repoDir), palette.Selected?.Hash));
                 palette.RevertClicked += (s, ids) => PaletteAction.Run(doc, "CG_LOG Revert mục đã chọn",
                     () => RevertObjects(doc, LocalRepo.Open(repoDir), ids));
                 palette.Closed += (s, e) =>
@@ -93,7 +93,7 @@ namespace CadGit.AutoCAD.Commands
                         DocUiRegistry.ClearWhenShown(doc, ui.LogOverlay);
                     }
                     // Sự kiện chạy từ chính palette: giải phóng sau.
-                    UiThread.Post(palette.Dispose);
+                    PaletteAction.DisposeLater(palette);
                 };
                 palette.Show(entries);
             }
@@ -137,21 +137,22 @@ namespace CadGit.AutoCAD.Commands
             var diff = Diff.DiffSnapshots(from, to);
             var rows = new List<CommitRow>();
             var layerNames = new Dictionary<string, string>();
+            foreach (var pair in from.Layers)
+                layerNames[pair.Key] = pair.Value.Name;
             foreach (var pair in to.Layers)
                 layerNames[pair.Key] = pair.Value.Name;
+            string? NameOf(string? layer) =>
+                layer != null && layerNames.TryGetValue(layer, out string? found) && found != null ? found : layer;
             foreach (var change in diff.Changes)
             {
                 string key = change.NewLayer != null ? change.NewLayer : (change.OldLayer != null ? change.OldLayer : "?");
-                string name = key;
-                if (layerNames.TryGetValue(key, out string? found) && found != null) name = found;
-                string kind = change.Kind == ChangeKind.Add ? StatusKind.New
-                    : change.Kind == ChangeKind.Delete ? StatusKind.Deleted
-                    : change.Kind == ChangeKind.Move ? StatusKind.Moved : StatusKind.Modified;
+                string name = NameOf(key)!;
+                string kind = CommitDiffModel.StatusKindOf(change.Kind);
                 rows.Add(new CommitRow(
                     OidPrefix + change.Oid, kind,
                     Mapping.StatusPresentation.KindText(kind), name,
                     Mapping.StatusPresentation.OidShort(change.Oid),
-                    Mapping.StatusPresentation.Describe(kind, null, change.NewLayer, change.OldLayer),
+                    Mapping.StatusPresentation.Describe(kind, null, NameOf(change.NewLayer), NameOf(change.OldLayer)),
                     null, false, false));
             }
             palette.ShowChanges(rows);

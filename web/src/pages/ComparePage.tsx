@@ -3,7 +3,7 @@ import {Box, Heading, Text} from '@primer/react';
 import {useNavigate, useParams} from 'react-router-dom';
 
 import {ApiError} from '../api/client';
-import {commitRange, pageTotal, useBranches, useCompareSummary, useLayers, useRepo} from '../api/queries';
+import {commitRange, pageTotal, useBranches, useCommitDetail, useCompareSummary, useLayers, useRepo} from '../api/queries';
 import {CommitRow} from '../components/CommitRow';
 import {CommitGraphSlice} from '../components/CommitGraph';
 import {DiffView} from '../components/DiffView';
@@ -13,8 +13,9 @@ import {RepoTabsBar} from '../components/RepoTabsBar';
 import {EmptyState, ErrorState, LoadingState, NoAccessState} from '../components/states';
 import {useT} from '../i18n';
 import {aheadBehindText} from '../lib/aheadBehind';
+import {isFullHash} from '../lib/compareRange';
 import {layoutGraph} from '../lib/layoutGraph';
-import {splitUrlRange} from '../lib/parseRange';
+import {buildRange, splitUrlRange} from '../lib/parseRange';
 import {shortBranchName} from '../lib/modelProjection';
 import {hasPermissionAtLeast} from '../lib/permissions';
 import {OpenPullForm} from '../components/OpenPullForm';
@@ -46,6 +47,8 @@ export function ComparePage() {
   const summaryQuery = useCompareSummary(owner, repo, queryRange, repoQuery.isSuccess);
 
   const summary = summaryQuery.data;
+  const baseCommit = useCommitDetail(owner, repo, base, repoQuery.isSuccess && isFullHash(base), 1);
+  const headCommit = useCommitDetail(owner, repo, head, repoQuery.isSuccess && isFullHash(head), 1);
   const commits = useMemo(() => summary?.commits ?? [], [summary]);
   const layersOfHead = useLayers(owner, repo, head, repoQuery.isSuccess);
   const graph = useMemo(
@@ -75,13 +78,21 @@ export function ComparePage() {
     navigate(`/${owner}/${repo}/compare/${range}`);
   }
 
+  const baseName = refName(base);
+  const headName = refName(head);
+  // `head` nằm trọn trong lịch sử của `base`: so theo chiều này không có gì.
+  const headIsOlder = summary !== undefined && summary.ahead === 0 && summary.behind > 0;
+
   return (
     <Box>
       <RepoHeader repo={data} />
       <RepoTabsBar repo={data} current="branches" />
       <Box sx={{py: 3}}>
         <Heading as="h2" sx={{fontSize: 2, mb: 2}}>
-          {t('history.compare.heading', {base: shortBranchName(base), head: shortBranchName(head)})}
+          {t('history.compare.heading', {
+            base: headingName(base, baseCommit.data?.message),
+            head: headingName(head, headCommit.data?.message),
+          })}
         </Heading>
         <RefPicker
           key={queryRange}
@@ -115,9 +126,19 @@ export function ComparePage() {
             <Text sx={{fontSize: 1, display: 'block', mb: 2}}>
               {t('history.compare.fromMergeBase')} <Text className="mono">{summary.mergeBase.slice(0, 8)}</Text>
               {' · '}
-              {aheadBehindText(shortBranchName(head), shortBranchName(base), summary.ahead, summary.behind)}
+              {aheadBehindText(headName, baseName, summary.ahead, summary.behind)}
             </Text>
-            {commits.length > 0 && head !== base && hasPermissionAtLeast(data.myPermission, 'write') ? (
+            {summary.ahead > 0 && summary.behind > 0 ? (
+              <Text sx={{fontSize: 1, color: 'fg.muted', display: 'block', mb: 2}}>
+                {t('history.compare.divergedNote', {head: headName, base: baseName})}
+              </Text>
+            ) : null}
+            {commits.length > 0 &&
+            head !== base &&
+            // Pull request chỉ mở được giữa hai nhánh, không phải giữa hai commit.
+            !isFullHash(base) &&
+            !isFullHash(head) &&
+            hasPermissionAtLeast(data.myPermission, 'write') ? (
               <OpenPullForm
                 key={queryRange}
                 owner={data.owner.login}
@@ -147,10 +168,21 @@ export function ComparePage() {
                 </Box>
               </Box>
             ) : null}
-            {pageTotal(summary) === 0 ? (
+            {headIsOlder ? (
+              <EmptyState
+                title={t('history.compare.olderTitle', {head: headName, base: baseName})}
+                description={t('history.compare.olderDescription', {head: headName, base: baseName})}
+                action={{
+                  label: t('repo.refPicker.swap'),
+                  onClick: () => {
+                    applyRange(buildRange(head, base));
+                  },
+                }}
+              />
+            ) : pageTotal(summary) === 0 ? (
               <EmptyState
                 title={t('history.compare.noChangesTitle')}
-                description={t('history.compare.noChangesDescription', {base: shortBranchName(base), head: shortBranchName(head)})}
+                description={t('history.compare.noChangesDescription', {base: baseName, head: headName})}
               />
             ) : (
               <DiffView
@@ -172,4 +204,16 @@ export function ComparePage() {
 
 function firstLine(message: string): string {
   return message.split('\n')[0] ?? '';
+}
+
+/** Tên một vế trong câu chữ: mã băm đầy đủ rút còn 8 ký tự. */
+function refName(ref: string): string {
+  return isFullHash(ref) ? ref.slice(0, 8) : shortBranchName(ref);
+}
+
+/** Tên một vế ở tiêu đề: mã băm kèm dòng đầu lời nhắn commit. */
+function headingName(ref: string, message: string | undefined): string {
+  if (!isFullHash(ref) || message === undefined) return refName(ref);
+  const line = firstLine(message);
+  return `${refName(ref)} (${line.length > 50 ? `${line.slice(0, 49)}…` : line})`;
 }

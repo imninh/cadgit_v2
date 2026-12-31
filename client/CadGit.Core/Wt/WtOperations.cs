@@ -1,3 +1,4 @@
+using System;
 using Newtonsoft.Json.Linq;
 
 namespace CadGit.Core.Wt;
@@ -30,10 +31,19 @@ public sealed class WtOperation
     public string? Oid { get; }
     public string? Layer { get; }
     public string? Type { get; }
-    public JToken? Geom { get; }
+
+    /// <summary>
+    /// Hình của entity. Với thao tác dựng muộn (khối chèn) mỗi lần đọc dựng lại một
+    /// cây JSON mới và không giữ: nơi áp đọc một lần rồi dùng biến của mình.
+    /// </summary>
+    public JToken? Geom => _buildGeom == null ? _geom : _buildGeom();
+
     public JObject? Props { get; }
 
-    private WtOperation(string kind, string? key, LayerInfo? info, string? handle, string? oid, string? layer, string? type, JToken? geom, JObject? props)
+    private readonly JToken? _geom;
+    private readonly Func<JToken>? _buildGeom;
+
+    private WtOperation(string kind, string? key, LayerInfo? info, string? handle, string? oid, string? layer, string? type, JToken? geom, JObject? props, Func<JToken>? buildGeom = null)
     {
         Kind = kind;
         Key = key;
@@ -42,7 +52,8 @@ public sealed class WtOperation
         Oid = oid;
         Layer = layer;
         Type = type;
-        Geom = geom;
+        _geom = geom;
+        _buildGeom = buildGeom;
         Props = props;
     }
 
@@ -57,6 +68,14 @@ public sealed class WtOperation
 
     public static WtOperation Update(string handle, string oid, string layer, string type, JToken geom, JObject props)
         => new WtOperation(WtOperationKind.Update, null, null, handle, oid, layer, type, geom, props);
+
+    /// <summary>Như `Create`, `geom` dựng lại từ `buildGeom` mỗi lần đọc.</summary>
+    public static WtOperation Create(string oid, string layer, string type, Func<JToken> buildGeom, JObject props)
+        => new WtOperation(WtOperationKind.Create, null, null, null, oid, layer, type, null, props, buildGeom);
+
+    /// <summary>Như `Update`, `geom` dựng lại từ `buildGeom` mỗi lần đọc.</summary>
+    public static WtOperation Update(string handle, string oid, string layer, string type, Func<JToken> buildGeom, JObject props)
+        => new WtOperation(WtOperationKind.Update, null, null, handle, oid, layer, type, null, props, buildGeom);
 
     public static WtOperation ChangeLayer(string handle, string oid, string newLayer)
         => new WtOperation(WtOperationKind.ChangeLayer, null, null, handle, oid, newLayer, null, null, null);

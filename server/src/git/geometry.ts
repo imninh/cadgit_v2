@@ -5,7 +5,10 @@
  * Kiểu không hiển thị được (ví dụ `Hatch`) thì **không** có dòng.
  */
 
-import { blobToFeature } from '@cadgit/core';
+import { blobToFeature, type Geometry } from '@cadgit/core';
+import type { Pool, PoolClient } from 'pg';
+
+import type { WireObject } from './validate.js';
 
 /** Hình học và bbox của một blob. */
 export interface BlobGeometry {
@@ -27,6 +30,14 @@ function collectPositions(
   }
 }
 
+/** Tọa độ của hình; khối chèn thì của mọi phần. */
+function positionsOf(geometry: Geometry): number[][] {
+  const out: number[][] = [];
+  const members = geometry.type === 'GeometryCollection' ? geometry.geometries : [geometry];
+  for (const member of members) collectPositions(member.coordinates, out);
+  return out;
+}
+
 /**
  * Tính hình hiển thị của một blob.
  *
@@ -45,8 +56,7 @@ export function geometryForBlob(
   }
   if (feature === null) return undefined;
 
-  const positions: number[][] = [];
-  collectPositions((feature.geometry as { coordinates?: unknown }).coordinates, positions);
+  const positions = positionsOf(feature.geometry);
   if (positions.length === 0) return undefined;
 
   let minX = Number.POSITIVE_INFINITY;
@@ -66,4 +76,51 @@ export function geometryForBlob(
     geojson: JSON.stringify(feature.geometry),
     bbox: [minX, minY, maxX, maxY],
   };
+}
+
+/**
+ * Ghi hình hiển thị của nhiều blob trong ít lệnh SQL. Chỉ blob hiển
+ * thị được mới có dòng; lô 500 dòng để số tham số còn xa giới hạn của PostgreSQL.
+ */
+export async function writeGeometries(
+  client: Pool | PoolClient,
+  repoId: number,
+  objects: readonly WireObject[],
+): Promise<void> {
+  const hashes: string[] = [];
+  const geojsons: string[] = [];
+  const x1: number[] = [];
+  const y1: number[] = [];
+  const x2: number[] = [];
+  const y2: number[] = [];
+  for (const object of objects) {
+    const geometry = geometryForBlob(object.hash, '', object.body);
+    if (geometry === undefined) continue;
+    hashes.push(object.hash);
+    geojsons.push(geometry.geojson);
+    x1.push(geometry.bbox[0]);
+    y1.push(geometry.bbox[1]);
+    x2.push(geometry.bbox[2]);
+    y2.push(geometry.bbox[3]);
+  }
+  const chunk = 500;
+  for (let start = 0; start < hashes.length; start += chunk) {
+    await client.query(
+      `INSERT INTO blob_geom (repo_id, hash, geom, bbox)
+       SELECT $1, t.hash, ST_GeomFromGeoJSON(t.geojson),
+              ST_MakeEnvelope(t.x1, t.y1, t.x2, t.y2, 0)
+         FROM unnest($2::text[], $3::text[], $4::float8[], $5::float8[], $6::float8[], $7::float8[])
+              AS t(hash, geojson, x1, y1, x2, y2)
+       ON CONFLICT (repo_id, hash) DO NOTHING`,
+      [
+        repoId,
+        hashes.slice(start, start + chunk),
+        geojsons.slice(start, start + chunk),
+        x1.slice(start, start + chunk),
+        y1.slice(start, start + chunk),
+        x2.slice(start, start + chunk),
+        y2.slice(start, start + chunk),
+      ],
+    );
+  }
 }

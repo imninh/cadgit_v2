@@ -1,5 +1,5 @@
 /**
- * Sinh vector đối chiếu ngẫu nhiên C# ↔ TypeScript (tiêu chí T2).
+ * Sinh vector đối chiếu ngẫu nhiên C# ↔ TypeScript.
  *
  * - Seed cố định (mulberry32): chạy lại ra đúng file cũ (kiểm tra ở tiêu chí).
  * - `entities-fuzz.json`: ≥ 400 ca `{name, in, body, hash}` do core-ts tính,

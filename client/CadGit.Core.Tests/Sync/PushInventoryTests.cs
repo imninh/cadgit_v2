@@ -15,7 +15,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Sync;
 
-/// <summary>push chỉ hỏi server về object khác với commit cha; sau push server có đủ mọi object.</summary>
+/// <summary>Push chỉ hỏi server về object khác với commit cha; sau push server có đủ mọi object.</summary>
 public class PushInventoryTests : RepoTestBase
 {
     private static readonly CommitAuthor Author = new CommitAuthor(1, "a");

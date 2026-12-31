@@ -9,7 +9,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Repo;
 
-/// <summary>tên nhánh không lưu được cùng lúc (6), object hỏng được ghi lại (8), đổi tên và khóa (12).</summary>
+/// <summary>Tên nhánh không lưu được cùng lúc, object hỏng được ghi lại, đổi tên và khóa.</summary>
 public class PreSubmitRepoTests : RepoTestBase
 {
     private static readonly string H1 = new string('1', 64);
@@ -20,7 +20,6 @@ public class PreSubmitRepoTests : RepoTestBase
     private string ObjectPath(string hash) =>
         Path.Combine(RepoDir(), "objects", hash.Substring(0, 2), hash.Substring(2) + ".json");
 
-    // ---------------------------------------------------------------- mục 6
 
     [Theory]
     [InlineData("main", "Main")]
@@ -28,7 +27,7 @@ public class PreSubmitRepoTests : RepoTestBase
     [InlineData("dev/x", "dev")]
     [InlineData("Dev/x", "dev/x/y")]
     [InlineData("Dev/x", "dev/y")]
-    public void M6_TenNhanhDungDo_BaoCaHaiTen_KhongGhiDe(string existing, string added)
+    public void TenNhanhDungDo_BaoCaHaiTen_KhongGhiDe(string existing, string added)
     {
         var refs = Opened().Refs;
         refs.WriteBranch(existing, H1, "co truoc");
@@ -48,7 +47,7 @@ public class PreSubmitRepoTests : RepoTestBase
     }
 
     [Fact]
-    public void M6_XoaNhanhTrongThuMuc_RoiTaoNhanhCungTenThuMuc()
+    public void XoaNhanhTrongThuMuc_RoiTaoNhanhCungTenThuMuc()
     {
         var refs = Opened().Refs;
         refs.WriteBranch("dev/x", H1, "co truoc");
@@ -62,14 +61,13 @@ public class PreSubmitRepoTests : RepoTestBase
         Assert.Equal(H2, refs.ReadBranch("cu"));
     }
 
-    // ---------------------------------------------------------------- mục 8
 
     [Theory]
     [InlineData("rong")]
     [InlineData("so khong")]
     [InlineData("cat cut")]
     [InlineData("sai mot ky tu")]
-    public void M8_ObjectHong_PutGhiLaiNoiDungDung(string damage)
+    public void ObjectHong_PutGhiLaiNoiDungDung(string damage)
     {
         const string body = "{\"n\":7,\"t\":\"p\",\"v\":1}";
         var store = Opened().Objects;
@@ -90,7 +88,7 @@ public class PreSubmitRepoTests : RepoTestBase
     }
 
     [Fact]
-    public void M8_TepObjectRong_KhongTinhLaDaCo()
+    public void TepObjectRong_KhongTinhLaDaCo()
     {
         var store = Opened().Objects;
         var hash = store.Put(ObjectKind.Blob, "{\"n\":8,\"t\":\"p\",\"v\":1}");
@@ -98,10 +96,9 @@ public class PreSubmitRepoTests : RepoTestBase
         Assert.False(store.Has(hash));
     }
 
-    // ---------------------------------------------------------------- mục 12
 
     [Fact]
-    public void M12_DoiTen_ThuLaiKhiBiTuChoiTruyCapTamThoi()
+    public void DoiTen_ThuLaiKhiBiTuChoiTruyCapTamThoi()
     {
         var retry = typeof(LocalRepo).Assembly.GetType("CadGit.Core.Repo.AtomicFile")!
             .GetMethod("Retry", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
@@ -122,7 +119,7 @@ public class PreSubmitRepoTests : RepoTestBase
     }
 
     [Fact]
-    public async Task M12_KhoaKho_KhongPhanBietHoaThuongCuaDuongDan()
+    public async Task KhoaKho_KhongPhanBietHoaThuongCuaDuongDan()
     {
         var dir = RepoDir("Ban Ve.cadgit");
         using (RepoLock.Acquire(dir, TimeSpan.FromSeconds(5)))

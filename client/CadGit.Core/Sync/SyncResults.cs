@@ -112,7 +112,8 @@ public sealed class MergeSession
 
     /// <summary>
     /// Tải phiên merge đang dở từ kho (null khi không merge).
-    /// Gốc chung tính lại từ đồ thị (khớp lần merge ban đầu).
+    /// Gốc chung tính lại từ đồ thị (khớp lần merge ban đầu). `Conflicts` không gồm mục mà bản cũ
+    /// ghi là xung đột nhưng nay tự gộp nội dung được; lần giải hay hoàn tất tới sẽ áp bản gộp.
     /// </summary>
     public static MergeSession? Load(Repo.LocalRepo repo)
     {
@@ -126,7 +127,7 @@ public sealed class MergeSession
             mergeBase ?? EmptySnapshotRoot(repo),
             headHash,
             theirs,
-            repo.ReadConflicts(),
+            SyncService.WithoutMergeable(repo, repo.ReadConflicts()),
             ProgressOf(repo, headHash, theirs)?.Resolutions);
     }
 

@@ -1,4 +1,4 @@
-/** bộ nhớ và giới hạn việc cùng lúc khi tính `mergeable`. Không cần DB. */
+/** Bộ nhớ và giới hạn việc cùng lúc khi tính `mergeable`. Không cần DB. */
 
 import { describe, expect, it } from 'vitest';
 

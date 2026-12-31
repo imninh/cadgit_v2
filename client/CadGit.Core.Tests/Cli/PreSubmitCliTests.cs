@@ -16,7 +16,7 @@ namespace CadGit.Core.Tests.Cli
     {
     }
 
-    /// <summary>`revert` không tham số (7), tham số lạ (7), `--select` trước `-m` và clone hỏng giữa chừng (11).</summary>
+    /// <summary>`revert` không tham số, tham số lạ, `--select` trước `-m` và clone hỏng giữa chừng.</summary>
     [Collection("cli-env")]
     public class PreSubmitCliTests : IDisposable
     {
@@ -98,7 +98,7 @@ namespace CadGit.Core.Tests.Cli
             JArray.Parse(Run("status", "--json").Out).Select(i => (string)i["id"]!).ToArray();
 
         [Fact]
-        public void M7_Revert_KhongThamSo_KhongBoGi_ExitKhac0()
+        public void Revert_KhongThamSo_KhongBoGi_ExitKhac0()
         {
             CommittedTwoLines();
             MoveBoth();
@@ -142,7 +142,7 @@ namespace CadGit.Core.Tests.Cli
         [InlineData("revert", "--all")]
         [InlineData("license")]
         [InlineData("help")]
-        public void M7_ThamSoLa_BiTuChoi_NeuTen(params string[] command)
+        public void ThamSoLa_BiTuChoi_NeuTen(params string[] command)
         {
             CommittedTwoLines();
             MoveBoth();
@@ -165,14 +165,14 @@ namespace CadGit.Core.Tests.Cli
         [InlineData("log", "--limit", "muoi")]
         [InlineData("commit", "--select", "x", "-m")]
         [InlineData("init", "--units")]
-        public void M7_ThieuHoacSaiGiaTri_BiTuChoi(params string[] args)
+        public void ThieuHoacSaiGiaTri_BiTuChoi(params string[] args)
         {
             CommittedTwoLines();
             Assert.NotEqual(0, Run(args).Code);
         }
 
         [Fact]
-        public void M11_Select_TruocM_KhongNuotLoiNhan()
+        public void Select_TruocM_KhongNuotLoiNhan()
         {
             CommittedTwoLines();
             MoveBoth();
@@ -189,7 +189,7 @@ namespace CadGit.Core.Tests.Cli
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public async Task M11_CloneHongGiuaChung_KhongDeLaiGi_ChayLaiDuoc(bool directoryMode)
+        public async Task CloneHongGiuaChung_KhongDeLaiGi_ChayLaiDuoc(bool directoryMode)
         {
             using var listener = new HttpListener();
             int port = FreePort();

@@ -139,7 +139,7 @@ public class CadGitClient : IDisposable
         return DtoReader.ReadList<ObjectHistoryEntry>(body, "GET /objects/{oid}/history");
     }
 
-    /// <summary>Cờ "cần xem lại" đang mở của kho bản vẽ (`GET .../impact-flags`, P7-07, cho CG_PULL).</summary>
+    /// <summary>Cờ "cần xem lại" đang mở của kho bản vẽ (`GET .../impact-flags`, cho CG_PULL).</summary>
     public virtual async System.Threading.Tasks.Task<ImpactFlagList> GetImpactFlagsAsync(string owner, string repo, CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
     {
         var body = await GetAsync("repos/" + Encode(owner) + "/" + Encode(repo) + "/impact-flags?state=open&limit=5000", ct, progress, "has").ConfigureAwait(false);
@@ -401,17 +401,17 @@ public class CadGitClient : IDisposable
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 // Timeout của HttpClient (không phải hủy từ token).
-                if (attempt >= attempts) throw new CadGitApiException(0, "timeout", "het thoi gian cho phan hoi");
+                if (attempt >= attempts) throw new CadGitApiException(0, "timeout", "hết thời gian chờ phản hồi");
                 await DelayBackoff(attempt, ct).ConfigureAwait(false);
                 continue;
             }
             catch (OperationCanceledException)
             {
-                throw new CadGitApiException(0, "cancelled", "da huy bo");
+                throw new CadGitApiException(0, "cancelled", "đã hủy bỏ");
             }
             catch (HttpRequestException ex)
             {
-                if (attempt >= attempts) throw new CadGitApiException(0, "network_error", "loi mang: " + ex.Message);
+                if (attempt >= attempts) throw new CadGitApiException(0, "network_error", "lỗi mạng: " + ex.Message);
                 await DelayBackoff(attempt, ct).ConfigureAwait(false);
                 continue;
             }
@@ -455,7 +455,7 @@ public class CadGitClient : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException)
         {
-            return new CadGitApiException(status, "http_" + status, "loi HTTP " + status);
+            return new CadGitApiException(status, "http_" + status, "lỗi HTTP " + status);
         }
         try
         {
@@ -466,7 +466,7 @@ public class CadGitClient : IDisposable
                 string code = errorObj["code"] is JValue codeValue && codeValue.Type == JTokenType.String
                     ? (string)codeValue.Value! : "http_" + status;
                 string message = errorObj["message"] is JValue messageValue && messageValue.Type == JTokenType.String
-                    ? (string)messageValue.Value! : "loi HTTP " + status;
+                    ? (string)messageValue.Value! : "lỗi HTTP " + status;
                 var details = errorObj["details"];
                 if (code == "non_fast_forward" && status == 409)
                 {
@@ -481,7 +481,7 @@ public class CadGitClient : IDisposable
         catch (JsonException)
         {
         }
-        return new CadGitApiException(status, "http_" + status, "loi HTTP " + status + (text.Length > 0 ? ": " + text : string.Empty));
+        return new CadGitApiException(status, "http_" + status, "lỗi HTTP " + status + (text.Length > 0 ? ": " + text : string.Empty));
     }
 }
 

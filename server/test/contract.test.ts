@@ -1,7 +1,7 @@
 /**
  * Contract test: đảm bảo `spec/openapi.yaml` khớp code.
  *
- * (a) Mọi route Express (trừ phần `x-phase: P7`) có trong `openapi.yaml` và
+ * (a) Mọi route Express (trừ path đánh dấu `x-phase`) có trong `openapi.yaml` và
  *     ngược lại (so cả phương thức và đường dẫn).
  * (b) Với mỗi nhóm endpoint đại diện, phản hồi thật hợp lệ theo schema
  *     (dùng `ajv` + `@apidevtools/swagger-parser`).
@@ -117,10 +117,10 @@ function collectOpenApiRoutes(spec: unknown): Set<string> {
 }
 
 /**
- * Các path có `x-phase` (P7, hoặc task P6 đã có đặc tả nhưng chưa làm) — loại khỏi so sánh.
- * Task cài route thì xóa dòng `x-phase` của path đó trong openapi.yaml.
+ * Các path có `x-phase` (đã có đặc tả nhưng chưa làm) — loại khỏi so sánh.
+ * Khi cài route thì xóa dòng `x-phase` của path đó trong openapi.yaml.
  */
-function p7Paths(spec: unknown): Set<string> {
+function unimplementedPaths(spec: unknown): Set<string> {
   const result = new Set<string>();
   const paths = (spec as { paths?: Record<string, { 'x-phase'?: string } & Record<string, unknown>> }).paths ?? {};
   for (const [path, value] of Object.entries(paths)) {
@@ -165,7 +165,7 @@ describe('contract', () => {
     );
     expressRoutes = collectExpressRoutes(app);
     const allOpenApi = collectOpenApiRoutes(spec);
-    const p7 = p7Paths(spec);
+    const p7 = unimplementedPaths(spec);
     openApiRoutes = new Set<string>();
     for (const route of allOpenApi) {
       const path = route.split(' ').slice(1).join(' ');
@@ -175,7 +175,7 @@ describe('contract', () => {
   });
 
   // ---------------------------------------------------------------- (a)
-  it('moi route Express (tru P7) co trong openapi.yaml', () => {
+  it('moi route Express (tru path danh dau x-phase) co trong openapi.yaml', () => {
     const missing: string[] = [];
     for (const route of expressRoutes) {
       if (!openApiRoutes.has(route)) missing.push(route);
@@ -183,7 +183,7 @@ describe('contract', () => {
     expect(missing, `route Express khong co trong openapi: ${missing.join(', ')}`).toEqual([]);
   });
 
-  it('moi route openapi.yaml (tru P7) co trong Express', () => {
+  it('moi route openapi.yaml (tru path danh dau x-phase) co trong Express', () => {
     const missing: string[] = [];
     for (const route of openApiRoutes) {
       if (!expressRoutes.has(route)) missing.push(route);
@@ -192,7 +192,7 @@ describe('contract', () => {
   });
 
   // ---------------------------------------------------------------- (b)
-  it('phan hoi hop le theo schema (endpoint dai dien + 4xx + dang ky/oauth/P3-13)', async () => {
+  it('phan hoi hop le theo schema (endpoint dai dien + 4xx + dang ky/oauth)', async () => {
     const { OIDS } = await import('./readFixtures.js');
 
     const responses: Array<{ method: string; path: string; status: number; body: unknown }> = [];
@@ -228,6 +228,10 @@ describe('contract', () => {
       .set('Cookie', cookie);
     expect((identified.body as { objects: unknown[] }).objects.length).toBeGreaterThan(0);
     record('GET', '/repos/{owner}/{repo}/identify', identified.status, identified.body);
+
+    const tileObjects = await request(app).get('/api/v1/repos/chu/repo/raster/10/0/0/objects').set('Cookie', cookie);
+    expect((tileObjects.body as { objects: unknown[] }).objects.length).toBeGreaterThan(0);
+    record('GET', '/repos/{owner}/{repo}/raster/{z}/{x}/{y}/objects', tileObjects.status, tileObjects.body);
 
     const stats = await request(app).get('/api/v1/repos/chu/repo/stats').set('Cookie', cookie);
     record('GET', '/repos/{owner}/{repo}/stats', stats.status, stats.body);
@@ -485,6 +489,6 @@ describe('contract', () => {
     }
 
     expect(errors, errors.join('\n')).toEqual([]);
-    expect(responses.length).toBe(42);
+    expect(responses.length).toBe(43);
   });
 });

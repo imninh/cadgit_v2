@@ -10,8 +10,8 @@
 export const DEMO_LOGINS: readonly string[] = ['seedadmin', 'tham-do', 'thiet-ke', 'quan-ly', 'mo-than-a'];
 
 /**
- * Kho có trong gói, dạng `chủ/kho`. DB demo còn có kho tạm do bộ kiểm trong
- * AutoCAD tạo rồi xóa, nên phải kể tên.
+ * Kho có trong gói, dạng `chủ/kho` **theo tên ở DB nguồn**. DB demo còn có kho
+ * tạm do bộ kiểm trong AutoCAD tạo rồi xóa, nên phải kể tên.
  */
 export const DEMO_REPOS: readonly string[] = [
   'mo-than-a/hien-trang',
@@ -19,6 +19,21 @@ export const DEMO_REPOS: readonly string[] = [
   'mo-than-a/du-an',
   'tham-do/pr-thu-p7-02',
 ];
+
+/** Kho mang tên khác trong gói so với DB nguồn. */
+const DEMO_REPO_RENAMES: Readonly<Record<string, { readonly name: string; readonly description: string }>> = {
+  'pr-thu-p7-02': {
+    name: 'khao-sat-diem',
+    description: 'Khảo sát điểm (dữ liệu thử cho giao diện pull request)',
+  },
+};
+
+/** Đổi tên một dòng bảng `repos` (JSON một dòng) trước khi ghi vào gói; dòng khác giữ nguyên văn. */
+export function renameDemoRepoRow(line: string): string {
+  const row = JSON.parse(line) as { name: string; description: string };
+  const rename = DEMO_REPO_RENAMES[row.name];
+  return rename === undefined ? line : JSON.stringify({ ...row, ...rename });
+}
 
 export interface DemoTable {
   readonly name: string;

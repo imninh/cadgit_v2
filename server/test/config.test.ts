@@ -87,7 +87,7 @@ describe('loadConfig', () => {
   });
 });
 
-describe('DATABASE_URL (PaaS, P9-01)', () => {
+describe('DATABASE_URL (PaaS)', () => {
   it('thang bo DB_* khi co DATABASE_URL', () => {
     const config = loadConfig({
       ...VALID,

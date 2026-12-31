@@ -2,7 +2,7 @@ import type OlMap from 'ol/Map';
 import type Feature from 'ol/Feature';
 import type {Geometry} from 'ol/geom';
 import type Circle from 'ol/geom/Circle';
-import type {GeometryCollection} from 'ol/geom';
+import GeometryCollection from 'ol/geom/GeometryCollection';
 import type LineString from 'ol/geom/LineString';
 import type MultiLineString from 'ol/geom/MultiLineString';
 import type MultiPoint from 'ol/geom/MultiPoint';
@@ -71,16 +71,21 @@ function drawSpec(ctx: CanvasRenderingContext2D, map: OlMap, spec: HighlightSpec
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.setLineDash(spec.dash ?? []);
-  ctx.beginPath();
-  const result = traceGeometry(ctx, map, spec.feature.getGeometry());
-  if (result.stroked) {
-    ctx.stroke();
-    if (spec.closed === true || result.fillable) {
-      ctx.fill('evenodd');
-    }
-  }
+  const geometry = spec.feature.getGeometry();
+  if (geometry instanceof GeometryCollection) {
+    // Khối chèn: mỗi phần một đường vẽ riêng. `closed` là của cả khối, không áp cho từng phần.
+    for (const part of geometry.getGeometriesArrayRecursive()) drawShape(ctx, map, part, false);
+  } else drawShape(ctx, map, geometry, spec.closed === true);
   ctx.restore();
   if (spec.marker === true) drawWarningMarker(ctx, map, spec);
+}
+
+function drawShape(ctx: CanvasRenderingContext2D, map: OlMap, geometry: Geometry | undefined, closed: boolean): void {
+  ctx.beginPath();
+  const result = traceGeometry(ctx, map, geometry);
+  if (!result.stroked) return;
+  ctx.stroke();
+  if (closed || result.fillable) ctx.fill('evenodd');
 }
 
 /** Tam giác cảnh báo cỡ 16 px đặt ở tâm khung của hình. */
@@ -177,17 +182,6 @@ function traceGeometry(
       ctx.arc(center[0] ?? 0, center[1] ?? 0, radius, 0, Math.PI * 2);
     }
     return {stroked: true, fillable: true};
-  }
-  if (type === 'GeometryCollection') {
-    const geometries = (geometry as GeometryCollection).getGeometries();
-    let stroked = false;
-    let fillable = false;
-    for (const child of geometries) {
-      const result = traceGeometry(ctx, map, child);
-      stroked = stroked || result.stroked;
-      fillable = fillable || result.fillable;
-    }
-    return {stroked, fillable};
   }
   return {stroked: false, fillable: false};
 }

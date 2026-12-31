@@ -7,7 +7,7 @@ import {useCreatePull} from '../api/pullQueries';
 import {apiErrorText, useT} from '../i18n';
 
 /**
- * Form mở pull request từ trang so sánh (quy tắc giao diện §7.1, github.com
+ * Form mở pull request từ trang so sánh (github.com
  * "Create pull request"). Chỉ hiện khi có quyền Write; giữ nguyên nội dung khi
  * lỗi; nút bị khóa trong lúc gửi để không tạo trùng.
  */

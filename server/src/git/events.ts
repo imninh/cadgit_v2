@@ -1,8 +1,7 @@
 /**
  * Ghi sự kiện (`events`).
  *
- * Ở task này chỉ ghi `push` / `branch_create` / `branch_delete`; ghi đủ và API đọc
- * làm ở P3-10. Sự kiện `push` (nhánh mặc định), `pull_open`, `pull_merge` còn sinh
+ * Phần này ghi `push` / `branch_create` / `branch_delete`. Sự kiện `push` (nhánh mặc định), `pull_open`, `pull_merge` còn sinh
  * thông báo.
  */
 

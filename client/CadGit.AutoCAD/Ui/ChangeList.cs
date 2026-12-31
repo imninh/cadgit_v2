@@ -57,6 +57,9 @@ namespace CadGit.AutoCAD.Ui
         /// <summary>Bấm đúp (hoặc chọn rồi bấm đúp) một dòng; tham số là `ChangeListRow.Value`.</summary>
         public event EventHandler<string>? RowActivated;
 
+        /// <summary>Chọn một dòng (bấm một lần hoặc phím mũi tên); tham số là `ChangeListRow.Value`.</summary>
+        public event EventHandler<string>? RowSelected;
+
         public ChangeList()
         {
             View = View.Details;
@@ -209,13 +212,25 @@ namespace CadGit.AutoCAD.Ui
             Activate(SelectedIndices[0]);
         }
 
+        protected override void OnSelectedIndexChanged(EventArgs e)
+        {
+            base.OnSelectedIndexChanged(e);
+            if (SelectedIndices.Count == 0) return;
+            string? value = ValueAt(SelectedIndices[0]);
+            if (value != null) RowSelected?.Invoke(this, value);
+        }
+
         /// <summary>Bấm đúp dòng đang hiện thứ `index` (`CG_SELFTEST` gọi thẳng).</summary>
         internal void Activate(int index)
         {
-            if (VirtualMode) index = _display[index];
-            if (index < 0 || index >= _rows.Count) return;
-            string? value = _rows[index].Value;
+            string? value = ValueAt(index);
             if (value != null) RowActivated?.Invoke(this, value);
+        }
+
+        private string? ValueAt(int index)
+        {
+            if (VirtualMode) index = _display[index];
+            return index < 0 || index >= _rows.Count ? null : _rows[index].Value;
         }
 
         protected override void Dispose(bool disposing)

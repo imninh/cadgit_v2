@@ -1,4 +1,4 @@
-/** nén phản hồi JSON và MVT, không nén PNG. */
+/** Nén phản hồi JSON và MVT, không nén PNG. */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Express } from 'express';
@@ -11,7 +11,7 @@ import { createRepo } from '../src/repos/repository.js';
 import { commitOf, lineBlobs, oidAt, REPO_URL, setRef, upload } from './bigDrawing.js';
 import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
-describe('nen phan hoi (P3-16, C9)', () => {
+describe('nen phan hoi', () => {
   let pool: Pool;
   let app: Express;
   let cookie: string;

@@ -1,4 +1,4 @@
-/** quyền xem kho tổ chức, giới hạn đăng nhập, sửa kho, site admin cuối, đua PR, gửi mail lỗi, `\u0000`, dữ liệu hỏng. */
+/** Quyền xem kho tổ chức, giới hạn đăng nhập, sửa kho, site admin cuối, đua PR, gửi mail lỗi, `\u0000`, dữ liệu hỏng. */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
@@ -53,7 +53,7 @@ async function made(response: request.Test): Promise<request.Response> {
   return result;
 }
 
-describe('kho cua to chuc (muc 5)', () => {
+describe('kho cua to chuc', () => {
   it('chi liet ke kho nguoi goi doc duoc; so truy van khong tang theo so kho', async () => {
     const owner = await userOf('chu');
     const outsider = await userOf('ngoai');
@@ -86,7 +86,7 @@ describe('kho cua to chuc (muc 5)', () => {
   });
 });
 
-describe('gioi han dang nhap sai (muc 6)', () => {
+describe('gioi han dang nhap sai', () => {
   it('qua gioi han thi mat khau dung cung 429, ke ca khi gui cung luc; het cua so thi vao duoc', async () => {
     await createTestUser(pool, { login: 'bido', password: PASSWORD });
     const login = (password: string) =>
@@ -127,7 +127,7 @@ describe('gioi han dang nhap sai (muc 6)', () => {
   });
 });
 
-describe('sua kho ban ve (muc 7)', () => {
+describe('sua kho ban ve', () => {
   it('ten trung 409, ten sai 422', async () => {
     const { cookie } = await userOf('chu');
     for (const name of ['repo', 'da-co']) await made(post(cookie, '/repos', { name, units: 'm', visibility: 'private' }));
@@ -165,7 +165,7 @@ describe('sua kho ban ve (muc 7)', () => {
   });
 });
 
-describe('site admin cuoi cung va ten hien thi (muc 10, 11)', () => {
+describe('site admin cuoi cung va ten hien thi', () => {
   it('khong khoa, khong ha quyen, khong tu xoa duoc site admin cuoi cung', async () => {
     const admin = await userOf('sep', { isSiteAdmin: true });
     for (const body of [{ disabled: true }, { isSiteAdmin: false }]) {
@@ -202,7 +202,7 @@ describe('site admin cuoi cung va ten hien thi (muc 10, 11)', () => {
   });
 });
 
-describe('quyen team tren kho ngoai to chuc (muc 12)', () => {
+describe('quyen team tren kho ngoai to chuc', () => {
   it('kho khong doc duoc: 404 giong kho khong ton tai; kho doc duoc: 422', async () => {
     const owner = await userOf('chu');
     const other = await userOf('nguoi-khac');
@@ -225,7 +225,7 @@ describe('quyen team tren kho ngoai to chuc (muc 12)', () => {
   });
 });
 
-describe('gui mail (muc 14)', () => {
+describe('gui mail', () => {
   it('doi email: qua 5 lan mot gio thi 429', async () => {
     const { cookie } = await userOf('doi');
     const change = () => patch(cookie, '/me/email', { email: 'moi@example.test', password: 'sai-mat-khau' });
@@ -281,7 +281,7 @@ describe('du lieu ban ve', () => {
   }
   const get = (path: string) => request(app).get(`${REPO_URL}${path}`).set('Cookie', cookie);
 
-  it('mot object chua \\u0000 khong lam hong route doc nao (muc 15)', async () => {
+  it('mot object chua \\u0000 khong lam hong route doc nao', async () => {
     const odd = { color: 'aci:1', linetype: 'la\\u0000', lineweight: 'bylayer' };
     const line = lineEntity(0, 0, 100, 100) as Record<string, unknown>;
     const first = await push('main', [blobOf(lineEntity(0, 0, 50, 50))]);
@@ -308,7 +308,7 @@ describe('du lieu ban ve', () => {
     }
   });
 
-  it('bieu thuc SQL doc props giu nguyen dau gach cheo (muc 15)', async () => {
+  it('bieu thuc SQL doc props giu nguyen dau gach cheo', async () => {
     const read = async (linetype: string) => {
       const { body } = blobOf({ ...(lineEntity(0, 0, 1, 1) as object), props: { color: 'bylayer', linetype, lineweight: 'bylayer' } });
       const result = await pool.query<{ linetype: string; type: string }>(
@@ -329,7 +329,7 @@ describe('du lieu ban ve', () => {
     return base;
   }
 
-  it('PR thu gop hong tra mergeable null, danh sach va dashboard van chay (muc 16)', async () => {
+  it('PR thu gop hong tra mergeable null, danh sach va dashboard van chay', async () => {
     const base = await twoBranches();
     const commit = commitOf({ authorId, layers: [{ name: 'A', objects: [[oidAt(9), blobOf(lineEntity(0, 0, 9, 9)).hash]] }], parents: [base], message: 'hong' });
     await upload(app, cookie, [blobOf(lineEntity(0, 0, 9, 9)), ...commit.objects]);
@@ -351,7 +351,7 @@ describe('du lieu ban ve', () => {
     }
   });
 
-  it('dong PR trong luc merge dang chay: PR van la merged (muc 9)', async () => {
+  it('dong PR trong luc merge dang chay: PR van la merged', async () => {
     await twoBranches();
     const client = await pool.connect();
     try {

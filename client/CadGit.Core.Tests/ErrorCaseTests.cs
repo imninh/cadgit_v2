@@ -7,7 +7,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests;
 
-/// <summary>Mỗi dòng A → H ở bảng lỗi P2-01b là một test riêng.</summary>
+/// <summary>Mỗi dòng A → H ở bảng lỗi là một test riêng.</summary>
 public class ErrorCaseTests
 {
     private static JToken ParseSafe(string json)

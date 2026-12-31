@@ -1,0 +1,1716 @@
+[
+  {
+    "name": "block-part-line",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Line\",\"0\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "82b6fb37fde2ea7e5dfbce5c7f636025fe704b520646f30d8069a328f624c83c"
+  },
+  {
+    "name": "block-part-point",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Point",
+            "0",
+            {
+              "position": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Point\",\"0\",{\"position\":[1000000,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "d6621d82416f4b0bb08bcab52f25e46ba2ea12772c9f4bd0edd7940701d958a0"
+  },
+  {
+    "name": "block-part-circle",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+  },
+  {
+    "name": "block-part-arc",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Arc",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 1,
+              "startAngle": -1.5707963267948966,
+              "endAngle": 3.141592653589793
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Arc\",\"0\",{\"center\":[0,0,0],\"endAngle\":3141592654,\"radius\":1000000,\"startAngle\":4712388980},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "c0d756332238fb7ef514d0c5e2401c9afd879f4f1b35885a75ccde82b530719f"
+  },
+  {
+    "name": "block-part-ellipse",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Ellipse",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "majorAxis": [
+                2,
+                0,
+                0
+              ],
+              "radiusRatio": 0.5,
+              "startParam": 0,
+              "endParam": 6.283185307179586
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Ellipse\",\"0\",{\"center\":[0,0,0],\"closed\":true,\"majorAxis\":[2000000,0,0],\"radiusRatio\":500000000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "52f214f49424e0e3d49fc9795f2deb25765f0e36d450f6d599d58377f4bf9d93"
+  },
+  {
+    "name": "block-part-lwpolyline",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "LWPolyline",
+            "0",
+            {
+              "vertices": [
+                [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  2,
+                  0,
+                  1,
+                  0.1,
+                  0.1
+                ],
+                [
+                  2,
+                  1,
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "closed": true,
+              "elevation": 0
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"LWPolyline\",\"0\",{\"closed\":true,\"vertices\":[[0,0,0,0,0],[2000000,0,1000000000,100000,100000],[2000000,1000000,0,0,0]]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "5589add2ab76c786f11aaaa0e322dc4aa320a2ef419c6cbac53663bfaa400146"
+  },
+  {
+    "name": "block-part-polyline2d",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Polyline2d",
+            "0",
+            {
+              "vertices": [
+                [
+                  0,
+                  0,
+                  0.5
+                ],
+                [
+                  2,
+                  0,
+                  0
+                ]
+              ],
+              "elevation": 1.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Polyline2d\",\"0\",{\"elevation\":1500000,\"vertices\":[[0,0,500000000],[2000000,0,0]]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "3aa99f9ca4e24d1e2d36eae21e2e8abbab500e81c942245788b04a6fc9356e33"
+  },
+  {
+    "name": "block-part-polyline3d",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Polyline3d",
+            "0",
+            {
+              "vertices": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "closed": false
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Polyline3d\",\"0\",{\"vertices\":[[0,0,0],[1000000,1000000,1000000]]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "0a7c2a321e02791ba4f3686bbc7f7b7bb0d70a972e038f70c7d09971c9484776"
+  },
+  {
+    "name": "block-part-text",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Text",
+            "0",
+            {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "height": 2.5,
+              "rotation": 0,
+              "contents": "Cây số 1",
+              "style": "Standard",
+              "widthFactor": 1,
+              "hAlign": 1,
+              "alignPoint": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Text\",\"0\",{\"alignPoint\":[1000000,0,0],\"contents\":\"Cây số 1\",\"hAlign\":1,\"height\":2500000,\"position\":[0,0,0],\"rotation\":0,\"style\":\"standard\"},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "22ada2f403da81e583b71917620f37d337336b9052850759741fa1a4e6aaf8ce"
+  },
+  {
+    "name": "block-part-mtext",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "MText",
+            "0",
+            {
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "height": 2.5,
+              "rotation": 0,
+              "contents": "Cây\\Psố 1",
+              "style": "Standard",
+              "width": 0,
+              "attachment": 5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"MText\",\"0\",{\"attachment\":5,\"contents\":\"Cây\\\\Psố 1\",\"height\":2500000,\"location\":[0,0,0],\"rotation\":0,\"style\":\"standard\"},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "9aa3ade5d09d3efff78e06dae42a108fbe135e14d8ddf1c8243f1b23c8e83ae2"
+  },
+  {
+    "name": "block-all-types",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Point",
+            "0",
+            {
+              "position": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Arc",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 1,
+              "startAngle": -1.5707963267948966,
+              "endAngle": 3.141592653589793
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Ellipse",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "majorAxis": [
+                2,
+                0,
+                0
+              ],
+              "radiusRatio": 0.5,
+              "startParam": 0,
+              "endParam": 6.283185307179586
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "LWPolyline",
+            "0",
+            {
+              "vertices": [
+                [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  2,
+                  0,
+                  1,
+                  0.1,
+                  0.1
+                ],
+                [
+                  2,
+                  1,
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "closed": true,
+              "elevation": 0
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Polyline2d",
+            "0",
+            {
+              "vertices": [
+                [
+                  0,
+                  0,
+                  0.5
+                ],
+                [
+                  2,
+                  0,
+                  0
+                ]
+              ],
+              "elevation": 1.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Polyline3d",
+            "0",
+            {
+              "vertices": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "closed": false
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Text",
+            "0",
+            {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "height": 2.5,
+              "rotation": 0,
+              "contents": "Cây số 1",
+              "style": "Standard",
+              "widthFactor": 1,
+              "hAlign": 1,
+              "alignPoint": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "MText",
+            "0",
+            {
+              "location": [
+                0,
+                0,
+                0
+              ],
+              "height": 2.5,
+              "rotation": 0,
+              "contents": "Cây\\Psố 1",
+              "style": "Standard",
+              "width": 0,
+              "attachment": 5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "aci:3",
+        "linetype": "Dashed",
+        "lineweight": "lw:25"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Arc\",\"0\",{\"center\":[0,0,0],\"endAngle\":3141592654,\"radius\":1000000,\"startAngle\":4712388980},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Ellipse\",\"0\",{\"center\":[0,0,0],\"closed\":true,\"majorAxis\":[2000000,0,0],\"radiusRatio\":500000000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"LWPolyline\",\"0\",{\"closed\":true,\"vertices\":[[0,0,0,0,0],[2000000,0,1000000000,100000,100000],[2000000,1000000,0,0,0]]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"MText\",\"0\",{\"attachment\":5,\"contents\":\"Cây\\\\Psố 1\",\"height\":2500000,\"location\":[0,0,0],\"rotation\":0,\"style\":\"standard\"},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Point\",\"0\",{\"position\":[1000000,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Polyline2d\",\"0\",{\"elevation\":1500000,\"vertices\":[[0,0,500000000],[2000000,0,0]]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Polyline3d\",\"0\",{\"vertices\":[[0,0,0],[1000000,1000000,1000000]]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Text\",\"0\",{\"alignPoint\":[1000000,0,0],\"contents\":\"Cây số 1\",\"hAlign\":1,\"height\":2500000,\"position\":[0,0,0],\"rotation\":0,\"style\":\"standard\"},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:3\",\"linetype\":\"dashed\",\"lineweight\":\"lw:25\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "21a682be904b3d08992f8489115dba3aa60e237edfcd12419fe7d63d4768a248"
+  },
+  {
+    "name": "block-defaults-written",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "base": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+  },
+  {
+    "name": "block-defaults-omitted",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+  },
+  {
+    "name": "block-scale-almost-one",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ],
+        "scale": [
+          1.0000000001,
+          1,
+          1
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+  },
+  {
+    "name": "block-negative-nonuniform-scale",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0.5235987755982988,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ],
+        "scale": [
+          -2,
+          0.5,
+          1
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":523598776,\"scale\":[-2000000000,500000000,1000000000]},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "48ada42c32aebfba8d1cbb92ac7099c696ee06c51d5b0942d93cbf12e7345d39"
+  },
+  {
+    "name": "block-tilted-normal",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          1,
+          2,
+          3
+        ],
+        "rotation": -1.5707963267948966,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ],
+        "normal": [
+          0,
+          0.6,
+          0.8
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"normal\":[0,600000000,800000000],\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[1000000,2000000,3000000],\"rotation\":4712388980},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "0c540a1d806fc4c2add6d518aece8991ccb5417ff53b82d96e45587c79609a6e"
+  },
+  {
+    "name": "block-base-not-zero",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                100.5,
+                -200.25,
+                3
+              ],
+              "end": [
+                101.5,
+                -200.25,
+                3
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ],
+        "base": [
+          100.5,
+          -200.25,
+          3
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"base\":[100500000,-200250000,3000000],\"name\":\"cay\",\"parts\":[[\"Line\",\"0\",{\"end\":[101500000,-200250000,3000000],\"start\":[100500000,-200250000,3000000]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "5a2520780a7c08cc582e3d0179a7fc8f947ee419e23ba0ac1a908ece042df89f"
+  },
+  {
+    "name": "block-duplicate-parts",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "8700a0f91d3eaeb7693146536b90ff90dfd4e6d5015ac5f73a9239fd6cfe761e"
+  },
+  {
+    "name": "block-parts-order-1",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "Nét",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                5,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Text",
+            "CHỮ",
+            {
+              "position": [
+                0,
+                1,
+                0
+              ],
+              "height": 1,
+              "rotation": 0,
+              "contents": "B",
+              "style": "standard"
+            },
+            {
+              "color": "byblock",
+              "linetype": "ByBlock",
+              "lineweight": "byblock"
+            }
+          ],
+          [
+            "Point",
+            "0",
+            {
+              "position": [
+                2,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"NéT\",{\"end\":[5000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Point\",\"0\",{\"position\":[2000000,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Text\",\"CHỮ\",{\"contents\":\"B\",\"height\":1000000,\"position\":[0,1000000,0],\"rotation\":0,\"style\":\"standard\"},{\"color\":\"byblock\",\"linetype\":\"byblock\",\"lineweight\":\"byblock\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "cb4456c1c0627b6c2ea53b1adb22111c5faa236198cb04f83fa5b2d7db2677e1"
+  },
+  {
+    "name": "block-parts-order-2",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Point",
+            "0",
+            {
+              "position": [
+                2,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Text",
+            "CHỮ",
+            {
+              "position": [
+                0,
+                1,
+                0
+              ],
+              "height": 1,
+              "rotation": 0,
+              "contents": "B",
+              "style": "standard"
+            },
+            {
+              "color": "byblock",
+              "linetype": "ByBlock",
+              "lineweight": "byblock"
+            }
+          ],
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Line",
+            "Nét",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                5,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"NéT\",{\"end\":[5000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Point\",\"0\",{\"position\":[2000000,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Text\",\"CHỮ\",{\"contents\":\"B\",\"height\":1000000,\"position\":[0,1000000,0],\"rotation\":0,\"style\":\"standard\"},{\"color\":\"byblock\",\"linetype\":\"byblock\",\"lineweight\":\"byblock\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "cb4456c1c0627b6c2ea53b1adb22111c5faa236198cb04f83fa5b2d7db2677e1"
+  },
+  {
+    "name": "block-parts-code-point-order",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "🌳",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Line",
+            "Ａ",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Line",
+            "Z",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Line\",\"Z\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"Ａ\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"🌳\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "e009e7f123ba3ad764a8a33b635fca9c3f193c2c240a8940c79465574e0c41a6"
+  },
+  {
+    "name": "block-parts-sorted-as-text",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                9,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                10,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ],
+          [
+            "Line",
+            "0",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                -1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Line\",\"0\",{\"end\":[-1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[10000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[9000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "f082751909ca4bec8c539eaadf9876e7e7b9610cbc209cac073d3b1ed1c29219"
+  },
+  {
+    "name": "block-vietnamese-name-and-layer",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "Cây Xanh Đô Thị",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "Cây xanh",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cây xanh Đô thị\",\"parts\":[[\"Line\",\"CâY XANH\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "6d7b849723e8ff6604b3bcd6132fb11d6d99b2c1132b03a6277eb3584326f30c"
+  },
+  {
+    "name": "block-vietnamese-decomposed",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "Cây Xanh Đô Thị",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Line",
+            "Cây xanh",
+            {
+              "start": [
+                0,
+                0,
+                0
+              ],
+              "end": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cây xanh Đô thị\",\"parts\":[[\"Line\",\"CâY XANH\",{\"end\":[1000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "6d7b849723e8ff6604b3bcd6132fb11d6d99b2c1132b03a6277eb3584326f30c"
+  },
+  {
+    "name": "block-mixed-case-name",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "CaY-01 $CG1234567",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay-01 $cg1234567\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "314b6c8c53d4c24e377122eb4db53da387b8d9e1dc0f1c2e0c72301891b8bd20"
+  },
+  {
+    "name": "block-name-244-characters",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Circle",
+            "0",
+            {
+              "center": [
+                0,
+                0,
+                0
+              ],
+              "radius": 0.5
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "58b3cc31f6d9ab725e61ec0690a646aab453ae8baae9dffcb363b9a64ef33221"
+  },
+  {
+    "name": "block-text-with-props-marker",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Text",
+            "0",
+            {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "height": 1,
+              "rotation": 0,
+              "contents": "a,\"props\":{\"color\":\"x\"}",
+              "style": "standard"
+            },
+            {
+              "color": "bylayer",
+              "linetype": "bylayer",
+              "lineweight": "bylayer"
+            }
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Text\",\"0\",{\"contents\":\"a,\\\"props\\\":{\\\"color\\\":\\\"x\\\"}\",\"height\":1000000,\"position\":[0,0,0],\"rotation\":0,\"style\":\"standard\"},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "dbaa84b05f8fceb031675f2fa2b9ddd08fe350aa6bf104ce064c1a861e5bdd39"
+  },
+  {
+    "name": "block-part-props-defaulted",
+    "in": {
+      "type": "BlockReference",
+      "geom": {
+        "name": "cay",
+        "position": [
+          10,
+          20,
+          0
+        ],
+        "rotation": 0,
+        "parts": [
+          [
+            "Point",
+            "0",
+            {
+              "position": [
+                0,
+                0,
+                0
+              ]
+            },
+            {}
+          ]
+        ]
+      },
+      "props": {
+        "color": "bylayer",
+        "linetype": "bylayer",
+        "lineweight": "bylayer"
+      }
+    },
+    "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Point\",\"0\",{\"position\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+    "hash": "6899a295893291a70d1b60fc861ae2f31b28881da9cac329e0b82c8960adb380"
+  }
+]

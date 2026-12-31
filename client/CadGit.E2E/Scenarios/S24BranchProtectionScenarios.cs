@@ -9,7 +9,7 @@ using Xunit;
 
 namespace CadGit.E2E.Scenarios;
 
-/// <summary>nhánh được bảo vệ chỉ nhận thay đổi qua pull request.</summary>
+/// <summary>Nhánh được bảo vệ chỉ nhận thay đổi qua pull request.</summary>
 [Collection("e2e")]
 [Trait("Category", "E2E")]
 public class S24BranchProtectionScenarios

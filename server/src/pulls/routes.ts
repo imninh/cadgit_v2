@@ -271,7 +271,7 @@ export function pullsRoutes(pool: Pool, options: RouteOptions, mergeInfo: MergeI
           });
         }
 
-        // quy tắc của nhánh đích có yêu cầu lượt duyệt thì không merge.
+        // Quy tắc của nhánh đích có yêu cầu lượt duyệt thì không merge.
         // Chưa có tính năng duyệt (review) nên mọi giá trị > 0 đều không đạt được.
         const rule = ruleFor(await listRules(client, repo.id), row.base_ref);
         if (rule !== undefined && rule.requiredApprovals > 0) {

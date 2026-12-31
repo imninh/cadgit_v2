@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {ArrowSwitchIcon} from '@primer/octicons-react';
 import {Box, Button, FormControl, TextInput} from '@primer/react';
 
 import type {Branch} from '../api/client';
@@ -30,8 +31,8 @@ export function RefPicker({
     return `ref-list-${side}`;
   }
 
-  function apply() {
-    const parsed = parseRange(`${base}...${head}`);
+  function apply(from: string = base, to: string = head) {
+    const parsed = parseRange(`${from}...${to}`);
     if (parsed === null) {
       setError(t('repo.refPicker.invalid'));
       return;
@@ -78,6 +79,14 @@ export function RefPicker({
           }}
         >
           {t('repo.refPicker.compare')}
+        </Button>
+        <Button
+          leadingVisual={ArrowSwitchIcon}
+          onClick={() => {
+            apply(head, base);
+          }}
+        >
+          {t('repo.refPicker.swap')}
         </Button>
       </Box>
       <datalist id={datalistId('base')}>

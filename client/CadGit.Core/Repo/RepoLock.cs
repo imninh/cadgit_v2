@@ -82,7 +82,7 @@ internal static class AtomicFile
         }
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
         {
-            // File tạm sót lại vô hại (P2-06/CLI có thể dọn sau).
+            // File tạm sót lại vô hại (có thể dọn sau).
         }
     }
 }

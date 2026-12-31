@@ -8,7 +8,7 @@ using Xunit;
 namespace CadGit.Core.Tests.Cli;
 
 /// <summary>
-/// tệp cấu hình của CLI không được chứa token dạng thường khi có bộ mã hóa. Dùng bộ mã hóa giả
+/// Tệp cấu hình của CLI không được chứa token dạng thường khi có bộ mã hóa. Dùng bộ mã hóa giả
 /// để kiểm được cả trong container; DPAPI thật kiểm ở `CliTests.CauHinh_KhongLuuTokenTho_Windows`.
 /// </summary>
 [Collection("cli-env")]

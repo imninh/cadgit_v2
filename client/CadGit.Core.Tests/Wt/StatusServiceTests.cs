@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CadGit.Core.Repo;
 using CadGit.Core.Wt;
 using Newtonsoft.Json.Linq;
@@ -8,7 +9,7 @@ using Xunit;
 
 namespace CadGit.Core.Tests.Wt;
 
-/// <summary>Test StatusService: mỗi dòng bảng §6.5 và các kịch bản S6, S9, S10, S14, S15.</summary>
+/// <summary>Test StatusService: mỗi dòng của bảng trạng thái và các kịch bản S6, S9, S10, S14, S15.</summary>
 public class StatusServiceTests : WtTestBase
 {
     private static JObject WtEntity(string handle, string layer, string? oid, string type, JObject geom)
@@ -209,6 +210,34 @@ public class StatusServiceTests : WtTestBase
 
         var item = Single(StatusService.Compute(repo, wt).Items);
         Assert.Equal(StatusKind.Unsupported, item.Kind);
+    }
+
+    [Fact]
+    public void CanhBaoUnsupported_GomTheoLyDo()
+    {
+        var repo = LocalRepo.Init(RepoPath(), ConfigWith("A"));
+        var wt = new MemoryWorkingTree();
+        wt.AddLayer(LayerA());
+        // Bán kính 0 và tọa độ quá miền: hai lý do khác nhau, xen kẽ nhau.
+        JObject Circle(double x, double radius) => new JObject { ["center"] = new JArray(x, 0.0, 0.0), ["radius"] = radius };
+        var props = new JObject { ["color"] = "bylayer", ["linetype"] = "bylayer", ["lineweight"] = "bylayer" };
+        wt.ApplyOperations(new List<WtOperation>
+        {
+            WtOperation.Create(null!, "A", "Circle", Circle(0, 0), props),
+            WtOperation.Create(null!, "A", "Circle", Circle(1e12, 1), props),
+            WtOperation.Create(null!, "A", "Circle", Circle(1, 0), props),
+            WtOperation.Create(null!, "A", "Circle", Circle(2, 0), props),
+        });
+
+        var result = StatusService.Compute(repo, wt);
+
+        var items = result.Items.Where(i => i.Kind == StatusKind.Unsupported).ToList();
+        Assert.Equal(4, items.Count);
+        Assert.Equal(new[]
+        {
+            "unsupported handle 100 (và 2 mục khác): " + items[0].Reason,
+            "unsupported handle 101: " + items[1].Reason,
+        }, result.Warnings);
     }
 
     [Fact]

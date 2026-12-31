@@ -22,7 +22,7 @@ CREATE TABLE ref_log (
 
 CREATE INDEX ref_log_repo_idx ON ref_log (repo_id, name, at DESC);
 
--- Bang su kien (ghi day du va API doc o P3-10).
+-- Bang su kien (ghi day du va API doc lam sau).
 CREATE TABLE events (
   id        bigserial PRIMARY KEY,
   repo_id   bigint NOT NULL REFERENCES repos(id) ON DELETE CASCADE,

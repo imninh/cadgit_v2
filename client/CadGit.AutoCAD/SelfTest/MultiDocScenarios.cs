@@ -52,27 +52,30 @@ namespace CadGit.AutoCAD.SelfTest
 
         private static readonly Definition[] Definitions =
         {
-            new Definition("reopen-clean", "P5-03", ReopenCleanAsync),
-            new Definition("undo-revert", "P5-04", UndoRevertAsync),
-            new Definition("pull-in-place", "P5-11", PullInPlaceAsync),
-            new Definition("pline2d-width-pull", "P5-10", Pline2dWidthPullAsync),
-            new Definition("pline-vertex-count-pull", "P5-13 (nghi vấn)", PlineVertexCountPullAsync),
-            new Definition("pull-missing-style", "P5-02", PullMissingStyleAsync),
-            new Definition("fetch-only", "P5-05", FetchOnlyAsync),
-            new Definition("two-accounts-flow", "P5-05 B2-B5, T5", TwoAccountsFlowAsync),
-            new Definition("sync-mismatch-reopen", "P5-05 S14a", SyncMismatchReopenAsync),
-            new Definition("sync-mismatch-undo", "P5-05 S14b", SyncMismatchUndoAsync),
-            new Definition("push-denied", "P5-05", PushDeniedAsync),
-            new Definition("branch-switch", "P5-06 S10", BranchSwitchAsync),
-            new Definition("branch-merge", "P5-06 S11", BranchMergeAsync),
-            new Definition("blame-untrack-cleanup", "P5-06", BlameUntrackCleanupAsync),
-            new Definition("layer-summary", "P5-12", LayerSummaryAsync),
-            new Definition("foreign-layer", "P7-05", ForeignLayerAsync),
-            new Definition("impact-count", "P7-07", ImpactCountAsync),
-            // thời hạn dài để lượt chạy với Core cũ (trước P5-19) vẫn đo được số giây.
-            new Definition("large-merge", "P5-19, P5-20", LargeMergeAsync, 900),
-            new Definition("other-window", "P5-24 A4", RightDocumentScenarios.OtherWindowAsync),
-            new Definition("closed-window", "P5-24 A4", RightDocumentScenarios.ClosedWindowAsync),
+            new Definition("reopen-clean", "Mở lại sạch", ReopenCleanAsync),
+            new Definition("undo-revert", "UNDO sau revert", UndoRevertAsync),
+            new Definition("pull-in-place", "Pull sửa tại chỗ", PullInPlaceAsync),
+            new Definition("pline2d-width-pull", "Pull giữ bề rộng", Pline2dWidthPullAsync),
+            new Definition("pline-vertex-count-pull", "Pull đổi số đỉnh", PlineVertexCountPullAsync),
+            new Definition("pull-missing-style", "Pull thiếu style", PullMissingStyleAsync),
+            new Definition("fetch-only", "CG_FETCH", FetchOnlyAsync),
+            new Definition("two-accounts-flow", "Hai tài khoản", TwoAccountsFlowAsync),
+            new Definition("sync-mismatch-reopen", "Lệch, mở lại", SyncMismatchReopenAsync),
+            new Definition("sync-mismatch-undo", "Lệch do UNDO", SyncMismatchUndoAsync),
+            new Definition("push-denied", "Push bị từ chối", PushDeniedAsync),
+            new Definition("branch-switch", "Đổi nhánh", BranchSwitchAsync),
+            new Definition("branch-merge", "Gộp nhánh", BranchMergeAsync),
+            new Definition("blame-untrack-cleanup", "Blame, untrack, cleanup", BlameUntrackCleanupAsync),
+            new Definition("layer-summary", "Tóm tắt layer", LayerSummaryAsync),
+            new Definition("foreign-layer", "Layer đội khác", ForeignLayerAsync),
+            new Definition("impact-count", "Cảnh báo ảnh hưởng", ImpactCountAsync),
+            // Thời hạn dài để lượt chạy với Core cũ vẫn đo được số giây.
+            new Definition("large-merge", "Merge lớn", LargeMergeAsync, 900),
+            new Definition("other-window", "Cửa sổ khác", RightDocumentScenarios.OtherWindowAsync),
+            new Definition("closed-window", "Đóng cửa sổ", RightDocumentScenarios.ClosedWindowAsync),
+            new Definition("content-merge", "Gộp hình, thuộc tính", ContentMergeScenarios.ContentMergeAsync),
+            new Definition("content-merge-abort", "Hủy gộp nội dung", ContentMergeScenarios.ContentMergeAbortAsync),
+            new Definition("block-pull", "Pull khối", BlockScenarios.PullAsync),
         };
 
         internal static IEnumerable<string> Ids => Definitions.Select(d => d.Id);
@@ -137,7 +140,7 @@ namespace CadGit.AutoCAD.SelfTest
             {
                 if (ok)
                 {
-                    foreach (Definition def in Definitions)
+                    foreach (Definition def in Definitions.Where(d => cfg.Runs(d.Id)))
                     {
                         var current = def;
                         ResetMismatches(false);
@@ -164,7 +167,7 @@ namespace CadGit.AutoCAD.SelfTest
                 SyncGuard.AnswerOverride = null;
             }
 
-            bool all = ok && scenarios.Count == Definitions.Length && scenarios.All(s => s.Ok);
+            bool all = ok && scenarios.Count == Definitions.Count(d => cfg.Runs(d.Id)) && scenarios.All(s => s.Ok);
             if (!SelfTestRunner.AddDiagnostics(steps)) all = false;
             SelfTestRunner.WriteResult(cfg, steps, scenarios, all, started);
         }
@@ -525,7 +528,7 @@ namespace CadGit.AutoCAD.SelfTest
                 throw new ScenarioFailure("chữ ở A phải dùng Standard, được " + stName);
             if (!warnLt || !warnSt)
                 throw new ScenarioFailure("thiếu cảnh báo thay tài nguyên (linetype " + warnLt + ", style " + warnSt + ")");
-            // Blob giữ tên gốc (plan §6.9): status sạch, commit sau không có sửa giả.
+            // Blob giữ tên gốc: status sạch, commit sau không có sửa giả.
             await RequireCleanAsync(ctx, r, s.A, s.RepoA, "A").ConfigureAwait(false);
         }
 
@@ -1327,9 +1330,9 @@ namespace CadGit.AutoCAD.SelfTest
         }
 
         /// <summary>
-        /// kho bản vẽ lớn có xung đột. Fixture tự dựng (không phải dữ liệu
+        /// Kho bản vẽ lớn có xung đột. Fixture tự dựng (không phải dữ liệu
         /// thật): 2.100 đoạn thẳng và 48 đường tròn = 2.148 object, bằng cỡ kho
-        /// `mo-than-a/hien-trang` nơi P5-19 đo "Tạo commit merge" mất 2,5 phút.
+        /// `mo-than-a/hien-trang` nơi "Tạo commit merge" từng mất 2,5 phút.
         /// Hai tài khoản cùng dời một đường tròn, pull có xung đột, giải trong palette
         /// thật (CG_RESOLVE, chọn dòng, Giữ của tôi, Áp dụng, Tạo commit merge).
         /// Tạo commit merge phải xong dưới 10 giây; sau đó status sạch, không còn

@@ -1,8 +1,9 @@
 import type Feature from 'ol/Feature';
 import type {Geometry} from 'ol/geom';
+import GeometryCollection from 'ol/geom/GeometryCollection';
 import SimpleGeometry from 'ol/geom/SimpleGeometry';
 
-import {comparePicks, flatArea, isPicked, measurePick, type FlatShape, type PickHit} from '../../../core-ts/src/pick';
+import {comparePicks, flatArea, isPicked, measurePick, type FlatShape, type PickHit, type PickMeasure} from '../../../core-ts/src/pick';
 
 /** Một feature kèm giá trị phân loại (layer, kind diff…). */
 export interface IndexItem<T> {
@@ -20,25 +21,44 @@ export interface ClosestHit<T> {
   onStroke: boolean;
 }
 
-/** Hình phẳng để đo; `null` với tập hình (máy chủ không trả loại này). */
-function flatShapeOf(geometry: Geometry, closed: boolean): FlatShape | null {
-  if (!(geometry instanceof SimpleGeometry)) return null;
+/**
+ * Các hình phẳng để đo: khối chèn (`GeometryCollection`) có một hình cho mỗi phần, loại khác có một.
+ * `closed` là của cả object: trong khối thì chỉ phần là đa giác mới có nền.
+ */
+function flatShapesOf(geometry: Geometry, closed: boolean): FlatShape[] {
+  if (geometry instanceof GeometryCollection) {
+    return geometry.getGeometriesArray().flatMap(part => flatShapesOf(part, false));
+  }
+  if (!(geometry instanceof SimpleGeometry)) return [];
   const coordinates = geometry.getFlatCoordinates();
   const ends = (geometry as SimpleGeometry & {getEnds?: () => number[]}).getEnds?.() ?? [coordinates.length];
-  return {coordinates, ends, stride: geometry.getStride(), filled: closed || geometry.getType() === 'Polygon'};
+  return [{coordinates, ends, stride: geometry.getStride(), filled: closed || geometry.getType() === 'Polygon'}];
+}
+
+const totalArea = (shapes: readonly FlatShape[]): number => shapes.reduce((sum, shape) => sum + flatArea(shape), 0);
+
+/** Đo tới phần gần nhất; trong bất kỳ phần kín nào cũng là ở trong. */
+function measureShapes(shapes: readonly FlatShape[], x: number, y: number): PickMeasure {
+  let stroke = Number.POSITIVE_INFINITY;
+  let inside = false;
+  for (const shape of shapes) {
+    const measured = measurePick(shape, x, y);
+    stroke = Math.min(stroke, measured.stroke);
+    inside ||= measured.inside;
+  }
+  return {stroke, inside};
 }
 
 /** Diện tích của vùng kín (0 với hình hở), để vẽ vùng lớn trước. */
 export function geometryArea(geometry: Geometry | undefined, closed: boolean): number {
-  const shape = geometry === undefined ? null : flatShapeOf(geometry, closed);
-  return shape === null ? 0 : flatArea(shape);
+  return geometry === undefined ? 0 : totalArea(flatShapesOf(geometry, closed));
 }
 
 const DEFAULT_CELLS = 48;
 
 /**
  * Lưới không gian nhỏ để tìm feature gần con trỏ mà không quét cả 24.000
- * object mỗi lần `pointermove` (bẫy P6-15: `forEachFeatureAtPixel` rất nặng).
+ * object mỗi lần `pointermove` (`forEachFeatureAtPixel` rất nặng).
  *
  * Mỗi feature được đăng ký vào mọi ô lưới mà khung bao của nó phủ. Truy vấn
  * lấy các ô quanh con trỏ rồi mới tính khoảng cách tới hình học; với bản vẽ
@@ -146,11 +166,11 @@ export class FeatureIndex<T> {
     for (const item of this.candidates(coordinate)) {
       if (accept !== undefined && !accept(item)) continue;
       const geometry = item.feature.getGeometry();
-      const shape = geometry === undefined ? null : flatShapeOf(geometry, item.closed === true);
-      if (shape === null) continue;
-      const measured = measurePick(shape, x, y);
+      if (geometry === undefined) continue;
+      const shapes = flatShapesOf(geometry, item.closed === true);
+      const measured = measureShapes(shapes, x, y);
       if (!isPicked(measured, maxDistance)) continue;
-      const hit: PickHit = {...measured, area: measured.stroke <= maxDistance ? 0 : flatArea(shape)};
+      const hit: PickHit = {...measured, area: measured.stroke <= maxDistance ? 0 : totalArea(shapes)};
       // Ngang nhau: feature thêm sau (layer trên) thắng, khớp thứ tự vẽ.
       if (best === null || comparePicks(hit, best.hit, maxDistance) <= 0) best = {item, hit};
     }

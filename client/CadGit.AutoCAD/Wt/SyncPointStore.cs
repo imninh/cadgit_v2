@@ -6,9 +6,9 @@ namespace CadGit.AutoCAD.Wt
     /// <summary>
     /// Điểm đồng bộ trong NOD (`CADGIT`: `repoUrl`, `syncCommit`, `branch`).
     ///
-    /// Mọi hàm NHẬN `Transaction` hiện hành, không tự mở transaction riêng
-    ///: `AcadWorkingTree` mở một transaction cho cả áp thay
-    /// đổi lẫn ghi sync, đúng plan §6.9 (UNDO hoàn tác cả hai cùng lúc).
+    /// Mọi hàm NHẬN `Transaction` hiện hành, không tự mở transaction riêng:
+    /// `AcadWorkingTree` mở một transaction cho cả áp thay
+    /// đổi lẫn ghi sync (UNDO hoàn tác cả hai cùng lúc).
     /// Khóa làm sạch bằng `OidXData.SanitizeKey`.
     /// </summary>
     public static class SyncPointStore

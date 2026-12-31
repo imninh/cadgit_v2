@@ -7,8 +7,8 @@ import {TILE_OBJECT_THRESHOLD} from '../../../core-ts/src/displayStyle';
  * Chế độ vector tile cho bản vẽ lớn.
  *
  * Trên ngưỡng, tab "Bản vẽ" không tải toàn bộ GeoJSON mà vẽ bằng ô MVT do
- * máy chủ dựng (`GET …/tiles/{z}/{x}/{y}`). Ngưỡng đề xuất của task là 20.000
- * object; số đo ở báo cáo đo của dự án.
+ * máy chủ dựng (`GET …/tiles/{z}/{x}/{y}`). Ngưỡng là 20.000
+ * object.
  */
 export {TILE_OBJECT_THRESHOLD};
 
@@ -88,6 +88,19 @@ export function rasterUrl(
   const params = tileParams(options);
   params.set('theme', options.theme);
   return `${repoTilePath(owner, repo, 'raster', coord)}?${params.toString()}`;
+}
+
+/**
+ * URL ô vector cùng chỗ với một ô ảnh: cùng commit, label và hệ tọa độ,
+ * kèm cả hình nhỏ hơn một điểm ảnh. Chỉ khớp ba số ở cuối đường dẫn, vì chủ kho
+ * hay kho cũng có thể tên là `raster`.
+ */
+export function pickTileUrl(imageUrl: string): string {
+  const [path = '', query = ''] = imageUrl.split('?');
+  const params = new URLSearchParams(query);
+  params.delete('theme');
+  params.set('small', 'point');
+  return `${path.replace(/\/raster(\/\d+\/-?\d+\/-?\d+)$/, '/tiles$1')}?${params.toString()}`;
 }
 
 function repoTilePath(owner: string, repo: string, kind: string, coord: {z: number; x: number; y: number}): string {

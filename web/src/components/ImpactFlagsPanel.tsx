@@ -29,7 +29,7 @@ export function formatDistance(value: number): string {
  * (không chỉ màu), link tới object nguồn và commit gây ra, nút "Đã xem" cho
  * người có quyền Write. Lọc theo layer của object phụ thuộc.
  *
- * cờ cùng (object nguồn, commit nguồn) gộp thành một nhóm; nhóm từ hai
+ * Cờ cùng (object nguồn, commit nguồn) gộp thành một nhóm; nhóm từ hai
  * object trở lên có dòng tóm tắt, nút "Đã xem cả nhóm" và mở ra xem từng dòng.
  * Nhóm một object giữ nguyên dạng một dòng như trước.
  */

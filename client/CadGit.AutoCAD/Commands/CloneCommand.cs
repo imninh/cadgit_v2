@@ -25,7 +25,7 @@ namespace CadGit.AutoCAD.Commands
     ///
     /// MỘT hộp tiến trình cho cả quá trình. Bước chọn repo được hỏi trên
     /// luồng chính qua `AsyncRunner.AskOnUiThread` (không lồng thêm
-    /// `AsyncRunner`, không giữ document lock) — P5-07: cách cũ làm
+    /// `AsyncRunner`, không giữ document lock); cách cũ làm
     /// hộp "Đọc thông tin repo" treo và không có log kết thúc.
     /// Phần mạng/file kho chạy nền; phần áp vào bản vẽ chạy trong `apply`
     /// trên luồng chính + `LockDocument`.
@@ -40,6 +40,7 @@ namespace CadGit.AutoCAD.Commands
             var ed = doc.Editor;
             try
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_CLONE")) return;
                 if (!CommandHelpers.IsSaved(doc))
                 {
                     ed.WriteMessage("\nHãy Save As bản vẽ (.dwg) trước — không clone vào bản nháp/autosave.\n");
@@ -153,7 +154,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// Nửa mạng của `CG_CLONE` (P5-08 tách khỏi phần hỏi repo): tải kho
+        /// Nửa mạng của `CG_CLONE` (tách khỏi phần hỏi repo): tải kho
         /// `.cadgit`, không chạm bản vẽ. Chạy được trên luồng nền.
         /// </summary>
         internal static async Task<string> FetchCloneAsync(
@@ -166,7 +167,7 @@ namespace CadGit.AutoCAD.Commands
         }
 
         /// <summary>
-        /// Nửa áp của `CG_CLONE` (P5-08 tách khỏi hộp thoại): `AcadWorkingTree`
+        /// Nửa áp của `CG_CLONE` (tách khỏi hộp thoại): `AcadWorkingTree`
         /// chỉ được dùng ở đây, trên luồng chính, trong `LockDocument`.
         /// </summary>
         internal static void ApplyCloneToDrawing(
@@ -209,6 +210,7 @@ namespace CadGit.AutoCAD.Commands
             CadGitLog.Info("CG_CLONE: applying to drawing, HEAD " + step.Head.Substring(0, 8));
             using (step.Staged)
             {
+                if (CommandHelpers.RefuseWhileEditingBlock(doc, "CG_CLONE")) return;
                 // Đường dẫn lấy lúc áp: bản vẽ có thể đã được Save As trong lúc tải.
                 LocalRepo repo = step.Staged.Publish(CommandHelpers.RepoDirOf(doc.Name));
                 ApplyCloneToDrawing(doc, repo, step.Head, step.Owner, step.RepoName,

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace CadGit.Dxf.Tests;
 
-/// <summary>ảnh chụp gọn trong bộ nhớ và đọc lại từng entity phải cho đúng nội dung như quét cả bản vẽ.</summary>
+/// <summary>Ảnh chụp gọn trong bộ nhớ và đọc lại từng entity phải cho đúng nội dung như quét cả bản vẽ.</summary>
 public class DxfLargeDrawingTests : DxfTestBase
 {
     private static readonly string[] Layers = { "A", "B" };

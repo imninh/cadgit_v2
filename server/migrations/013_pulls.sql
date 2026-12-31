@@ -23,7 +23,7 @@ CREATE TABLE pull_requests (
 
 CREATE INDEX pull_requests_repo_state_idx ON pull_requests (repo_id, state, number DESC);
 
--- Mot cap head/base chi co mot PR dang mo (P7-01 buoc 1).
+-- Mot cap head/base chi co mot PR dang mo.
 CREATE UNIQUE INDEX pull_requests_open_pair_idx
   ON pull_requests (repo_id, head_ref, base_ref)
   WHERE state = 'open';

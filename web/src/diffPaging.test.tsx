@@ -1,4 +1,4 @@
-/** tổng số thật, "Xem thêm", lọc ở máy chủ, diff quá lớn, chọn object chưa tải, phân trang PR. */
+/** Tổng số thật, "Xem thêm", lọc ở máy chủ, diff quá lớn, chọn object chưa tải, phân trang PR. */
 import {screen, waitFor, within} from '@testing-library/react';
 import {Route, Routes} from 'react-router-dom';
 import {describe, expect, it, vi} from 'vitest';

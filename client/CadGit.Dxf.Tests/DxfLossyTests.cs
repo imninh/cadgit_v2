@@ -12,7 +12,7 @@ using Xunit;
 namespace CadGit.Dxf.Tests;
 
 /// <summary>
-/// Chống ghi mất dữ liệu (D37 quy tắc 2): file có proxy entity hoặc object lạ
+/// Chống ghi mất dữ liệu: file có proxy entity hoặc object lạ
 /// (fixture `weird.dxf` tự dựng, chèn tay như probe lượt trước) thì mọi thao
 /// tác ghi báo `lossy_write`, file gốc giữ nguyên từng byte; đọc và status
 /// vẫn chạy bình thường.

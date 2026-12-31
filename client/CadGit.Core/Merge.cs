@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 
 namespace CadGit.Core;
 
@@ -52,16 +53,36 @@ public sealed class Conflict
     }
 }
 
+/// <summary>Blob do bước gộp nội dung tạo ra, chưa có trong kho.</summary>
+public sealed class MergedBlob
+{
+    public string Hash { get; }
+    public string Body { get; }
+
+    public MergedBlob(string hash, string body)
+    {
+        Hash = hash;
+        Body = body;
+    }
+}
+
 /// <summary>Kết quả gộp.</summary>
 public sealed class MergeResult
 {
     public Snapshot Merged { get; }
     public IReadOnlyList<Conflict> Conflicts { get; }
 
-    public MergeResult(Snapshot merged, IReadOnlyList<Conflict> conflicts)
+    /// <summary>
+    /// Blob mới của `Merge.MergeContents`, sắp theo mã băm. Phải ghi vào kho trước khi áp `Merged`
+    /// vào bản vẽ hay tạo commit.
+    /// </summary>
+    public IReadOnlyList<MergedBlob> Blobs { get; }
+
+    public MergeResult(Snapshot merged, IReadOnlyList<Conflict> conflicts, IReadOnlyList<MergedBlob>? blobs = null)
     {
         Merged = merged;
         Conflicts = conflicts;
+        Blobs = blobs ?? Array.Empty<MergedBlob>();
     }
 }
 
@@ -130,7 +151,7 @@ public static class Merge
             // có ở base mà vắng ở một bên là dữ liệu không hợp lệ.
             if (baseInfo != null && (ourInfo == null || theirInfo == null))
             {
-                throw TreeErrors.InvalidSnapshot("layer bi go khoi theo doi o mot ben",
+                throw TreeErrors.InvalidSnapshot("layer bị gỡ khỏi theo dõi ở một bên",
                     new Dictionary<string, object?> { ["layer"] = key });
             }
 
@@ -252,6 +273,110 @@ public static class Merge
         return new MergeResult(mergedSnapshot, ordered);
     }
 
+    /// <summary>
+    /// Gộp nội dung của object sửa ở cả hai bên (spec/protocol.md §6.10): xung đột `edit-edit` mà
+    /// hình dạng, màu, linetype, lineweight gộp riêng được thì thành blob mới. Hàm thuần.
+    /// `readBlob` trả thân blob, null khi không có (ném lỗi, không coi là xung đột).
+    /// </summary>
+    public static MergeResult MergeContents(MergeResult result, Func<string, string?> readBlob)
+    {
+        SortedDictionary<string, SnapshotObject>? objects = null;
+        var conflicts = new List<Conflict>();
+        var blobs = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var conflict in result.Conflicts)
+        {
+            var content = TryMergeContent(conflict, readBlob);
+            if (content == null)
+            {
+                conflicts.Add(conflict);
+                continue;
+            }
+            objects ??= CopyObjects(result.Merged);
+            objects[conflict.Oid!] = new SnapshotObject(content.Layer, content.Hash);
+            if (content.IsNew) blobs[content.Hash] = content.Body;
+        }
+        if (objects == null) return result;
+        var added = new List<MergedBlob>(blobs.Count);
+        foreach (var blob in blobs) added.Add(new MergedBlob(blob.Key, blob.Value));
+        return new MergeResult(new Snapshot(result.Merged.Layers, objects), conflicts, added);
+    }
+
+    internal sealed class MergedContent
+    {
+        public string Layer { get; }
+        public string Hash { get; }
+        public string Body { get; }
+
+        /// <summary>Khác cả ba blob của object.</summary>
+        public bool IsNew { get; }
+
+        public MergedContent(string layer, string hash, string body, bool isNew)
+        {
+            Layer = layer;
+            Hash = hash;
+            Body = body;
+            IsNew = isNew;
+        }
+    }
+
+    private static readonly string[] MergedProps = { "color", "linetype", "lineweight" };
+
+    /// <summary>Bản gộp nội dung của một xung đột; null khi phải giữ xung đột.</summary>
+    internal static MergedContent? TryMergeContent(Conflict conflict, Func<string, string?> readBlob)
+    {
+        if (conflict.Oid == null || conflict.Kind != ConflictKind.EditEdit) return null;
+        if (!(conflict.Base is ObjectState b) || !(conflict.Ours is ObjectState o) || !(conflict.Theirs is ObjectState t))
+            return null;
+        var layer = MergedLayer(conflict);
+        if (layer == null) return null;
+
+        var baseBlob = ReadBlob(b.Blob, readBlob);
+        var ourBlob = ReadBlob(o.Blob, readBlob);
+        var theirBlob = ReadBlob(t.Blob, readBlob);
+        var type = Entities.RequireString(ourBlob["type"], "type");
+        if (Entities.RequireString(baseBlob["type"], "type") != type
+            || Entities.RequireString(theirBlob["type"], "type") != type) return null;
+
+        string Geom(JObject blob) => CanonicalJson.Canonicalize(Entities.RequireObject(blob["geom"], "geom"));
+        var ourGeom = Geom(ourBlob);
+        var geom = MergeValue(Geom(baseBlob), ourGeom, Geom(theirBlob), string.Equals);
+        if (geom.IsConflict) return null;
+
+        var props = new JObject();
+        foreach (var name in MergedProps)
+        {
+            string Prop(JObject blob) =>
+                Entities.RequireString(Entities.RequireObject(blob["props"], "props")[name], "props." + name);
+            var value = MergeValue(Prop(baseBlob), Prop(ourBlob), Prop(theirBlob), string.Equals);
+            if (value.IsConflict) return null;
+            props[name] = value.Value;
+        }
+
+        var body = CanonicalJson.Canonicalize((JToken)new JObject
+        {
+            ["geom"] = (geom.Value == ourGeom ? ourBlob : theirBlob)["geom"]!.DeepClone(),
+            ["props"] = props,
+            ["type"] = type,
+            ["v"] = 1,
+        });
+        var hash = ObjectHash.Hash(ObjectKind.Blob, body);
+        return new MergedContent(layer, hash, body, hash != b.Blob && hash != o.Blob && hash != t.Blob);
+    }
+
+    private static JObject ReadBlob(string hash, Func<string, string?> readBlob) =>
+        Entities.RequireObject(CanonicalJson.ParseCanonical(readBlob(hash) ?? throw TreeErrors.MissingObject(hash)), "blob");
+
+    /// <summary>
+    /// Kết quả §6.2 của riêng thành phần layer (`L` ở §6.9); null khi layer cũng xung đột hoặc
+    /// xung đột không đủ ba trạng thái.
+    /// </summary>
+    private static string? MergedLayer(Conflict conflict)
+    {
+        if (!(conflict.Base is ObjectState b) || !(conflict.Ours is ObjectState o) || !(conflict.Theirs is ObjectState t))
+            return null;
+        return MergeValue(b.Layer, o.Layer, t.Layer, string.Equals).Value;
+    }
+
     private sealed class MergeOutcome<T>
     {
         public bool HasValue { get; }
@@ -331,19 +456,22 @@ public static class Merge
         for (var i = 0; i < resolutions.Count; i++)
         {
             var (conflict, choice, newOid) = resolutions[i];
-            var written = ResolveOne(layers, objects, conflict, choice, newOid);
+            ResolveOne(layers, objects, conflict, choice, newOid);
             // Phần vừa ghi phải hợp lệ trước khi giải mục sau.
             if (i == resolutions.Count - 1) break;
-            if (written != null)
-                SnapshotValidator.CheckObject(written, objects[written], layers);
-            else if (conflict.Layer != null && layers.TryGetValue(conflict.Layer, out var info))
+            foreach (var oid in new[] { conflict.Oid, newOid })
+            {
+                if (oid != null && objects.TryGetValue(oid, out var written))
+                    SnapshotValidator.CheckObject(oid, written, layers);
+            }
+            if (conflict.Layer != null && layers.TryGetValue(conflict.Layer, out var info))
                 SnapshotValidator.CheckLayer(conflict.Layer, info);
         }
         return new Snapshot(layers, objects);
     }
 
-    /// <summary>Áp một lựa chọn vào `layers`/`objects`; trả oid của object vừa ghi (null khi không ghi object).</summary>
-    private static string? ResolveOne(
+    /// <summary>Áp một lựa chọn vào `layers`/`objects`.</summary>
+    private static void ResolveOne(
         SortedDictionary<string, LayerInfo> layers, SortedDictionary<string, SnapshotObject> objects,
         Conflict conflict, ConflictChoice choice, string? newOid)
     {
@@ -351,50 +479,57 @@ public static class Merge
         {
             var key = conflict.Layer;
             if (key == null)
-                throw TreeErrors.InvalidSnapshot("xung dot layer phai co KEY");
+                throw TreeErrors.InvalidSnapshot("xung đột layer phải có KEY");
             if (choice == ConflictChoice.TakeTheirs)
             {
                 if (!(conflict.Theirs is LayerInfo theirInfo))
                     throw TreeErrors.InvalidSnapshot("không lấy được thuộc tính layer");
                 layers[key] = theirInfo;
             }
-            return null;
+            return;
         }
 
         var oid = conflict.Oid;
         if (oid == null)
-            throw TreeErrors.InvalidSnapshot("xung dot object phai co oid");
+            throw TreeErrors.InvalidSnapshot("xung đột object phải có oid");
 
-        if (choice == ConflictChoice.KeepOurs) return null;
+        // §6.9: với `edit-edit`, lựa chọn nói về nội dung; việc chuyển layer không xung đột vẫn giữ.
+        var layer = conflict.Kind == ConflictKind.EditEdit ? MergedLayer(conflict) : null;
+
+        if (choice == ConflictChoice.KeepOurs)
+        {
+            if (layer != null) objects[oid] = new SnapshotObject(layer, ((ObjectState)conflict.Ours!).Blob);
+            return;
+        }
 
         if (choice == ConflictChoice.TakeTheirs)
         {
             if (conflict.Theirs == null)
             {
                 objects.Remove(oid);
-                return null;
+                return;
             }
             if (!(conflict.Theirs is ObjectState theirState))
                 throw TreeErrors.InvalidSnapshot("không lấy được trạng thái theirs");
-            objects[oid] = new SnapshotObject(theirState.Layer, theirState.Blob);
-            return oid;
+            objects[oid] = new SnapshotObject(layer ?? theirState.Layer, theirState.Blob);
+            return;
         }
 
         // keep-both
         if (conflict.Kind == ConflictKind.DeleteEdit || conflict.Kind == ConflictKind.EditDelete)
         {
             // Giữ phiên bản còn tồn tại.
-            if (conflict.Kind != ConflictKind.DeleteEdit || !(conflict.Theirs is ObjectState theirs)) return null;
+            if (conflict.Kind != ConflictKind.DeleteEdit || !(conflict.Theirs is ObjectState theirs)) return;
             objects[oid] = new SnapshotObject(theirs.Layer, theirs.Blob);
-            return oid;
+            return;
         }
 
         if (newOid == null)
-            throw TreeErrors.InvalidSnapshot("keep-both can co oid moi");
+            throw TreeErrors.InvalidSnapshot("keep-both cần có oid mới");
         if (!(conflict.Theirs is ObjectState theirState2))
             throw TreeErrors.InvalidSnapshot("không có trạng thái theirs để giữ cả hai bên");
-        objects[newOid] = new SnapshotObject(theirState2.Layer, theirState2.Blob);
-        return newOid;
+        if (layer != null) objects[oid] = new SnapshotObject(layer, ((ObjectState)conflict.Ours!).Blob);
+        objects[newOid] = new SnapshotObject(layer ?? theirState2.Layer, theirState2.Blob);
     }
 
     private static SortedDictionary<string, LayerInfo> CopyLayers(Snapshot snapshot)

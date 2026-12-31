@@ -10,8 +10,8 @@ using Xunit;
 namespace CadGit.Core.Tests.Wt;
 
 /// <summary>
-/// Vòng kín lượng tử → áp → đọc lại (plan §6.2: không được sinh `modified` giả)
-/// và hiệu năng status (T4). Fixture sinh từ `entities.json` (dữ liệu thật của
+/// Vòng kín lượng tử → áp → đọc lại (không được sinh `modified` giả)
+/// và hiệu năng status. Fixture sinh từ `entities.json` (dữ liệu thật của
 /// vector, chỉ jitter số và đổi layer/props/handle/oid; ghi rõ ở đây).
 /// </summary>
 public class RoundtripPerfTests : WtTestBase

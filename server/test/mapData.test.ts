@@ -1,6 +1,6 @@
 /**
- * Dữ liệu bản đồ: `features`, diff GeoJSON, tóm tắt layer, cache snapshot
- *.
+ * Dữ liệu bản đồ: `features`, diff GeoJSON, tóm tắt layer, cache snapshot.
+ *
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -487,7 +487,7 @@ describe('du lieu ban do', () => {
 
   // ---------------------------------------------------------------- quyen
   describe('quyen', () => {
-    it('repo private an danh 404; nguoi ngoai 404 (P3-13 doi 401 thanh 404)', async () => {
+    it('repo private an danh 404; nguoi ngoai 404 (doi 401 thanh 404)', async () => {
       for (const path of [
         '/api/v1/repos/chu/repo/features',
         '/api/v1/repos/chu/repo/layers',

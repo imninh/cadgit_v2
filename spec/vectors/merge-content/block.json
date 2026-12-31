@@ -1,0 +1,946 @@
+[
+  {
+    "name": "placement-vs-props",
+    "bodies": {
+      "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[30000000,40000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "bfc9db064c9e045b9c114e3de978a07ced622b74d4b1169f2907b8817d911be5"
+          }
+        }
+      },
+      "conflicts": [],
+      "blobs": [
+        {
+          "hash": "bfc9db064c9e045b9c114e3de978a07ced622b74d4b1169f2907b8817d911be5",
+          "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[30000000,40000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+        }
+      ]
+    }
+  },
+  {
+    "name": "props-vs-content",
+    "bodies": {
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "7cd5e47ed0c4d8c933acb358f779dffbd442176d0b41ceef06075a1cbbbeef3e"
+          }
+        }
+      },
+      "conflicts": [],
+      "blobs": [
+        {
+          "hash": "7cd5e47ed0c4d8c933acb358f779dffbd442176d0b41ceef06075a1cbbbeef3e",
+          "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+        }
+      ]
+    }
+  },
+  {
+    "name": "content-vs-placement",
+    "bodies": {
+      "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[30000000,40000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+          }
+        }
+      },
+      "conflicts": [
+        {
+          "oid": "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f",
+          "layer": null,
+          "kind": "edit-edit",
+          "base": {
+            "layer": "A",
+            "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+          },
+          "ours": {
+            "layer": "A",
+            "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+          },
+          "theirs": {
+            "layer": "A",
+            "blob": "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99"
+          }
+        }
+      ],
+      "blobs": []
+    }
+  },
+  {
+    "name": "placement-vs-placement",
+    "bodies": {
+      "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[30000000,40000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "1391d6c64a313a7896a618b9a1bd986dd0c0341cf6b660ee6bd593d792656d9d": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":1000000000},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "1391d6c64a313a7896a618b9a1bd986dd0c0341cf6b660ee6bd593d792656d9d"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99"
+          }
+        }
+      },
+      "conflicts": [
+        {
+          "oid": "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f",
+          "layer": null,
+          "kind": "edit-edit",
+          "base": {
+            "layer": "A",
+            "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+          },
+          "ours": {
+            "layer": "A",
+            "blob": "123f8e181fbefef01f09465b2da2afe306586c908c8a5039bf5abc03d53f1c99"
+          },
+          "theirs": {
+            "layer": "A",
+            "blob": "1391d6c64a313a7896a618b9a1bd986dd0c0341cf6b660ee6bd593d792656d9d"
+          }
+        }
+      ],
+      "blobs": []
+    }
+  },
+  {
+    "name": "content-vs-content",
+    "bodies": {
+      "1d34ec1c2cb6223381663da42406e563088eda23a0036379a06c80510099c47f": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "1d34ec1c2cb6223381663da42406e563088eda23a0036379a06c80510099c47f"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+          }
+        }
+      },
+      "conflicts": [
+        {
+          "oid": "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f",
+          "layer": null,
+          "kind": "edit-edit",
+          "base": {
+            "layer": "A",
+            "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+          },
+          "ours": {
+            "layer": "A",
+            "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+          },
+          "theirs": {
+            "layer": "A",
+            "blob": "1d34ec1c2cb6223381663da42406e563088eda23a0036379a06c80510099c47f"
+          }
+        }
+      ],
+      "blobs": []
+    }
+  },
+  {
+    "name": "rename-vs-content",
+    "bodies": {
+      "46c85a2ff1550a8b3b25819175d56e8bc058b6173c0c2331fd30c4f69ef0ef65": "{\"geom\":{\"name\":\"cay moi\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "46c85a2ff1550a8b3b25819175d56e8bc058b6173c0c2331fd30c4f69ef0ef65"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "46c85a2ff1550a8b3b25819175d56e8bc058b6173c0c2331fd30c4f69ef0ef65"
+          }
+        }
+      },
+      "conflicts": [
+        {
+          "oid": "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f",
+          "layer": null,
+          "kind": "edit-edit",
+          "base": {
+            "layer": "A",
+            "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+          },
+          "ours": {
+            "layer": "A",
+            "blob": "46c85a2ff1550a8b3b25819175d56e8bc058b6173c0c2331fd30c4f69ef0ef65"
+          },
+          "theirs": {
+            "layer": "A",
+            "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+          }
+        }
+      ],
+      "blobs": []
+    }
+  },
+  {
+    "name": "same-edit-both-sides",
+    "bodies": {
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+          }
+        }
+      },
+      "conflicts": [],
+      "blobs": []
+    }
+  },
+  {
+    "name": "same-content-and-one-color",
+    "bodies": {
+      "7cd5e47ed0c4d8c933acb358f779dffbd442176d0b41ceef06075a1cbbbeef3e": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}],[\"Line\",\"0\",{\"end\":[3000000,0,0],\"start\":[0,0,0]},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "9ae1ec9e1c77d266eecfbd5217d3ca3273762a02dbb9eb48c4e4357e9060645b"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "7cd5e47ed0c4d8c933acb358f779dffbd442176d0b41ceef06075a1cbbbeef3e"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "7cd5e47ed0c4d8c933acb358f779dffbd442176d0b41ceef06075a1cbbbeef3e"
+          }
+        }
+      },
+      "conflicts": [],
+      "blobs": []
+    }
+  },
+  {
+    "name": "props-on-both-sides",
+    "bodies": {
+      "2ac2180d70f38048de9223c977ff508c354f1bd713538fa12052baf433642755": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"lw:50\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "2ac2180d70f38048de9223c977ff508c354f1bd713538fa12052baf433642755"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "6aa6a537ac62effd0e16aabf21b75d6a62766d438e82d587927c0efc26b6b966"
+          }
+        }
+      },
+      "conflicts": [],
+      "blobs": [
+        {
+          "hash": "6aa6a537ac62effd0e16aabf21b75d6a62766d438e82d587927c0efc26b6b966",
+          "body": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"lw:50\"},\"type\":\"BlockReference\",\"v\":1}"
+        }
+      ]
+    }
+  },
+  {
+    "name": "same-prop-on-both-sides",
+    "bodies": {
+      "0c2c425bbc1038760059871e768c6da7cbd3096a6e7721861a575fcbb52c5bb2": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:2\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}",
+      "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6": "{\"geom\":{\"name\":\"cay\",\"parts\":[[\"Circle\",\"0\",{\"center\":[0,0,0],\"radius\":500000},{\"color\":\"bylayer\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"}]],\"position\":[10000000,20000000,0],\"rotation\":0},\"props\":{\"color\":\"aci:1\",\"linetype\":\"bylayer\",\"lineweight\":\"bylayer\"},\"type\":\"BlockReference\",\"v\":1}"
+    },
+    "base": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+        }
+      }
+    },
+    "ours": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6"
+        }
+      }
+    },
+    "theirs": {
+      "layers": {
+        "A": {
+          "name": "A",
+          "props": {
+            "color": "aci:7",
+            "linetype": "continuous",
+            "lineweight": "default"
+          }
+        }
+      },
+      "objects": {
+        "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+          "layer": "A",
+          "blob": "0c2c425bbc1038760059871e768c6da7cbd3096a6e7721861a575fcbb52c5bb2"
+        }
+      }
+    },
+    "expected": {
+      "merged": {
+        "layers": {
+          "A": {
+            "name": "A",
+            "props": {
+              "color": "aci:7",
+              "linetype": "continuous",
+              "lineweight": "default"
+            }
+          }
+        },
+        "objects": {
+          "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f": {
+            "layer": "A",
+            "blob": "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6"
+          }
+        }
+      },
+      "conflicts": [
+        {
+          "oid": "00000001-7b1e-4d2a-9c55-0a1b2c3d4e5f",
+          "layer": null,
+          "kind": "edit-edit",
+          "base": {
+            "layer": "A",
+            "blob": "90c499bdb76d00fbbae3b652679f8882d6c7326801b14226f5a386d10c00b3cc"
+          },
+          "ours": {
+            "layer": "A",
+            "blob": "a11e39e8cc966f75f345f665433bb483c97b5b790baa35cb57b9fee356582ff6"
+          },
+          "theirs": {
+            "layer": "A",
+            "blob": "0c2c425bbc1038760059871e768c6da7cbd3096a6e7721861a575fcbb52c5bb2"
+          }
+        }
+      ],
+      "blobs": []
+    }
+  }
+]

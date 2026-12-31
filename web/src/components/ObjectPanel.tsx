@@ -10,7 +10,7 @@ import type {SelectedObject} from './MapView';
 
 /**
  * Panel thông tin object được bấm: kiểu, layer, oid rút gọn (nút sao chép),
- * thuộc tính. Đóng bằng nút hoặc Escape. Nút "Lịch sử" thuộc P6-04.
+ * thuộc tính. Đóng bằng nút hoặc Escape.
  */
 export function ObjectPanel({
   info,

@@ -1,5 +1,5 @@
 /**
- * lỗi không mong đợi khi push, đổi ref, merge phải có trong
+ * Lỗi không mong đợi khi push, đổi ref, merge phải có trong
  * log kèm mã yêu cầu; phản hồi cho client giữ nguyên. Lỗi tạo bằng cách đổi tên
  * bảng thật trong DB test, không mock.
  */
@@ -19,7 +19,7 @@ import { createTestApp, createTestUser, resetDb, testPool } from './helpers.js';
 
 const INTERNAL = { error: { code: 'internal', message: 'Lỗi máy chủ.' } };
 
-describe('loi khong mong doi duoc ghi log (P3-16, C7)', () => {
+describe('loi khong mong doi duoc ghi log', () => {
   let pool: Pool;
   let app: Express;
   let cookie: string;

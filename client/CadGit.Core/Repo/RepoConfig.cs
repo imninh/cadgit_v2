@@ -3,7 +3,7 @@ using Newtonsoft.Json;
 
 namespace CadGit.Core.Repo;
 
-/// <summary>Cấu hình remote trong <see cref="RepoConfig"/> (plan §6.4).</summary>
+/// <summary>Cấu hình remote trong <see cref="RepoConfig"/>.</summary>
 public sealed class RemoteConfig
 {
     [JsonProperty("url")]

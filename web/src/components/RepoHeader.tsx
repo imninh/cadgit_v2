@@ -10,8 +10,8 @@ import {WatchButton} from './WatchButton';
 /**
  * Danh tính repo: avatar chủ sở hữu,
  * owner / tên, nhãn Private/Public, mô tả nếu có. Chỉ hiện nút mà người
- * dùng có quyền dùng (P6-01 chưa có nút hành động nào ở đây; nút Clone thuộc
- * tab Bản vẽ ở P6-02). Không kèm breadcrumb: tiêu đề đã là ngữ cảnh.
+ * dùng có quyền dùng (nút Clone
+ * nằm ở tab Bản vẽ). Không kèm breadcrumb: tiêu đề đã là ngữ cảnh.
  */
 export function RepoHeader({repo}: {repo: Repo}) {
   const t = useT();

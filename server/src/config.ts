@@ -108,8 +108,8 @@ export function loadEnvFiles(cwd: string = process.cwd()): void {
 }
 
 /**
- * Tach `DATABASE_URL` dang `postgres://user:pass@host:port/db` (PaaS cap,
- * D30). Mat khau URL-encode duoc giai ma. Sai dinh dang thi nem
+ * Tach `DATABASE_URL` dang `postgres://user:pass@host:port/db` (PaaS
+ * cap). Mat khau URL-encode duoc giai ma. Sai dinh dang thi nem
  * ConfigError neu TEN BIEN (khong in gia tri).
  */
 export function parseDatabaseUrl(url: string): {

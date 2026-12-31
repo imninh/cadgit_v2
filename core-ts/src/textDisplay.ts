@@ -6,7 +6,7 @@
  */
 
 import { parseCanonical } from './canonical.js';
-import { blobEntitySchema, type BlobEntity } from './entities.js';
+import { storedBlobEntitySchema, type BlobEntity } from './entities.js';
 
 export interface TextDisplay {
   readonly text: string;
@@ -118,6 +118,6 @@ export function textDisplayOf(entity: BlobEntity): TextDisplay | null {
 
 /** Chữ của một blob; `null` khi không phải Text hay MText. */
 export function blobTextDisplay(blobBody: string): TextDisplay | null {
-  const parsed = blobEntitySchema.safeParse(parseCanonical(blobBody));
+  const parsed = storedBlobEntitySchema.safeParse(parseCanonical(blobBody));
   return parsed.success ? textDisplayOf(parsed.data) : null;
 }

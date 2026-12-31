@@ -3,7 +3,7 @@ import type Feature from 'ol/Feature';
 import type {Geometry} from 'ol/geom';
 import {describe, expect, it} from 'vitest';
 
-import {FeatureIndex} from './lib/featureIndex';
+import {FeatureIndex, geometryArea} from './lib/featureIndex';
 import {MODEL_PROJECTION} from './lib/modelProjection';
 
 function read(features: Array<{coordinates: number[][]; oid: string; closed?: boolean}>) {
@@ -77,5 +77,45 @@ describe('lưới tìm object gần con trỏ', () => {
     const hit = index.closest([4010, 4005], 2);
     expect(hit?.item.value).toBeDefined();
     expect(index.candidates([4010, 4005]).length).toBeLessThan(500);
+  });
+});
+
+describe('khối chèn: GeometryCollection', () => {
+  const square = (x: number, size: number) => ({
+    type: 'Polygon',
+    coordinates: [[[x, 0], [x + size, 0], [x + size, size], [x, size], [x, 0]]],
+  });
+  /** Hai ô vuông cạnh 10 và 20, một vòng LineString khép kín, một điểm. */
+  const block = new GeoJSON().readFeature({
+    type: 'Feature',
+    geometry: {
+      type: 'GeometryCollection',
+      geometries: [
+        square(0, 10),
+        square(100, 20),
+        {type: 'LineString', coordinates: [[200, 0], [220, 0], [220, 20], [200, 20], [200, 0]]},
+        {type: 'Point', coordinates: [300, 0]},
+      ],
+    },
+    properties: {},
+  }) as Feature<Geometry>;
+  const [inner] = read([{coordinates: [[104, 4], [116, 4], [116, 16], [104, 16], [104, 4]], oid: 'trong', closed: true}]);
+  const index = new FeatureIndex([
+    {feature: inner!, value: 'trong', closed: true},
+    {feature: block, value: 'khoi', closed: true},
+  ]);
+
+  it('trúng gần phần gần nhất, trúng bên trong phần kín, trượt ở khoảng trống', () => {
+    expect(index.closest([200.5, 10], 1)).toMatchObject({item: {value: 'khoi'}, distance: 0.5, onStroke: true});
+    expect(index.closest([300, 0.5], 1)).toMatchObject({item: {value: 'khoi'}, distance: 0.5});
+    expect(index.closest([5, 5], 1)).toMatchObject({item: {value: 'khoi'}, distance: 0, onStroke: false});
+    expect(index.closest([50, 5], 1)).toBeNull();
+    // Phần là đường, dù khép kín, không có nền.
+    expect(index.closest([210, 10], 1)).toBeNull();
+  });
+
+  it('diện tích là tổng các phần: vùng nhỏ nằm trong khối được chọn trước', () => {
+    expect(geometryArea(block.getGeometry(), true)).toBe(500);
+    expect(index.closest([110, 10], 1)?.item.value).toBe('trong');
   });
 });
